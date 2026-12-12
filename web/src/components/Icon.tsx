@@ -1,0 +1,105 @@
+import type { ReactNode } from 'react'
+import type { MediaType } from '../api/types'
+
+interface IconProps {
+  size?: number
+  className?: string
+}
+
+function base(size: number, className: string | undefined, children: ReactNode) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  )
+}
+
+export const FilmIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" />
+    </>,
+  )
+
+export const PhotoIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m21 16-5-5-9 9" />
+    </>,
+  )
+
+export const AudioIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M9 18V6l11-2v12" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="16" r="2.5" />
+    </>,
+  )
+
+export const FileIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </>,
+  )
+
+export const UploadIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M12 16V4M7 9l5-5 5 5" />
+      <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </>,
+  )
+
+export const ChevronLeftIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="m15 18-6-6 6-6" />)
+
+export const DownloadIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M12 4v12M7 11l5 5 5-5" />
+      <path d="M4 20h16" />
+    </>,
+  )
+
+export function TypeIcon({ type, ...props }: IconProps & { type: MediaType }) {
+  switch (type) {
+    case 'video':
+      return <FilmIcon {...props} />
+    case 'image':
+      return <PhotoIcon {...props} />
+    case 'audio':
+      return <AudioIcon {...props} />
+    default:
+      return <FileIcon {...props} />
+  }
+}

@@ -1,0 +1,89 @@
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: var(--ink);
+  color: #fff;
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: 1.25rem var(--gutter) 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.mark {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0.3rem solid var(--mount);
+  border-radius: 0.35rem;
+  background: var(--lit);
+}
+
+.nav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.navLink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.1rem 0.45rem;
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  color: var(--ink);
+}
+
+.navLink[aria-current='page'] {
+  color: var(--ink);
+}
+
+.badge {
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--pencil);
+  color: #fff;
+  font-size: var(--step--1);
+  line-height: 1.4rem;
+  text-align: center;
+}
+
+.mockNote {
+  max-width: var(--content);
+  margin: 0.75rem auto 0;
+  padding: 0 var(--gutter);
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.main {
+  padding-bottom: 4rem;
+}

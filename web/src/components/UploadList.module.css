@@ -1,0 +1,64 @@
+.list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--lit);
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.sub strong {
+  color: var(--pencil-dark);
+  font-weight: 500;
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: 0.3rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--table-line);
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pencil);
+  transition: width 200ms linear;
+}
+
+.row[data-status='done'] .fill {
+  background: var(--ink-soft);
+}
+
+.row[data-status='failed'] .fill,
+.row[data-status='canceled'] .fill {
+  width: 0 !important;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}

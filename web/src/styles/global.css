@@ -1,0 +1,111 @@
+/*
+ * 라이트 테이블: 사진 슬라이드를 올려 보던 빛 나는 책상.
+ * 페이지는 불 꺼진 책상(table), 올리는 곳은 불 켜진 면(lit),
+ * 미디어는 어두운 슬라이드 마운트(mount), 표시는 빨간 그리스 펜슬(pencil).
+ */
+:root {
+  --table: #e2e8eb;
+  --table-line: #c7d0d6;
+  --lit: #f7fafb;
+  --ink: #1e2731;
+  --ink-soft: #536170;
+  --mount: #2c323a;
+  --mount-window: #22272e;
+  --mount-text: #e9edf0;
+  --mount-text-soft: #a7b1bb;
+  --pencil: #c0392b;
+  --pencil-dark: #9b2b20;
+
+  --font-ui: 'IBM Plex Sans KR', system-ui, sans-serif;
+  --font-pencil: 'Nanum Pen Script', 'IBM Plex Sans KR', cursive;
+
+  /* 1.25 배 단계 */
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 2.4414rem;
+
+  --gutter: clamp(1rem, 3vw, 2.5rem);
+  --content: 78rem;
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--table);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.6;
+  font-feature-settings: 'tnum' 1;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+img,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
