@@ -1,0 +1,83 @@
+# ============================================
+# 비밀값 / 환경 변수 (절대 커밋 금지)
+# ============================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+
+# ============================================
+# 미디어 / 업로드 / 런타임 데이터
+# ============================================
+media/
+uploads/
+/data/
+backend/data/
+/storage/
+thumbnails/
+transcode/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# ============================================
+# Go (backend)
+# ============================================
+backend/bin/
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# ============================================
+# Node / React / TypeScript (web)
+# ============================================
+node_modules/
+web/dist/
+web/build/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.eslintcache
+
+# ============================================
+# 배포 / 빌드 산출물
+# ============================================
+dist/
+release/
+deploy/output/
+
+# ============================================
+# 로그
+# ============================================
+logs/
+*.log
+
+# ============================================
+# OS / 에디터
+# ============================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
