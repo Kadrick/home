@@ -16,8 +16,9 @@ secrets/
 # ============================================
 media/
 uploads/
-data/
-storage/
+/data/
+backend/data/
+/storage/
 thumbnails/
 transcode/
 *.db
