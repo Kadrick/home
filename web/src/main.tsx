@@ -9,7 +9,7 @@ import '@fontsource/ibm-plex-sans-kr/700.css'
 import '@fontsource/nanum-pen-script/400.css'
 import './styles/global.css'
 import './styles/controls.css'
-import { UploadProvider } from './uploads/UploadContext'
+import { UploadProvider } from './upload-queue/UploadProvider'
 
 const queryClient = new QueryClient({
   defaultOptions: {

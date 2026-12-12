@@ -1,6 +1,6 @@
 import { LightTable } from '../components/LightTable'
 import { UploadList } from '../components/UploadList'
-import { useUploadQueue, useUploads } from '../uploads/UploadContext'
+import { useUploadQueue, useUploads } from '../upload-queue/context'
 import p from './Page.module.css'
 
 export function UploadPage() {

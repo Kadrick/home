@@ -4,7 +4,7 @@ import { api, type MediaType } from '../api'
 import { LightTable } from '../components/LightTable'
 import { MediaFrame } from '../components/MediaFrame'
 import { isMediaType, TYPE_LABEL } from '../lib/format'
-import { useUploadQueue } from '../uploads/UploadContext'
+import { useUploadQueue } from '../upload-queue/context'
 import p from './Page.module.css'
 import s from './LibraryPage.module.css'
 

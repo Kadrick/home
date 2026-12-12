@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { formatBytes } from '../lib/format'
-import type { UploadItem } from '../uploads/queue'
-import { useUploadQueue } from '../uploads/UploadContext'
+import type { UploadItem } from '../upload-queue/queue'
+import { useUploadQueue } from '../upload-queue/context'
 import s from './UploadList.module.css'
 
 function percent(item: UploadItem) {

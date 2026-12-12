@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
 import { isMockMode } from '../api'
-import { useUploads } from '../uploads/UploadContext'
+import { useUploads } from '../upload-queue/context'
 import s from './Layout.module.css'
 
 function navClass({ isActive }: { isActive: boolean }) {
