@@ -1,0 +1,206 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kadrick/home/backend/internal/media"
+)
+
+const (
+	defaultListLimit = 50
+	maxListLimit     = 200
+)
+
+var errBadMultipart = errors.New("bad multipart body")
+
+type listResponse struct {
+	Items      []media.Media `json:"items"`
+	NextCursor *string       `json:"nextCursor"`
+}
+
+type uploadResponse struct {
+	Items []media.Media `json:"items"`
+}
+
+// GET /api/media?type=&limit=&cursor=
+func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	opt := media.ListOptions{Type: q.Get("type"), Cursor: q.Get("cursor"), Limit: defaultListLimit}
+	if opt.Type != "" && !media.ValidKind(opt.Type) {
+		writeError(w, http.StatusBadRequest, "invalid_type", "type 은 video, image, audio, other 중 하나여야 합니다")
+		return
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit 은 1 이상의 숫자여야 합니다")
+			return
+		}
+		opt.Limit = min(n, maxListLimit)
+	}
+
+	items, next, err := s.media.List(r.Context(), opt)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	resp := listResponse{Items: items}
+	if next != "" {
+		resp.NextCursor = &next
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// POST /api/media (multipart/form-data, 필드 이름 "files", 여러 개 가능)
+func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, s.maxUpload)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_upload", "multipart/form-data 요청이어야 합니다")
+		return
+	}
+
+	var saved []media.Media
+	fail := func(err error) {
+		// 요청 하나는 전부 성공하거나 전부 실패하도록, 이미 저장한 파일은 되돌린다.
+		// 클라이언트가 끊겨 요청 context 가 취소돼도 정리는 끝까지 한다.
+		ctx := context.WithoutCancel(r.Context())
+		for _, m := range saved {
+			if derr := s.media.Delete(ctx, m.ID); derr != nil {
+				s.log.Warn("rollback upload", "id", m.ID, "err", derr)
+			}
+		}
+		var maxErr *http.MaxBytesError
+		switch {
+		case errors.As(err, &maxErr):
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large",
+				"업로드 최대 크기("+strconv.FormatInt(s.maxUpload>>20, 10)+"MB)를 넘었습니다")
+		case errors.Is(err, errBadMultipart):
+			writeError(w, http.StatusBadRequest, "invalid_upload", "multipart 본문 형식이 잘못됐습니다")
+		case errors.Is(err, io.ErrUnexpectedEOF):
+			writeError(w, http.StatusBadRequest, "upload_interrupted", "업로드가 중간에 끊겼습니다")
+		default:
+			s.internalError(w, r, err)
+		}
+	}
+
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var maxErr *http.MaxBytesError
+			if !errors.As(err, &maxErr) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				err = errors.Join(errBadMultipart, err)
+			}
+			fail(err)
+			return
+		}
+		if part.FormName() != "files" || part.FileName() == "" {
+			part.Close()
+			continue
+		}
+		m, err := s.media.Save(r.Context(), part.FileName(), part)
+		part.Close()
+		if err != nil {
+			fail(err)
+			return
+		}
+		saved = append(saved, m)
+	}
+
+	if len(saved) == 0 {
+		writeError(w, http.StatusBadRequest, "no_files", `"files" 필드에 파일이 없습니다`)
+		return
+	}
+	writeJSON(w, http.StatusCreated, uploadResponse{Items: saved})
+}
+
+// GET /api/media/{id}
+func (s *server) getMedia(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}
+
+// DELETE /api/media/{id}
+func (s *server) deleteMedia(w http.ResponseWriter, r *http.Request) {
+	err := s.media.Delete(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, media.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "미디어를 찾을 수 없습니다")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/media/{id}/content
+// Range 요청을 지원하므로 <video>, <audio>, <img> 의 src 로 바로 쓸 수 있다.
+// ?download=1 이면 다운로드(attachment)로 보낸다.
+func (s *server) mediaContent(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	f, err := os.Open(s.media.FilePath(m))
+	if errors.Is(err, os.ErrNotExist) {
+		writeError(w, http.StatusNotFound, "file_missing", "원본 파일이 디스크에 없습니다")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+
+	disposition := "inline"
+	if m.Type == media.KindOther || r.URL.Query().Get("download") == "1" {
+		disposition = "attachment"
+	}
+	h := w.Header()
+	h.Set("Content-Type", m.MimeType)
+	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": m.Name}))
+	h.Set("ETag", `"`+m.SHA256+`"`)
+	h.Set("Cache-Control", "private, max-age=86400")
+	// 업로드된 파일(예: SVG, HTML)을 직접 열어도 스크립트가 실행되지 않게 막는다.
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox")
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+func (s *server) lookup(w http.ResponseWriter, r *http.Request) (media.Media, bool) {
+	m, err := s.media.Get(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, media.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "미디어를 찾을 수 없습니다")
+		return media.Media{}, false
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return media.Media{}, false
+	}
+	return m, true
+}
+
+func (s *server) internalError(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	writeError(w, http.StatusInternalServerError, "internal", "서버 오류가 발생했습니다")
+}

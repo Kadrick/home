@@ -14,13 +14,18 @@ secrets/
 # ============================================
 # 미디어 / 업로드 / 런타임 데이터
 # ============================================
-media/
-uploads/
+# 루트와 backend 실행 폴더에만 적용 (backend/internal/media 같은 소스 폴더는 제외)
+/media/
+/uploads/
 /data/
-backend/data/
 /storage/
-thumbnails/
-transcode/
+/thumbnails/
+/transcode/
+backend/media/
+backend/uploads/
+backend/data/
+backend/thumbnails/
+backend/transcode/
 *.db
 *.db-journal
 *.sqlite
@@ -63,6 +68,11 @@ pnpm-debug.log*
 dist/
 release/
 deploy/output/
+
+# 백엔드에 내장할 웹 빌드 복사본: 폴더 자리(.gitkeep)만 커밋
+!backend/internal/webui/dist/
+backend/internal/webui/dist/*
+!backend/internal/webui/dist/.gitkeep
 
 # ============================================
 # 로그
