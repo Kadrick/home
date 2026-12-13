@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
@@ -97,5 +97,53 @@ describe('상세 보기', () => {
     renderApp(api, '/media/mock-005')
     await screen.findByRole('heading', { name: '제주 협재해변', level: 1 })
     expect(screen.queryByRole('button', { name: '다음 항목' })).not.toBeInTheDocument()
+  })
+})
+
+describe('상세 보기: 휴대폰', () => {
+  it('사진을 옆으로 밀어 앞뒤 항목으로 넘긴다', async () => {
+    const user = userEvent.setup()
+    const { router, container } = renderApp(api, '/')
+    await screen.findByText(/^모두 \d+개$/)
+    await user.click(screen.getByRole('link', { name: '지우_돌잔치_케이크.jpg' }))
+    await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 })
+    const start = router.state.location.pathname
+
+    const viewer = () => container.querySelector('[data-swipe]')!
+    const swipe = (from: number, to: number, dy = 0) => {
+      fireEvent.pointerDown(viewer(), { pointerType: 'touch', clientX: from, clientY: 100 })
+      fireEvent.pointerUp(viewer(), { pointerType: 'touch', clientX: to, clientY: 100 + dy })
+    }
+
+    // 너무 짧거나 세로로 더 많이 움직이면 넘기지 않는다
+    swipe(200, 170)
+    swipe(200, 100, 200)
+    expect(router.state.location.pathname).toBe(start)
+
+    swipe(300, 100) // 왼쪽으로 밀기 → 다음
+    expect(
+      await screen.findByRole('heading', { name: '제주 협재해변 드론', level: 1 }),
+    ).toBeVisible()
+
+    // 영상은 재생 막대와 겹치므로 밀어 넘기기를 쓰지 않는다
+    expect(container.querySelector('[data-swipe]')).toBeNull()
+    await user.click(screen.getByRole('button', { name: '이전 항목' }))
+    await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 })
+
+    swipe(100, 300) // 오른쪽으로 밀기 → 이전
+    await vi.waitFor(() => expect(router.state.location.pathname).not.toBe(start))
+  })
+
+  it('마우스 끌기는 넘기기로 보지 않는다', async () => {
+    const user = userEvent.setup()
+    const { router, container } = renderApp(api, '/')
+    await screen.findByText(/^모두 \d+개$/)
+    await user.click(screen.getByRole('link', { name: '지우_돌잔치_케이크.jpg' }))
+    await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 })
+    const start = router.state.location.pathname
+    const viewer = container.querySelector('[data-swipe]')!
+    fireEvent.pointerDown(viewer, { pointerType: 'mouse', clientX: 300, clientY: 100 })
+    fireEvent.pointerUp(viewer, { pointerType: 'mouse', clientX: 50, clientY: 100 })
+    expect(router.state.location.pathname).toBe(start)
   })
 })

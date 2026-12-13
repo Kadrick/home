@@ -182,7 +182,7 @@ export function LibraryPage() {
               <ListIcon />
             </button>
           </div>
-          <Link to="/upload" className="btn btn-primary">
+          <Link to="/upload" className={`btn btn-primary ${s.uploadButton}`}>
             <PlusIcon />
             올리기
           </Link>

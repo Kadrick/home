@@ -69,3 +69,18 @@
 .tile:hover .name {
   color: var(--text);
 }
+
+/* 휴대폰 격자: 사진만 빽빽하게. 이름은 링크의 접근 이름(aria-label)으로만 남깁니다. */
+@media (max-width: 39.99rem) {
+  .thumb {
+    border-radius: 0;
+  }
+
+  .name {
+    display: none;
+  }
+
+  .tile:hover .thumb {
+    outline: none;
+  }
+}
