@@ -15,6 +15,9 @@ func TestDetect(t *testing.T) {
 		{"noext", "\x89PNG\r\n\x1a\n", "image/png", KindImage},
 		{"notes.txt", "hello", "text/plain; charset=utf-8", KindOther},
 		{"blob", "\x00\x01\x02", "application/octet-stream", KindOther},
+		{"DSC00001.ARW", "II*\x00", "image/x-sony-arw", KindImage},
+		{"IMG_0001.HEIC", "", "image/heic", KindImage},
+		{"a.dng", "", "image/x-adobe-dng", KindImage},
 	}
 	for _, c := range cases {
 		got := detectMIME(safeExt(c.name), []byte(c.head))

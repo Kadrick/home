@@ -1,6 +1,7 @@
 .page {
   max-width: 88rem;
-  padding: clamp(1.5rem, 4vh, 2.5rem) var(--gutter) 0;
+  padding: clamp(1.25rem, 4vh, 2.5rem) max(var(--gutter), env(safe-area-inset-right)) 0
+    max(var(--gutter), env(safe-area-inset-left));
 }
 
 .narrow {
@@ -9,7 +10,7 @@
 
 .title {
   font-family: var(--font-title);
-  font-size: var(--step-3);
+  font-size: clamp(1.85rem, 1.2rem + 3vw, var(--step-3));
   font-weight: 700;
   letter-spacing: -0.02em;
 }

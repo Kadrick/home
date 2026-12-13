@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/recommend"
 )
 
 // Options 는 라우터 설정이다.
@@ -22,13 +23,19 @@ type Options struct {
 
 type server struct {
 	media     *media.Service
+	picker    *recommend.Picker
 	maxUpload int64
 	log       *slog.Logger
 }
 
 // New 는 전체 HTTP 핸들러를 만든다.
 func New(opt Options) http.Handler {
-	s := &server{media: opt.Media, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
+	s := &server{
+		media:     opt.Media,
+		picker:    recommend.NewPicker(opt.Media, recommend.DefaultRecent),
+		maxUpload: opt.MaxUploadBytes,
+		log:       opt.Logger,
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -41,10 +48,17 @@ func New(opt Options) http.Handler {
 		})
 		r.Route("/media", func(r chi.Router) {
 			r.Get("/", s.listMedia)
+			r.Get("/devices", s.listDevices)
+			r.Get("/dates", s.listDates)
+			r.Get("/on-this-day", s.onThisDay)
 			r.Post("/", s.uploadMedia)
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
 			r.Get("/{id}/content", s.mediaContent)
+		})
+		r.Route("/recommendations", func(r chi.Router) {
+			r.Get("/random", s.randomRecommendation)
+			r.Get("/random/content", s.randomRecommendationContent)
 		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")

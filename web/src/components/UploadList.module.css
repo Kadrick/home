@@ -86,13 +86,19 @@
   width: 0 !important;
 }
 
+/* 휴대폰: 미리보기를 작은 정사각형으로, 버튼은 오른쪽에 두고 진행 막대는 이름 아래 한 줄로 */
 @media (max-width: 34rem) {
   .row {
-    grid-template-columns: 3.5rem minmax(0, 1fr);
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    gap: 0.35rem 0.75rem;
+    padding: 0.6rem 0.6rem 0.6rem 0.6rem;
+  }
+
+  .preview {
+    aspect-ratio: 1;
   }
 
   .actions {
-    grid-row: auto;
-    grid-column: 2;
+    gap: 0.25rem;
   }
 }

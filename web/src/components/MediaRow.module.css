@@ -24,6 +24,10 @@
   background: var(--surface);
 }
 
+.nameCell {
+  min-width: 0;
+}
+
 .name {
   overflow: hidden;
   font-weight: 600;
@@ -36,7 +40,8 @@
   font-size: var(--step--1);
 }
 
-.cols {
+.cols,
+.header {
   display: none;
 }
 
@@ -47,7 +52,32 @@
 
 @media (min-width: 46rem) {
   .row {
-    grid-template-columns: 4.25rem minmax(0, 1fr) 5rem 5.5rem 5.5rem;
+    grid-template-columns: 4.25rem minmax(0, 1fr) 4.5rem 4.5rem 5.5rem 5.5rem;
+  }
+
+  /* 칸 제목: 줄과 같은 격자, 첫 칸(이름)은 썸네일 칸까지 걸친다 */
+  .header {
+    display: grid;
+    margin-top: 1rem;
+    padding-block: 0 0.5rem;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    color: var(--text-soft);
+    font-size: var(--step--1);
+    font-weight: 600;
+  }
+
+  .header:hover {
+    background: none;
+  }
+
+  .headName {
+    grid-column: 1 / 3;
+  }
+
+  .ext {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
 
   .sub {

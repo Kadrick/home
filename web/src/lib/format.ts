@@ -62,9 +62,14 @@ export function fileExtension(name: string): string {
 }
 
 /** 화면 제목용 이름: 확장자를 떼고 밑줄을 띄어쓰기로 바꿉니다. 원래 파일명은 따로 보여줍니다. */
-export function displayTitle(name: string): string {
+/** 파일 이름을 확장자 앞부분과 확장자로 나눈다. 확장자가 없으면 ext 는 빈 문자열. */
+export function splitName(name: string): { base: string; ext: string } {
   const ext = fileExtension(name)
-  const base = ext ? name.slice(0, -(ext.length + 1)) : name
+  return { base: ext ? name.slice(0, -(ext.length + 1)) : name, ext }
+}
+
+export function displayTitle(name: string): string {
+  const { base } = splitName(name)
   const title = base.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim()
   return title || name
 }

@@ -44,7 +44,9 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, sub)
+	// 여러 작업이 동시에 마이그레이션을 추가하므로, 번호가 더 낮은 마이그레이션이 나중에
+	// 머지돼도(이미 높은 번호가 적용된 DB) 빠진 것을 마저 적용한다.
+	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, sub, goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}

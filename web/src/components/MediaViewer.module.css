@@ -86,3 +86,24 @@
 .message p {
   max-width: 34ch;
 }
+
+/* 휴대폰: 화면 폭 끝까지 붙여서 크게 */
+@media (max-width: 39.99rem) {
+  .stage {
+    min-height: 0;
+  }
+
+  .video,
+  .image {
+    max-height: 70vh;
+    max-height: 70dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .audio,
+  .message {
+    margin-inline: var(--gutter);
+    width: auto;
+  }
+}
