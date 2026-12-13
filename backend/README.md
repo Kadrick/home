@@ -71,7 +71,10 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | --- | --- | --- |
 | `GET` | `/api/health` | 상태 확인 |
 | `POST` | `/api/media` | 업로드 (multipart, 필드 이름 `files`, 여러 개 가능) → `201 {"items": Media[]}` |
-| `GET` | `/api/media?type=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
+| `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
+| `GET` | `/api/media/devices?type=` | 촬영 기기별 묶음 → `{"items": Device[]}` |
+| `GET` | `/api/media/dates?group=day\|month\|year&type=&device=&limit=&cursor=` | 날짜별 묶음 → `{"items": [{"date","count","coverId"}], "nextCursor"}` |
+| `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
 | `GET` | `/api/media/{id}` | 미디어 정보 |
 | `GET` | `/api/media/{id}/content` | 원본 파일. Range 지원(영상 탐색), `?download=1`이면 다운로드 |
 | `DELETE` | `/api/media/{id}` | 삭제 → `204` |
@@ -81,6 +84,31 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 ```
 
 - `type`: `video` · `image` · `audio` · `other`. MIME은 확장자와 파일 앞부분으로 서버가 판단합니다.
+- 사진이면 업로드할 때 EXIF를 읽어 아래 값이 함께 나옵니다. 모르는 값은 `null`입니다.
+  JPEG, PNG, HEIC/HEIF(아이폰), TIFF 기반 RAW(Sony ARW, DNG, NEF 등)를 읽습니다. RAW는 `image`로 분류되지만 브라우저가 바로 보여 주지는 못합니다.
+
+```json
+{
+  "takenAt": "2024-05-01T13:45:10+09:00",
+  "camera": { "deviceId": "sony-ilce-7m4", "label": "Sony ILCE-7M4", "make": "SONY", "model": "ILCE-7M4" },
+  "width": 7008, "height": 4672, "orientation": 1,
+  "exif": { "lens": "FE 35mm F1.8", "iso": 400, "exposureTime": "1/250", "fNumber": 2.8, "focalLength": 35 },
+  "location": { "lat": 37.56, "lon": 126.98 }
+}
+```
+
+- `takenAt`: 카메라에 설정된 현지 시각. 카메라가 시간대를 기록했으면 `+09:00` 같은 시간대가 붙고, 아니면 시간대 없이 옵니다.
+- `orientation`: EXIF 회전 값(1~8). 6, 8이면 세로 사진입니다.
+
+### 사진 정리 (목록 옵션과 묶음)
+
+- `sort=uploaded`(기본): 업로드 최신순. `sort=taken`: 촬영 최신순, 촬영 시각이 없는 파일은 업로드 시각을 씁니다.
+- `device=`: `/api/media/devices`의 `id`. 기기를 모르는 파일은 `device=unknown`.
+- `date=2024`, `date=2024-05`, `date=2024-05-01`: 그 연·월·일. `from=`/`to=`로 범위(양 끝 포함)도 됩니다. `/api/media/dates`의 `date`를 그대로 넣으면 됩니다.
+- 날짜 묶음·필터의 기준은 촬영 시각(없으면 업로드 시각을 서버 시간대로 바꾼 값)입니다.
+- `coverId`는 묶음의 대표 미디어(가장 최근 사진, 사진이 없으면 가장 최근 미디어)입니다.
+- `on-this-day`는 지난 해들의 같은 날(월-일)에 찍은 미디어를 최근 해부터 묶어 줍니다. `date`를 빼면 서버 기준 오늘입니다.
+- 이 기능 전에 올린 파일은 서버를 시작할 때 백그라운드로 촬영 정보를 채웁니다.
 - 오류는 `{"error": {"code": "...", "message": "..."}}` 모양이고, 업로드 크기 초과는 `413`입니다.
 - 한 요청에 여러 파일을 올리다 실패하면 그 요청에서 저장한 파일은 모두 되돌립니다.
 
@@ -90,7 +118,8 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 cmd/server/          진입점 (설정 → DB → 라우터 → 종료 처리)
 internal/config/     환경 변수 / .env
 internal/db/         SQLite 연결, goose 마이그레이션(migrations/), sqlc 쿼리(queries/ → dbq/)
-internal/media/      파일 저장, MIME 판별, 메타데이터 CRUD
+internal/media/      파일 저장, MIME 판별, 메타데이터 CRUD, 사진 정리(촬영순·기기별·날짜별)
+internal/exifmeta/   사진 EXIF 읽기 (JPEG, PNG, HEIC, TIFF RAW). exiftest/ 는 테스트용 사진 생성기
 internal/httpapi/    chi 라우터, /api 핸들러
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
