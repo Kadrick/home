@@ -51,7 +51,11 @@ func Handler(dist fs.FS) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 
-		if name != "" && name != "index.html" && !hidden(name) {
+		if hidden(name) {
+			http.NotFound(w, r)
+			return
+		}
+		if name != "" && name != "index.html" {
 			if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {
 				if strings.HasPrefix(name, "assets/") {
 					// Vite 는 assets 파일 이름에 해시를 붙이므로 오래 캐시해도 된다.

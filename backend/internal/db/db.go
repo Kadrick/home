@@ -13,7 +13,9 @@ import (
 	_ "modernc.org/sqlite" // cgo 없이 동작하는 SQLite 드라이버
 )
 
-//go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f ../../sqlc.yaml
+// 쿼리를 바꾼 뒤 sqlc(v1.31 이상)를 설치해 두고 go generate ./internal/db 로 dbq 를 다시 만든다.
+// (sqlc 를 go run 으로 빌드하면 cgo 가 필요해서 Windows 에서는 설치본을 쓴다.)
+//go:generate sqlc generate -f ../../sqlc.yaml
 
 //go:embed migrations/*.sql
 var migrations embed.FS
