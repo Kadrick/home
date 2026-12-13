@@ -165,8 +165,6 @@ export function MediaPage() {
             </dd>
           </dl>
 
-          {media.type === 'image' && <PublicToggle media={media} />}
-
           {confirming ? (
             <div className={s.confirm} role="group" aria-label="삭제 확인">
               <p>삭제하면 서버에서 원본까지 지워지고 되돌릴 수 없어요.</p>
@@ -203,6 +201,7 @@ export function MediaPage() {
               </button>
             </div>
           )}
+          {media.type === 'image' && <PublicToggle media={media} />}
 
           {(prev || next) && <p className={s.hint}>← → 키로 앞뒤 항목을 넘겨볼 수 있어요.</p>}
         </aside>

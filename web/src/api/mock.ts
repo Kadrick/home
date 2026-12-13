@@ -8,12 +8,12 @@ import { sceneImage } from './mockScenes'
 import {
   ApiError,
   UploadCanceledError,
-  type GalleryItem,
   type ListParams,
   type Media,
   type MediaApi,
   type MediaType,
 } from './types'
+import type { GalleryItem } from './types'
 
 interface Entry {
   media: Media
@@ -252,15 +252,6 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       published.delete(id)
     },
 
-    async health() {
-      return true
-    },
-
-    contentUrl(media) {
-      // 목업 영상/오디오는 실제 파일이 없어서 빈 주소를 돌려줍니다. 화면은 "미리보기 없음"으로 처리합니다.
-      return find(media.id)?.url ?? ''
-    },
-
     thumbUrl(media) {
       // 목업은 썸네일을 따로 만들지 않고 원본 그림을 그대로 씁니다.
       const entry = find(media.id)
@@ -291,6 +282,15 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         )
       }
       return { public: true, item: published.get(id) ?? publish(entry, Date.now()) }
+    },
+
+    async health() {
+      return true
+    },
+
+    contentUrl(media) {
+      // 목업 영상/오디오는 실제 파일이 없어서 빈 주소를 돌려줍니다. 화면은 "미리보기 없음"으로 처리합니다.
+      return find(media.id)?.url ?? ''
     },
   }
 }
