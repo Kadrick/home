@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, Outlet } from 'react-router'
 import { api, isMockMode } from '../api'
 import { useUploads } from '../upload-queue/context'
-import { LibraryIcon, UploadIcon } from './Icon'
+import { useInstallPrompt } from '../pwa/useInstallPrompt'
+import { DownloadIcon, LibraryIcon, UploadIcon } from './Icon'
 import s from './Layout.module.css'
 
 function ServerStatus() {
@@ -31,6 +32,7 @@ function ServerStatus() {
 export function Layout() {
   const uploads = useUploads()
   const active = uploads.filter((u) => u.status === 'queued' || u.status === 'uploading').length
+  const install = useInstallPrompt()
 
   return (
     <>
@@ -64,7 +66,19 @@ export function Layout() {
               )}
             </NavLink>
           </nav>
-          <ServerStatus />
+          <div className={s.sideEnd}>
+            {install && (
+              <button
+                type="button"
+                className={`btn btn-small btn-quiet ${s.install}`}
+                onClick={() => void install()}
+              >
+                <DownloadIcon size={16} />
+                앱으로 설치
+              </button>
+            )}
+            <ServerStatus />
+          </div>
         </header>
         <main id="main" className={s.main}>
           <Outlet />

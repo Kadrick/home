@@ -3,9 +3,14 @@ import { createEvent, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError, UploadCanceledError } from '../api'
+import { takeSharedFiles } from '../pwa/sharedFiles'
 import { renderApp } from '../test/renderApp'
 
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
+vi.mock('../pwa/sharedFiles', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../pwa/sharedFiles')>()),
+  takeSharedFiles: vi.fn(async () => []),
+}))
 
 const file = (name: string, type: string, size = 1024) =>
   new File([new Uint8Array(size)], name, { type })
@@ -100,5 +105,55 @@ describe('올리기', () => {
 
     expect(router.state.location.pathname).toBe('/upload')
     expect(await screen.findByText('첫사진.jpg')).toBeInTheDocument()
+  })
+
+  it('휴대폰에서는 사진·영상 고르기와 카메라 버튼을 따로 준다', async () => {
+    const user = userEvent.setup()
+    const upload = vi.spyOn(api, 'upload').mockImplementation(() => new Promise(() => {}))
+    const { container } = renderApp(api, '/upload')
+    const inputs = [...container.querySelectorAll<HTMLInputElement>('input[type=file]')]
+
+    const photos = inputs.find((i) => i.accept === 'image/*,video/*' && !i.hasAttribute('capture'))
+    const camera = inputs.find((i) => i.getAttribute('capture') === 'environment')
+    expect(photos?.multiple).toBe(true)
+    expect(camera?.accept).toBe('image/*,video/*')
+    expect(screen.getByRole('button', { name: '사진·영상 고르기' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '카메라로 찍기' })).toBeInTheDocument()
+
+    await user.upload(camera!, file('IMG_0042.HEIC', 'image/heic'))
+    expect(screen.getByText('IMG_0042.HEIC')).toBeInTheDocument()
+    expect(upload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('공유 메뉴로 올리기', () => {
+  it('갤러리에서 공유한 파일을 대기열에 넣고 주소에서 표시를 지운다', async () => {
+    const upload = vi.spyOn(api, 'upload').mockImplementation(() => new Promise(() => {}))
+    vi.mocked(takeSharedFiles).mockResolvedValueOnce([
+      file('DSC00012.JPG', 'image/jpeg'),
+      file('IMG_0001.MOV', 'video/quicktime'),
+    ])
+    const { router } = renderApp(api, '/upload?shared=2')
+
+    expect(await screen.findByText('공유한 파일 2개를 올리고 있어요.')).toBeInTheDocument()
+    expect(screen.getByText('DSC00012.JPG')).toBeInTheDocument()
+    expect(screen.getByText('IMG_0001.MOV')).toBeInTheDocument()
+    expect(upload).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(takeSharedFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('공유를 받지 못했으면 다시 고르라고 안내한다', async () => {
+    renderApp(api, '/upload?shared=failed')
+    expect(
+      await screen.findByText('공유한 파일을 받지 못했어요. 아래에서 다시 골라 주세요.'),
+    ).toBeInTheDocument()
+  })
+
+  it('보관된 파일이 없으면 그렇게 알려준다', async () => {
+    renderApp(api, '/upload?shared=1')
+    expect(
+      await screen.findByText('공유한 파일을 찾지 못했어요. 아래에서 다시 골라 주세요.'),
+    ).toBeInTheDocument()
   })
 })

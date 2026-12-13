@@ -39,6 +39,54 @@
   color: var(--text-soft);
 }
 
-.button {
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
   margin-top: 0.5rem;
+}
+
+.more {
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--glow);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+/* 터치 화면(휴대폰·태블릿)과 마우스 화면에서 보여줄 것을 나눕니다. (.btn 보다 앞서도록 .screen 을 붙임) */
+.screen .touchOnly {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .screen .pointerOnly {
+    display: none;
+  }
+
+  .screen .touchOnly {
+    display: block;
+  }
+
+  .screen .buttons .touchOnly {
+    display: inline-flex;
+  }
+
+  .buttons {
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  .screen {
+    border-style: solid;
+  }
 }

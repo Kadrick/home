@@ -8,6 +8,7 @@ import '@fontsource-variable/hahmlet/index.css'
 import './styles/global.css'
 import './styles/controls.css'
 import { UploadProvider } from './upload-queue/UploadProvider'
+import { registerServiceWorker } from './pwa/register'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,3 +25,5 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+registerServiceWorker()

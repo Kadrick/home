@@ -138,6 +138,27 @@
   list-style: none;
 }
 
+/*
+ * 휴대폰: 사진 앱처럼 화면 끝까지 붙인 빽빽한 정사각형 격자.
+ * 이름은 숨기고(항목의 접근 이름으로는 남음), 이름이 필요하면 목록 보기를 씁니다.
+ */
+@media (max-width: 39.99rem) {
+  .grid {
+    gap: 2px;
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .skeleton {
+    border-radius: 0;
+  }
+}
+
+@media (min-width: 30rem) and (max-width: 39.99rem) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 40rem) {
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
@@ -184,4 +205,37 @@
   font-size: var(--step-2);
   font-weight: 700;
   pointer-events: none;
+}
+
+/* 휴대폰: 아래 탭 막대에 올리기가 있으니 머리의 버튼은 숨기고, 종류 필터는 한 줄로 옆으로 밀어 봅니다. */
+@media (max-width: 55.99rem) {
+  .head .uploadButton {
+    display: none;
+  }
+
+  .head {
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+
+  .filters {
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter {
+    white-space: nowrap;
+  }
+
+  .day {
+    margin-top: 1.5rem;
+  }
 }
