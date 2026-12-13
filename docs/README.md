@@ -3,3 +3,4 @@
 설계 문서, 기능 명세, 의사결정 기록을 둡니다.
 
 - [server-setup.md](server-setup.md): 홈 서버 설정 (설정값, 절전, 방화벽, Tailscale, 공개 전환)
+- [deployment.md](deployment.md): 배포·설치 설계 (단일 실행 파일, 서비스 등록, OS별 설치, 웹 첫 실행 마법사)

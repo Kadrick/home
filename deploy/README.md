@@ -1,8 +1,8 @@
 # deploy
 
-Windows/Linux에서 서버를 한 번에 실행하고 유지하기 위한 배포 설정 자리입니다.
+Windows/Linux/macOS에서 서버를 한 번에 설치하고 계속 실행되게 하는 배포 설정을 둡니다.
 
-- 후보: `docker-compose.yml`, 또는 단일 설치 파일(서비스 등록 포함)
+설계는 [docs/deployment.md](../docs/deployment.md)를 참고하세요. 단일 실행 파일 + 서비스 등록을 기본으로 하고, 설정은 설치 후 웹 첫 실행 마법사에서 받습니다. Docker compose는 보조 경로입니다.
 
 ## windows/
 
