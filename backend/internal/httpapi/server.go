@@ -1,0 +1,80 @@
+// Package httpapi 는 HTTP 라우팅과 /api 핸들러를 맡는다.
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/Kadrick/home/backend/internal/media"
+)
+
+// Options 는 라우터 설정이다.
+type Options struct {
+	Media          *media.Service
+	MaxUploadBytes int64
+	Logger         *slog.Logger
+	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
+}
+
+type server struct {
+	media     *media.Service
+	maxUpload int64
+	log       *slog.Logger
+}
+
+// New 는 전체 HTTP 핸들러를 만든다.
+func New(opt Options) http.Handler {
+	s := &server{media: opt.Media, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(requestLogger(opt.Logger))
+	r.Use(middleware.Recoverer)
+
+	r.Route("/api", func(r chi.Router) {
+		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		})
+		r.Route("/media", func(r chi.Router) {
+			r.Get("/", s.listMedia)
+			r.Post("/", s.uploadMedia)
+			r.Get("/{id}", s.getMedia)
+			r.Delete("/{id}", s.deleteMedia)
+			r.Get("/{id}/content", s.mediaContent)
+		})
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")
+		})
+		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "허용되지 않는 메서드입니다")
+		})
+	})
+
+	if opt.WebUI != nil {
+		r.Handle("/*", opt.WebUI)
+	}
+	return r
+}
+
+// requestLogger 는 요청 하나마다 slog 로 한 줄을 남긴다.
+func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			log.Info("http",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", ww.Status(),
+				"bytes", ww.BytesWritten(),
+				"dur", time.Since(start).Round(time.Millisecond),
+				"req_id", middleware.GetReqID(r.Context()),
+			)
+		})
+	}
+}

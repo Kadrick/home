@@ -1,0 +1,248 @@
+// Package media 는 미디어 파일 저장과 메타데이터 관리를 맡는다.
+// 파일은 MEDIA_DIR 아래 디스크에, 메타데이터는 SQLite 에 둔다.
+package media
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Kadrick/home/backend/internal/db/dbq"
+)
+
+// 미디어 종류.
+const (
+	KindVideo = "video"
+	KindImage = "image"
+	KindAudio = "audio"
+	KindOther = "other"
+)
+
+// ValidKind 는 k 가 목록 필터에 쓸 수 있는 종류인지 알려준다.
+func ValidKind(k string) bool {
+	switch k {
+	case KindVideo, KindImage, KindAudio, KindOther:
+		return true
+	}
+	return false
+}
+
+// ErrNotFound 는 해당 id 의 미디어가 없을 때 돌려준다.
+var ErrNotFound = errors.New("media not found")
+
+// Media 는 업로드된 미디어 하나의 정보다. JSON 모양은 웹과 맞춘 API 형식이다.
+type Media struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	MimeType  string    `json:"mimeType"`
+	Type      string    `json:"type"`
+	Size      int64     `json:"size"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	SHA256 string `json:"-"`
+	Path   string `json:"-"` // MEDIA_DIR 기준 상대 경로 ('/' 구분)
+}
+
+// Service 는 미디어 저장소다.
+type Service struct {
+	q        *dbq.Queries
+	mediaDir string
+	log      *slog.Logger
+	now      func() time.Time
+}
+
+// NewService 는 Service 를 만들고 저장 폴더를 준비한다.
+// 이전 실행에서 남은 임시 업로드 파일은 지운다.
+func NewService(conn *sql.DB, mediaDir string, log *slog.Logger) (*Service, error) {
+	s := &Service{q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now}
+	if err := os.RemoveAll(s.tmpDir()); err != nil {
+		return nil, fmt.Errorf("clean tmp dir: %w", err)
+	}
+	for _, dir := range []string{s.tmpDir(), filepath.Join(mediaDir, "originals")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("create %s: %w", dir, err)
+		}
+	}
+	return s, nil
+}
+
+func (s *Service) tmpDir() string { return filepath.Join(s.mediaDir, "tmp") }
+
+// FilePath 는 미디어 원본 파일의 실제 경로다.
+func (s *Service) FilePath(m Media) string {
+	return filepath.Join(s.mediaDir, filepath.FromSlash(m.Path))
+}
+
+// Save 는 r 의 내용을 원본 파일로 저장하고 메타데이터를 기록한다.
+// 임시 파일에 먼저 쓴 뒤 옮기므로, 중간에 끊겨도 깨진 파일이 남지 않는다.
+func (s *Service) Save(ctx context.Context, name string, r io.Reader) (Media, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Media{}, err
+	}
+	name = cleanName(name)
+	ext := safeExt(name)
+
+	tmp, err := os.CreateTemp(s.tmpDir(), "upload-*")
+	if err != nil {
+		return Media{}, fmt.Errorf("create temp file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	keepTmp := false
+	defer func() {
+		if !keepTmp {
+			tmp.Close()
+			os.Remove(tmpPath)
+		}
+	}()
+
+	head := make([]byte, 512)
+	n, err := io.ReadFull(r, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return Media{}, err
+	}
+	head = head[:n]
+
+	hash := sha256.New()
+	w := io.MultiWriter(tmp, hash)
+	if _, err := w.Write(head); err != nil {
+		return Media{}, fmt.Errorf("write temp file: %w", err)
+	}
+	rest, err := io.Copy(w, r)
+	if err != nil {
+		return Media{}, err
+	}
+	if err := tmp.Close(); err != nil {
+		return Media{}, fmt.Errorf("close temp file: %w", err)
+	}
+
+	now := s.now().UTC()
+	mimeType := detectMIME(ext, head)
+	m := Media{
+		ID:        id.String(),
+		Name:      name,
+		MimeType:  mimeType,
+		Type:      kindOf(mimeType),
+		Size:      int64(n) + rest,
+		CreatedAt: now,
+		SHA256:    hex.EncodeToString(hash.Sum(nil)),
+		Path:      path.Join("originals", now.Format("2006"), now.Format("01"), id.String()+ext),
+	}
+
+	dst := s.FilePath(m)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return Media{}, fmt.Errorf("create media dir: %w", err)
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return Media{}, fmt.Errorf("move upload: %w", err)
+	}
+	keepTmp = true // 이미 옮겼으므로 지울 임시 파일이 없다
+
+	err = s.q.CreateMedia(ctx, dbq.CreateMediaParams{
+		ID:        m.ID,
+		Name:      m.Name,
+		MimeType:  m.MimeType,
+		Type:      m.Type,
+		Size:      m.Size,
+		Sha256:    m.SHA256,
+		Path:      m.Path,
+		CreatedAt: m.CreatedAt.Format(time.RFC3339Nano),
+	})
+	if err != nil {
+		os.Remove(dst)
+		return Media{}, fmt.Errorf("save metadata: %w", err)
+	}
+	return m, nil
+}
+
+// Get 은 id 의 미디어 정보를 돌려준다.
+func (s *Service) Get(ctx context.Context, id string) (Media, error) {
+	row, err := s.q.GetMedia(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Media{}, ErrNotFound
+	}
+	if err != nil {
+		return Media{}, err
+	}
+	return fromRow(row)
+}
+
+// ListOptions 는 목록 조회 조건이다.
+type ListOptions struct {
+	Type   string // 빈 값이면 전체
+	Cursor string // 이전 페이지의 nextCursor
+	Limit  int
+}
+
+// List 는 최신순으로 미디어를 돌려준다. 다음 페이지가 있으면 nextCursor 가 비어 있지 않다.
+func (s *Service) List(ctx context.Context, opt ListOptions) (items []Media, nextCursor string, err error) {
+	rows, err := s.q.ListMedia(ctx, dbq.ListMediaParams{
+		Type:   sql.NullString{String: opt.Type, Valid: opt.Type != ""},
+		Cursor: sql.NullString{String: opt.Cursor, Valid: opt.Cursor != ""},
+		Limit:  int64(opt.Limit) + 1, // 한 개 더 읽어서 다음 페이지가 있는지 본다
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	if len(rows) > opt.Limit {
+		rows = rows[:opt.Limit]
+		nextCursor = rows[len(rows)-1].ID
+	}
+	items = make([]Media, 0, len(rows))
+	for _, row := range rows {
+		m, err := fromRow(row)
+		if err != nil {
+			return nil, "", err
+		}
+		items = append(items, m)
+	}
+	return items, nextCursor, nil
+}
+
+// Delete 는 메타데이터와 원본 파일을 지운다.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	m, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.DeleteMedia(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	if err := os.Remove(s.FilePath(m)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// DB 에서는 이미 지워졌으니 실패로 돌려주지 않고 기록만 남긴다.
+		s.log.Warn("remove media file", "id", id, "err", err)
+	}
+	return nil
+}
+
+func fromRow(row dbq.Media) (Media, error) {
+	createdAt, err := time.Parse(time.RFC3339Nano, row.CreatedAt)
+	if err != nil {
+		return Media{}, fmt.Errorf("media %s: bad created_at: %w", row.ID, err)
+	}
+	return Media{
+		ID:        row.ID,
+		Name:      row.Name,
+		MimeType:  row.MimeType,
+		Type:      row.Type,
+		Size:      row.Size,
+		CreatedAt: createdAt,
+		SHA256:    row.Sha256,
+		Path:      row.Path,
+	}, nil
+}

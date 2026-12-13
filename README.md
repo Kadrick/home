@@ -23,7 +23,7 @@
 
 ```
 .
-├── backend/      # Go API 서버 (cmd/server 가 진입점 예정)
+├── backend/      # Go API 서버 (cmd/server 가 진입점)
 ├── web/          # React + TypeScript 웹 페이지
 ├── deploy/       # docker compose, 설치 파일, 서비스 등록 스크립트
 ├── docs/         # 설계 문서, 기능 명세

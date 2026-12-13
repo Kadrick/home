@@ -1,0 +1,45 @@
+name: backend
+
+on:
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 서버는 집의 Windows PC 에서 돌고, Linux 배포도 지원하므로 둘 다 확인한다.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - name: build (cgo 없이)
+        run: go build -o bin/ ./cmd/server
+        env:
+          CGO_ENABLED: "0"
+      - name: race test
+        if: runner.os == 'Linux'
+        run: go test -race ./...
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: sqlc 생성 코드가 최신인지 확인
+        if: runner.os == 'Linux'
+        run: go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff
