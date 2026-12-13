@@ -46,7 +46,13 @@ export interface EditFrame {
   camera: string
   lens: string
   settings: string
+  /** 글꼴. 없으면 barlow */
+  font?: FrameFont
+  /** 글자 크기 배율 0.5~2. 없으면 1 */
+  textScale?: number
 }
+
+export type FrameFont = 'barlow' | 'go' | 'serif' | 'mono'
 
 /** 색 보정 값. 모두 -1~1, 0 이면 그대로입니다. */
 export interface EditAdjust {

@@ -8,6 +8,7 @@ import {
   type EditCrop,
   type EditFrame,
   type EditRecipe,
+  type FrameFont,
   type Media,
 } from '../api'
 import { CropOverlay } from '../components/CropOverlay'
@@ -35,10 +36,14 @@ import {
 import { isEditable } from '../lib/edit/editable'
 import {
   clampFrameInput,
+  DEFAULT_FRAME_FONT,
   defaultFrameText,
+  FRAME_FONTS,
   drawFrame,
   layoutFrame,
   loadFrameFonts,
+  MAX_TEXT_SCALE,
+  MIN_TEXT_SCALE,
 } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
 import { displayTitle } from '../lib/format'
@@ -147,21 +152,35 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [frameStyle, setFrameStyle] = useState<FrameStyle>('none')
   const [frameBackground, setFrameBackground] = useState<EditFrame['background']>('white')
   const [frameTexts, setFrameTexts] = useState(frameDefaults)
-  const [fontsReady, setFontsReady] = useState(false)
+  const [frameFont, setFrameFont] = useState<FrameFont>(DEFAULT_FRAME_FONT)
+  const [frameScale, setFrameScale] = useState(1)
+  const [fontsReady, setFontsReady] = useState<string>('')
   const canvas = useRef<HTMLCanvasElement>(null)
   const frameCanvas = useRef<HTMLCanvasElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
 
   const frame: EditFrame | null =
-    frameStyle === 'none' ? null : { style: frameStyle, background: frameBackground, ...frameTexts }
+    frameStyle === 'none'
+      ? null
+      : {
+          style: frameStyle,
+          background: frameBackground,
+          ...frameTexts,
+          font: frameFont,
+          textScale: frameScale,
+        }
 
+  // 고른 글꼴 파일을 불러오면 프레임을 다시 그립니다.
   useEffect(() => {
     if (frameStyle === 'none') return
     let alive = true
-    void loadFrameFonts().then((ok) => alive && setFontsReady(ok))
+    // 글꼴 고르기 버튼의 "Aa" 미리보기용으로 나머지 글꼴도 미리 받아 둡니다.
+    for (const [f] of FRAME_FONTS) void loadFrameFonts(f)
+    void loadFrameFonts(frameFont).then((ok) => alive && ok && setFontsReady(frameFont))
     return () => {
       alive = false
     }
-  }, [frameStyle])
+  }, [frameStyle, frameFont])
 
   useEffect(() => {
     if (!src) return
@@ -305,6 +324,9 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setFrameStyle('none')
     setFrameBackground('white')
     setFrameTexts(frameDefaults)
+    setFrameFont(DEFAULT_FRAME_FONT)
+    setFrameScale(1)
+    setComparing(false)
   }
 
   const setSlider = (key: keyof EditAdjust, value: number) => {
@@ -331,48 +353,57 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       </svg>
 
       <div className={s.layout}>
-        <div className={s.stage}>
+        <div ref={stage} className={s.stage}>
           {loadFailed ? (
             <p className={s.stageMessage}>사진을 불러오지 못했어요.</p>
           ) : !img ? (
             <p className={s.stageMessage}>사진을 불러오는 중</p>
-          ) : comparing ? (
-            <img className={s.picture} src={src} alt={`${media.name} 원본`} />
           ) : (
-            <div className={s.frame}>
-              {frameBox && (
-                <canvas
-                  ref={frameCanvas}
-                  className={s.picture}
-                  style={{ aspectRatio: `${frameBox.outW} / ${frameBox.outH}` }}
-                  aria-hidden="true"
-                />
+            <div className={comparing ? s.compare : s.single}>
+              {comparing && (
+                <figure className={s.pane}>
+                  <img className={s.picture} src={src} alt={`${media.name} 원본`} />
+                  <figcaption className={s.caption}>원본</figcaption>
+                </figure>
               )}
-              <canvas
-                ref={canvas}
-                className={frameBox ? s.framedPhoto : s.picture}
-                style={{
-                  filter: isZeroAdjust(adjust) ? undefined : `url(#${filterId})`,
-                  ...(frameBox && photoSize
-                    ? {
-                        left: `${(frameBox.photoX / frameBox.outW) * 100}%`,
-                        top: `${(frameBox.photoY / frameBox.outH) * 100}%`,
-                        width: `${(photoSize.w / frameBox.outW) * 100}%`,
-                        height: `${(photoSize.h / frameBox.outH) * 100}%`,
-                      }
-                    : {}),
-                }}
-                role="img"
-                aria-label={`${media.name} 편집 미리보기`}
-              />
-              {cropping && (
-                <CropOverlay
-                  crop={crop}
-                  onChange={setCrop}
-                  aspect={aspectValue(aspectKey)}
-                  imageAspect={imageAspect}
-                />
-              )}
+              <figure className={s.pane}>
+                <div className={s.frame}>
+                  {frameBox && (
+                    <canvas
+                      ref={frameCanvas}
+                      className={s.picture}
+                      style={{ aspectRatio: `${frameBox.outW} / ${frameBox.outH}` }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <canvas
+                    ref={canvas}
+                    className={frameBox ? s.framedPhoto : s.picture}
+                    style={{
+                      filter: isZeroAdjust(adjust) ? undefined : `url(#${filterId})`,
+                      ...(frameBox && photoSize
+                        ? {
+                            left: `${(frameBox.photoX / frameBox.outW) * 100}%`,
+                            top: `${(frameBox.photoY / frameBox.outH) * 100}%`,
+                            width: `${(photoSize.w / frameBox.outW) * 100}%`,
+                            height: `${(photoSize.h / frameBox.outH) * 100}%`,
+                          }
+                        : {}),
+                    }}
+                    role="img"
+                    aria-label={`${media.name} 편집 미리보기`}
+                  />
+                  {cropping && (
+                    <CropOverlay
+                      crop={crop}
+                      onChange={setCrop}
+                      aspect={aspectValue(aspectKey)}
+                      imageAspect={imageAspect}
+                    />
+                  )}
+                </div>
+                {comparing && <figcaption className={s.caption}>편집</figcaption>}
+              </figure>
             </div>
           )}
           {auto.isPending && <p className={s.badge}>자동 보정 값을 계산하는 중</p>}
@@ -555,6 +586,42 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                     />
                   </label>
                 ))}
+                <div className={s.chips} role="radiogroup" aria-label="프레임 글꼴">
+                  {FRAME_FONTS.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={frameFont === key}
+                      className={`${s.chip} ${s.fontChip}`}
+                      data-font={key}
+                      disabled={busy}
+                      onClick={() => setFrameFont(key)}
+                    >
+                      <span className={s.fontSample} aria-hidden="true">
+                        Aa
+                      </span>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <label className={s.slider}>
+                  <span className={s.sliderHead}>
+                    <span>글자 크기</span>
+                    <output className={s.sliderValue}>{Math.round(frameScale * 100)}%</output>
+                  </span>
+                  <input
+                    type="range"
+                    min={MIN_TEXT_SCALE * 100}
+                    max={MAX_TEXT_SCALE * 100}
+                    step={5}
+                    value={Math.round(frameScale * 100)}
+                    aria-label="글자 크기"
+                    disabled={busy}
+                    onChange={(e) => setFrameScale(Number(e.target.value) / 100)}
+                    onDoubleClick={() => setFrameScale(1)}
+                  />
+                </label>
                 <p className={s.note}>
                   {frameDefaults.camera || frameDefaults.settings
                     ? '사진의 EXIF에서 채웠어요. 고칠 수 있어요. 영문·숫자·기호만 찍혀요.'
@@ -586,9 +653,13 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                 className="btn"
                 aria-pressed={comparing}
                 disabled={!img || !changed}
-                onClick={() => setComparing((c) => !c)}
+                onClick={() => {
+                  setComparing((c) => !c)
+                  // 휴대폰에서는 도구 패널이 사진 아래라서, 비교 화면이 보이게 올려 줍니다.
+                  stage.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+                }}
               >
-                {comparing ? '편집 보기' : '원본과 비교'}
+                {comparing ? '비교 닫기' : '원본과 나란히 보기'}
               </button>
               <button
                 type="button"

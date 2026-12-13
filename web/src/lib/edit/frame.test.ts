@@ -22,18 +22,23 @@ describe('EXIF 프레임', () => {
       settings: '35mm  f/2.8  1/250s  ISO 200',
     }
     const l = layoutFrame(3000, 2000, f, fakeMeasure)
-    expect(l).toMatchObject({ outW: 3180, outH: 2450, photoX: 90, photoY: 90 })
+    expect(l).toMatchObject({ outW: 3180, outH: 2312, photoX: 90, photoY: 90 })
     expect(l.texts[0]).toMatchObject({
       text: 'Sony ILCE-7M4',
       bold: true,
-      size: 72,
+      size: 48,
       x: 1590,
-      y: 2252,
       align: 'center',
     })
-    expect(l.texts[1].size).toBeCloseTo(57.6, 9)
-    expect(l.texts[1].y).toBeCloseTo(2356.4, 9)
+    expect(l.texts[0].y).toBeCloseTo(2183.525, 9)
+    expect(l.texts[1].size).toBeCloseTo(37.5, 9)
+    expect(l.texts[1].y).toBeCloseTo(2249.375, 9)
     expect(l.texts[1].secondary).toBe(true)
+
+    // 글자 크기 배율: 글자와 띠가 같이 커진다
+    const big = layoutFrame(3000, 2000, { ...f, textScale: 1.5 }, fakeMeasure)
+    expect(big.texts[0].size).toBeCloseTo(72, 9)
+    expect(big.outH).toBe(2000 + 90 + 333)
 
     const long = layoutFrame(3000, 2000, { ...f, lens: 'L'.repeat(200) }, fakeMeasure)
     expect(fakeMeasure(long.texts[0].text, true, long.texts[0].size)).toBeCloseTo(3000 * 0.92, 6)
@@ -52,7 +57,7 @@ describe('EXIF 프레임', () => {
       },
       fakeMeasure,
     )
-    expect(l).toMatchObject({ outW: 2180, outH: 3360 })
+    expect(l).toMatchObject({ outW: 2180, outH: 3292 })
     expect(l.texts).toHaveLength(3)
     expect(l.texts[0]).toMatchObject({ align: 'left', x: 90 })
     expect(l.texts[2]).toMatchObject({ align: 'right', x: 2090 })

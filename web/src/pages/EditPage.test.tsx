@@ -122,6 +122,18 @@ describe('사진 편집', () => {
         name: '검은색',
       }),
     )
+    // 글꼴과 글자 크기
+    const fonts = screen.getByRole('radiogroup', { name: '프레임 글꼴' })
+    expect(within(fonts).getByRole('radio', { name: /산뜻한/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await user.click(within(fonts).getByRole('radio', { name: /명조/ }))
+    fireEvent.change(screen.getByRole('slider', { name: '글자 크기' }), {
+      target: { value: '70' },
+    })
+    expect(screen.getByText('70%')).toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: '사본으로 저장' }))
     expect(saveEdit).toHaveBeenCalledWith('mock-001', {
       rotate: 0,
@@ -134,6 +146,8 @@ describe('사진 편집', () => {
         camera: 'Sony ILCE-7M4',
         lens: 'FE 24-70mm F2.8 GM II',
         settings: '35mm f/2.8 1/60s ISO 3200', // 글꼴에 없는 한글은 빠진다
+        font: 'serif',
+        textScale: 0.7,
       },
     })
   })
@@ -145,6 +159,28 @@ describe('사진 편집', () => {
     await user.click(within(styles).getByRole('radio', { name: '양쪽 정렬' }))
     expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('')
     expect(screen.getByText(/읽은 촬영 정보가 없어요/)).toBeInTheDocument()
+  })
+
+  it('원본과 편집본을 나란히 보여준다', async () => {
+    const user = userEvent.setup()
+    renderApp(api, '/media/mock-001/edit')
+    fireEvent.change(await screen.findByRole('slider', { name: /^밝기/ }), {
+      target: { value: '30' },
+    })
+    expect(screen.queryByRole('img', { name: /원본$/ })).not.toBeInTheDocument()
+
+    const compare = screen.getByRole('button', { name: '원본과 나란히 보기' })
+    await user.click(compare)
+    // 원본과 편집 미리보기가 함께 보인다
+    expect(screen.getByRole('img', { name: '서울_야경_남산.jpg 원본' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: '서울_야경_남산.jpg 편집 미리보기' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('원본', { selector: 'figcaption' })).toBeInTheDocument()
+    expect(screen.getByText('편집', { selector: 'figcaption' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '비교 닫기' }))
+    expect(screen.queryByRole('img', { name: '서울_야경_남산.jpg 원본' })).not.toBeInTheDocument()
   })
 
   it('초기화하면 모든 편집이 사라진다', async () => {
