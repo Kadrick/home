@@ -54,8 +54,11 @@ http://localhost:8080 에서 웹 화면과 API가 함께 열립니다. 웹을 �
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `SERVER_PORT` | `8080` | 서버 포트 |
-| `MEDIA_DIR` | `./media` | 원본 파일 저장 폴더 |
+| `BIND_ADDR` | `0.0.0.0` | 관리용 서버가 받을 주소 (IP) |
+| `SERVER_PORT` | `8080` | 관리용 서버 포트 (업로드·삭제 포함, 인터넷에 열지 않기) |
+| `GALLERY_PORT` | `0` (끔) | 공개 갤러리 서버 포트 (읽기 전용, 인터넷에 여는 쪽) |
+| `GALLERY_BIND_ADDR` | `127.0.0.1` | 공개 갤러리 서버가 받을 주소 (IP) |
+| `MEDIA_DIR` | `./media` | 원본·파생본 저장 폴더 |
 | `DATA_DIR` | `./data` | SQLite DB(`media.db`) 폴더 |
 | `MAX_UPLOAD_MB` | `4096` | 업로드 요청 하나의 최대 크기 |
 
@@ -77,7 +80,16 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
 | `GET` | `/api/media/{id}` | 미디어 정보 |
 | `GET` | `/api/media/{id}/content` | 원본 파일. Range 지원(영상 탐색), `?download=1`이면 다운로드 |
-| `DELETE` | `/api/media/{id}` | 삭제 → `204` |
+| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움) |
+| `GET` | `/api/media/{id}/thumb.jpg` | 썸네일 (긴 변 640px). 처음 요청할 때 만들고 저장. 못 만드는 형식은 `404 no_preview` |
+| `GET` | `/api/media/{id}/display.jpg` | 크게 보기용 (긴 변 2048px) |
+| `GET` | `/api/media/{id}/public` | 공개 여부 → `{"public": bool, "item"?: GalleryItem}` |
+| `PUT` | `/api/media/{id}/public` | 공개 (파생본을 이때 만듦, 큰 사진은 1초쯤). 사진이 아니면 `422 not_publishable` |
+| `DELETE` | `/api/media/{id}/public` | 공개 취소 |
+| `GET` | `/api/gallery?limit=&cursor=` | 공개한 사진 목록 (최근 공개 순, 기본 30·최대 100개) → `{"items": GalleryItem[], "nextCursor"}` |
+| `GET` | `/api/gallery/{id}` | 공개한 사진 하나 |
+| `GET` | `/api/gallery/{id}/thumb.jpg`, `/display.jpg` | 공개한 사진의 파생본 |
+| `GET` | `/api/site` | `{"mode": "admin"}` (공개 서버는 `"public"`). 웹 화면이 어떤 화면을 보일지 정할 때 씀 |
 | `GET` | `/api/recommendations/random?type=&device=&exclude=` | 무작위 추천 하나 → `{"item": Media, "contentUrl": string}` |
 | `GET` | `/api/recommendations/random/content?type=&device=` | 무작위 추천의 원본으로 `302` 이동 (`<img src>`에 바로 사용) |
 
@@ -114,6 +126,28 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 오류는 `{"error": {"code": "...", "message": "..."}}` 모양이고, 업로드 크기 초과는 `413`입니다.
 - 한 요청에 여러 파일을 올리다 실패하면 그 요청에서 저장한 파일은 모두 되돌립니다.
 
+```json
+// GalleryItem: 파일명·촬영 위치는 넣지 않는다. width/height 는 크게 보기용 크기(바로 세운 방향)
+{ "id": "UUIDv7", "width": 1365, "height": 2048, "publishedAt": "2026-12-13T07:00:00Z",
+  "thumbUrl": "/api/gallery/<id>/thumb.jpg", "imageUrl": "/api/gallery/<id>/display.jpg" }
+```
+
+### 공개 갤러리 서버 (`GALLERY_PORT`)
+
+인터넷에는 관리용 서버 대신 이 서버만 엽니다. 로그인 없이 안전하게 공개하려고 서버를 둘로 나눴습니다.
+
+- 라우트가 `/api/health`, `/api/site`, `/api/gallery/...` 뿐입니다. 업로드·삭제·공개 설정·전체 목록·원본(`/content`)은 **라우트 자체가 없어서** 실수로 열릴 수 없고, GET/HEAD 가 아닌 요청은 `405` 입니다.
+- 공개한 사진도 원본이 아니라 **파생본만** 나갑니다. 파생본은 EXIF 를 모두 지운 JPEG 이라 촬영 위치(GPS)·기기 일련번호가 새지 않고, 방향은 픽셀에 적용하고 색 프로필(ICC)만 옮깁니다.
+- 공개하지 않은 사진은 공개 서버에서 "없음"(`404`)과 구별되지 않습니다.
+- 파생본은 공개할 때 만들어 두므로 공개 서버 요청이 무거운 변환을 일으키지 않습니다.
+- 캐시: 파생본 `public, max-age=86400` + ETag(304), 목록 60초, 사진 정보 5분. 공개를 취소해도 브라우저·CDN 캐시에서는 최대 하루 남을 수 있습니다.
+- 시간 제한을 짧게 둡니다 (헤더 5초, 요청 10초, 응답 2분).
+- 웹 화면도 같은 빌드를 내보냅니다. 웹은 `/api/site` 의 `mode` 로 보기 전용 화면을 고르면 됩니다.
+
+파생본은 `MEDIA_DIR/derived/<id>/v<버전>-thumb.jpg`, `-display.jpg` 에 있습니다. 지워도 다시 만들어지므로 백업할 필요는 없습니다.
+지금 만들 수 있는 형식은 JPEG, PNG, WebP, GIF(첫 장면)입니다. RAW(ARW 등)·HEIC 는 아직 안 되고, 해당 사진은 공개할 수 없습니다 (`422`).
+24MP 사진 한 장에 CPU 1개로 약 1초가 걸리며, 동시에 최대 2장까지만 만듭니다.
+
 ### 무작위 추천 (벽걸이 디스플레이 등)
 
 - `type` 기본값은 `image`. 이미지는 브라우저가 바로 띄울 수 있는 형식(JPEG, PNG, WebP, GIF, AVIF, BMP)만 고르고 RAW, HEIC, SVG는 뺍니다. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,
@@ -130,7 +164,9 @@ internal/config/     환경 변수 / .env
 internal/db/         SQLite 연결, goose 마이그레이션(migrations/), sqlc 쿼리(queries/ → dbq/)
 internal/media/      파일 저장, MIME 판별, 메타데이터 CRUD, 사진 정리(촬영순·기기별·날짜별)
 internal/exifmeta/   사진 EXIF 읽기 (JPEG, PNG, HEIC, TIFF RAW). exiftest/ 는 테스트용 사진 생성기
-internal/httpapi/    chi 라우터, /api 핸들러
+internal/preview/    사진 파생본 생성 (줄이기, 방향 적용, EXIF 제거) — Go 만 사용
+internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테이블)
+internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사

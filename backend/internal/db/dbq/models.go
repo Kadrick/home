@@ -35,3 +35,10 @@ type Media struct {
 	SortAt       string
 	MetaVersion  int64
 }
+
+type PublicMedia struct {
+	MediaID     string
+	PublishedAt string
+	Width       int64
+	Height      int64
+}
