@@ -5,10 +5,10 @@ import { api, ApiError, type Media, type MediaPage as MediaPageData } from '../a
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '../components/Icon'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
-import { PublicToggle } from '../components/PublicToggle'
 import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
+import { PublicToggle } from '../components/PublicToggle'
 
 /** 보관함에서 불러 둔 목록을 기준으로 앞뒤 항목을 찾습니다. 바로 들어온 경우에는 없습니다. */
 function useNeighbors(id: string, from: string) {
