@@ -13,11 +13,15 @@ describe('보관함', () => {
     expect(await screen.findByText('모두 12개')).toBeInTheDocument()
     const days = screen.getAllByRole('region')
     expect(days.length).toBeGreaterThan(3)
-    expect(within(days[0]).getByText('서울_야경_남산.jpg')).toBeInTheDocument()
-    expect(within(days[days.length - 1]).getByText('강릉_안목해변_일출.jpg')).toBeInTheDocument()
+    const tile = within(days[0]).getByRole('link', { name: '서울_야경_남산.jpg' })
+    expect(within(tile).getByText('서울_야경_남산')).toBeInTheDocument()
+    expect(within(tile).getByText('jpg')).toBeInTheDocument()
+    expect(
+      within(days[days.length - 1]).getByRole('link', { name: '강릉_안목해변_일출.jpg' }),
+    ).toBeInTheDocument()
   })
 
-  it('목록 보기로 바꾸면 종류와 크기를 열로 보여주고, 고른 방식을 기억한다', async () => {
+  it('목록 보기로 바꾸면 확장자, 종류, 크기를 칸으로 나눠 보여주고, 고른 방식을 기억한다', async () => {
     const user = userEvent.setup()
     localStorage.clear()
     const first = renderApp(api)
@@ -32,7 +36,12 @@ describe('보관함', () => {
       'aria-pressed',
       'true',
     )
-    const row = screen.getByText('제주_협재해변_드론.mp4').closest('a')!
+    for (const heading of ['이름', '확장자', '종류', '크기', '올린 시간']) {
+      expect(screen.getByText(heading)).toBeInTheDocument()
+    }
+    const row = screen.getByText('제주_협재해변_드론').closest('a')!
+    expect(row).toHaveAttribute('title', '제주_협재해변_드론.mp4')
+    expect(within(row).getByText('mp4')).toBeInTheDocument()
     expect(row).toHaveTextContent('영상')
     expect(row).toHaveTextContent('1.8 GB')
     expect(localStorage.getItem('library-view')).toBe('list')
@@ -56,8 +65,8 @@ describe('보관함', () => {
 
     expect(await screen.findByText('사진 7개')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '사진' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.queryByText('제주_협재해변_드론.mp4')).not.toBeInTheDocument()
-    expect(screen.getByText('서울_야경_남산.jpg')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '제주_협재해변_드론.mp4' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '서울_야경_남산.jpg' })).toBeInTheDocument()
   })
 
   it('비어 있으면 파일을 올리는 화면을 보여준다', async () => {
@@ -88,15 +97,15 @@ describe('보관함', () => {
       realList({ ...params, limit: 5 }, signal),
     )
     renderApp(api)
-    await screen.findByText('서울_야경_남산.jpg')
-    expect(screen.queryByText('강릉_안목해변_일출.jpg')).not.toBeInTheDocument()
+    await screen.findByRole('link', { name: '서울_야경_남산.jpg' })
+    expect(screen.queryByRole('link', { name: '강릉_안목해변_일출.jpg' })).not.toBeInTheDocument()
     expect(screen.queryByText(/모두/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '더 보기' }))
-    await screen.findByText('할머니댁_뒷산.jpg')
+    await screen.findByRole('link', { name: '할머니댁_뒷산.jpg' })
     await user.click(screen.getByRole('button', { name: '더 보기' }))
 
-    expect(await screen.findByText('강릉_안목해변_일출.jpg')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '강릉_안목해변_일출.jpg' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument()
     expect(screen.getByText('모두 12개')).toBeInTheDocument()
   })

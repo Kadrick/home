@@ -14,6 +14,7 @@ describe('상세 보기', () => {
     expect(screen.getByRole('img', { name: '제주_협재해변.jpg' })).toBeInTheDocument()
     const facts = container.querySelector('dl')!
     expect(within(facts).getByText('사진')).toBeInTheDocument()
+    expect(within(facts).getByText('jpg')).toBeInTheDocument()
     expect(within(facts).getByText('5.6 MB')).toBeInTheDocument()
     expect(within(facts).getByText('image/jpeg')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '원본 받기' })).toHaveAttribute(
@@ -75,7 +76,7 @@ describe('상세 보기', () => {
     const { router } = renderApp(api, '/')
     await screen.findByText(/^모두 \d+개$/)
 
-    await user.click(screen.getByText('지우_돌잔치_케이크.jpg'))
+    await user.click(screen.getByRole('link', { name: '지우_돌잔치_케이크.jpg' }))
     expect(
       await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 }),
     ).toBeVisible()
