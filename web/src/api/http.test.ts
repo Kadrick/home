@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildListQuery, httpApi } from './http'
+import { ApiError, UploadCanceledError, type Media } from './types'
+
+const media: Media = {
+  id: '01J',
+  name: '여행.mp4',
+  mimeType: 'video/mp4',
+  type: 'video',
+  size: 10,
+  createdAt: '2026-12-12T00:00:00Z',
+}
+
+function jsonResponse(status: number, body?: unknown) {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('buildListQuery', () => {
   it('빈 값은 빼고 쿼리를 만든다', () => {
@@ -13,5 +34,131 @@ describe('buildListQuery', () => {
 describe('contentUrl', () => {
   it('원본 파일 주소는 /content 로 끝난다', () => {
     expect(httpApi.contentUrl({ id: '01J/x' })).toBe('/api/media/01J%2Fx/content')
+  })
+})
+
+describe('fetch 요청', () => {
+  it('목록을 불러온다', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { items: [media], nextCursor: 'n' }))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(httpApi.list({ type: 'video', limit: 2 })).resolves.toEqual({
+      items: [media],
+      nextCursor: 'n',
+    })
+    expect(fetch.mock.calls[0][0]).toBe('/api/media?type=video&limit=2')
+  })
+
+  it('서버 오류 본문의 code 와 message 를 ApiError 로 옮긴다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse(404, { error: { code: 'not_found', message: '없음' } })),
+    )
+    const err = await httpApi.get('x').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 404, code: 'not_found', message: '없음' })
+  })
+
+  it('JSON 이 아닌 오류는 상태 코드로 설명한다', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('boom', { status: 502 })))
+    await expect(httpApi.get('x')).rejects.toMatchObject({ status: 502, code: 'http_error' })
+  })
+
+  it('연결이 안 되면 status 0 오류를 낸다', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(httpApi.list({})).rejects.toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('삭제는 DELETE 를 보내고 204 를 받는다', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(httpApi.remove('a b')).resolves.toBeUndefined()
+    expect(fetch).toHaveBeenCalledWith('/api/media/a%20b', { method: 'DELETE' })
+  })
+})
+
+/** 업로드 진행률 때문에 쓰는 XHR 을 흉내 냅니다. */
+class FakeXHR {
+  static last: FakeXHR
+  method = ''
+  url = ''
+  body: FormData | null = null
+  status = 0
+  response: unknown = null
+  responseType = ''
+  upload: { onprogress: ((e: ProgressEvent) => void) | null } = { onprogress: null }
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  onabort: (() => void) | null = null
+
+  constructor() {
+    FakeXHR.last = this
+  }
+  open(method: string, url: string) {
+    this.method = method
+    this.url = url
+  }
+  send(body: FormData) {
+    this.body = body
+  }
+  abort() {
+    this.onabort?.()
+  }
+  progress(loaded: number, total: number) {
+    this.upload.onprogress?.({ lengthComputable: true, loaded, total } as ProgressEvent)
+  }
+  respond(status: number, response: unknown) {
+    this.status = status
+    this.response = response
+    this.onload?.()
+  }
+}
+
+describe('upload', () => {
+  const file = new File(['0123456789'], '여행.mp4', { type: 'video/mp4' })
+
+  it('files 필드로 보내고 진행률과 결과를 돌려준다', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    const onProgress = vi.fn()
+    const done = httpApi.upload(file, { onProgress })
+    const xhr = FakeXHR.last
+
+    expect(xhr.method).toBe('POST')
+    expect(xhr.url).toBe('/api/media')
+    expect((xhr.body!.get('files') as File).name).toBe('여행.mp4')
+
+    xhr.progress(4, 10)
+    expect(onProgress).toHaveBeenCalledWith(4, 10)
+
+    xhr.respond(201, { items: [media] })
+    await expect(done).resolves.toEqual(media)
+  })
+
+  it('413 은 본문이 없어도 한도 초과로 알려준다', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    const done = httpApi.upload(file)
+    FakeXHR.last.respond(413, null)
+    await expect(done).rejects.toMatchObject({ status: 413, code: 'too_large' })
+  })
+
+  it('signal 로 취소하면 UploadCanceledError', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    const controller = new AbortController()
+    const done = httpApi.upload(file, { signal: controller.signal })
+    controller.abort()
+    await expect(done).rejects.toBeInstanceOf(UploadCanceledError)
+  })
+
+  it('이미 취소된 signal 이면 보내지 않는다', async () => {
+    const ctor = vi.fn()
+    vi.stubGlobal('XMLHttpRequest', ctor)
+    const controller = new AbortController()
+    controller.abort()
+    await expect(httpApi.upload(file, { signal: controller.signal })).rejects.toBeInstanceOf(
+      UploadCanceledError,
+    )
+    expect(ctor).not.toHaveBeenCalled()
   })
 })

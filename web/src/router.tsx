@@ -5,7 +5,7 @@ import { MediaPage } from './pages/MediaPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { UploadPage } from './pages/UploadPage'
 
-const routes: RouteObject[] = [
+export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [

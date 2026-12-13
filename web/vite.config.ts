@@ -66,6 +66,8 @@ export default defineConfig(({ mode }) => ({
           },
   },
   test: {
+    // 기본은 node, 화면 테스트(.test.tsx)는 파일 맨 위 주석으로 jsdom 을 씁니다.
     environment: 'node',
+    setupFiles: ['./src/test/setup.ts'],
   },
 }))
