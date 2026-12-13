@@ -37,6 +37,8 @@ export interface MediaApi {
   remove(id: string): Promise<void>
   /** 원본 파일 주소. video/img/audio 태그의 src 로 바로 씁니다 (Range 지원). */
   contentUrl(media: Pick<Media, 'id'>): string
+  /** 서버가 응답하면 true (GET /api/health) */
+  health(signal?: AbortSignal): Promise<boolean>
 }
 
 export class ApiError extends Error {

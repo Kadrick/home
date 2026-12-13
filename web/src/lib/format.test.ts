@@ -4,7 +4,7 @@ import {
   fileExtension,
   formatBytes,
   formatRelativeDay,
-  groupByPeriod,
+  groupByDay,
   isMediaType,
 } from './format'
 
@@ -54,27 +54,27 @@ describe('displayTitle', () => {
   })
 })
 
-describe('groupByPeriod', () => {
-  it('최근 7일과 달별로 묶는다', () => {
+describe('groupByDay', () => {
+  it('올린 날짜별로 묶고 오늘, 어제, 올해, 지난해를 구분한다', () => {
     const now = new Date(2026, 11, 12, 15, 0)
-    const at = (y: number, m: number, d: number) => ({
-      createdAt: new Date(y, m, d, 9).toISOString(),
+    const at = (y: number, m: number, d: number, h = 9) => ({
+      createdAt: new Date(y, m, d, h).toISOString(),
     })
-    const groups = groupByPeriod(
+    const groups = groupByDay(
       [
-        at(2026, 11, 12),
+        at(2026, 11, 12, 10),
+        at(2026, 11, 12, 8),
         at(2026, 11, 11),
-        at(2026, 11, 8),
-        at(2026, 10, 20),
         at(2026, 10, 2),
-        at(2026, 9, 1),
+        at(2025, 9, 1),
       ],
       now,
     )
     expect(groups.map((g) => [g.label, g.items.length])).toEqual([
-      ['최근 7일', 3],
-      ['2026년 11월', 2],
-      ['2026년 10월', 1],
+      ['오늘', 2],
+      ['어제', 1],
+      ['11월 2일 월요일', 1],
+      ['2025년 10월 1일 수요일', 1],
     ])
   })
 })

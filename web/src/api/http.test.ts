@@ -79,6 +79,15 @@ describe('fetch 요청', () => {
   })
 })
 
+describe('health', () => {
+  it('서버가 응답하면 true, 연결이 안 되면 false', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, { status: 'ok' })))
+    await expect(httpApi.health()).resolves.toBe(true)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(httpApi.health()).resolves.toBe(false)
+  })
+})
+
 /** 업로드 진행률 때문에 쓰는 XHR 을 흉내 냅니다. */
 class FakeXHR {
   static last: FakeXHR

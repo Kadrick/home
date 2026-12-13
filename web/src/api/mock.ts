@@ -227,6 +227,10 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       entries = entries.filter((e) => e !== entry)
     },
 
+    async health() {
+      return true
+    },
+
     contentUrl(media) {
       // 목업 영상/오디오는 실제 파일이 없어서 빈 주소를 돌려줍니다. 화면은 "미리보기 없음"으로 처리합니다.
       return find(media.id)?.url ?? ''

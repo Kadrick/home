@@ -14,7 +14,7 @@
   z-index: -1;
   overflow: hidden;
   border-radius: 2rem;
-  opacity: 0.55;
+  opacity: 0.35;
   filter: blur(64px) saturate(1.4);
   pointer-events: none;
 }

@@ -16,6 +16,7 @@ function fakeApi() {
     get: vi.fn(),
     remove: vi.fn(),
     contentUrl: () => '',
+    health: async () => true,
     upload: (file, options = {}) =>
       new Promise<Media>((resolve, reject) => {
         pending.push({ file, options, resolve, reject })

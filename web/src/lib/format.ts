@@ -75,10 +75,22 @@ export interface DateGroup<T> {
   items: T[]
 }
 
-const monthFmt = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' })
+const dayFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })
+const dayWithYearFmt = new Intl.DateTimeFormat('ko-KR', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  weekday: 'long',
+})
+const timeFmt = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
-/** 최신순 목록을 최근 7일, 그 이전은 달별로 묶습니다. */
-export function groupByPeriod<T extends { createdAt: string }>(
+export function formatTime(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '-' : timeFmt.format(d)
+}
+
+/** 최신순 목록을 올린 날짜별로 묶습니다. 오늘과 어제는 그대로 부르고, 올해가 아니면 연도를 붙입니다. */
+export function groupByDay<T extends { createdAt: string }>(
   items: T[],
   now: Date = new Date(),
 ): DateGroup<T>[] {
@@ -86,23 +98,16 @@ export function groupByPeriod<T extends { createdAt: string }>(
   const groups: DateGroup<T>[] = []
   for (const item of items) {
     const d = new Date(item.createdAt)
-    let key: string
-    let label: string
-    if (Number.isNaN(d.getTime())) {
-      key = 'unknown'
-      label = '날짜 없음'
-    } else {
-      const days = Math.floor(
-        (startOfToday - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) /
-          86_400_000,
-      )
-      if (days < 7) {
-        key = 'week'
-        label = '최근 7일'
-      } else {
-        key = `${d.getFullYear()}-${d.getMonth()}`
-        label = monthFmt.format(d)
-      }
+    let key = 'unknown'
+    let label = '날짜 없음'
+    if (!Number.isNaN(d.getTime())) {
+      const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+      const days = Math.round((startOfToday - day) / 86_400_000)
+      key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+      if (days <= 0) label = '오늘'
+      else if (days === 1) label = '어제'
+      else if (d.getFullYear() === now.getFullYear()) label = dayFmt.format(d)
+      else label = dayWithYearFmt.format(d)
     }
     const last = groups[groups.length - 1]
     if (last && last.key === key) last.items.push(item)

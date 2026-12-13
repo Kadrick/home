@@ -97,6 +97,34 @@ export const PlayIcon = ({ size = 18, className }: IconProps) => (
 export const PlusIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <path d="M12 5v14M5 12h14" />)
 
+export const GridIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </>,
+  )
+
+export const ListIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />)
+
+export const LibraryIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M8 5v5M16 5v5" />
+    </>,
+  )
+
+export const ChevronRightIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="m9 18 6-6-6-6" />)
+
 export const ChevronLeftIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <path d="m15 18-6-6 6-6" />)
 

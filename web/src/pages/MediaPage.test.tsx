@@ -69,4 +69,32 @@ describe('상세 보기', () => {
     expect(remove).toHaveBeenCalledWith('mock-002')
     await expect(api.get('mock-002')).rejects.toMatchObject({ status: 404 })
   })
+
+  it('보관함에서 들어오면 이전/다음 버튼과 화살표 키로 넘겨본다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(api, '/')
+    await screen.findByText(/^모두 \d+개$/)
+
+    await user.click(screen.getByText('지우_돌잔치_케이크.jpg'))
+    expect(
+      await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 }),
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '다음 항목' }))
+    expect(
+      await screen.findByRole('heading', { name: '제주 협재해변 드론', level: 1 }),
+    ).toBeVisible()
+    expect(router.state.location.pathname).toBe('/media/mock-004')
+
+    await user.keyboard('{ArrowLeft}')
+    expect(
+      await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 }),
+    ).toBeVisible()
+  })
+
+  it('주소로 바로 들어오면 이전/다음 버튼이 없다', async () => {
+    renderApp(api, '/media/mock-005')
+    await screen.findByRole('heading', { name: '제주 협재해변', level: 1 })
+    expect(screen.queryByRole('button', { name: '다음 항목' })).not.toBeInTheDocument()
+  })
 })

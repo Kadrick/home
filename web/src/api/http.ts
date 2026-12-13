@@ -92,4 +92,11 @@ export const httpApi: MediaApi = {
   upload,
   remove: (id) => request<void>(`/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   contentUrl: (media) => `${BASE}/media/${encodeURIComponent(media.id)}/content`,
+  health: async (signal) => {
+    try {
+      return (await fetch(`${BASE}/health`, { signal })).ok
+    } catch {
+      return false
+    }
+  },
 }
