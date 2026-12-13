@@ -1,0 +1,102 @@
+import {
+  ApiError,
+  UploadCanceledError,
+  type ListParams,
+  type Media,
+  type MediaApi,
+  type MediaPage,
+  type UploadOptions,
+} from './types'
+
+const BASE = '/api'
+
+interface ErrorBody {
+  error?: { code?: string; message?: string }
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  let code = 'http_error'
+  let message = res.statusText || `HTTP ${res.status}`
+  try {
+    const body = (await res.json()) as ErrorBody
+    if (body.error?.code) code = body.error.code
+    if (body.error?.message) message = body.error.message
+  } catch {
+    // 본문이 JSON 이 아니면 상태 코드만 사용
+  }
+  return new ApiError(res.status, code, message)
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(BASE + path, init)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError(0, 'network_error', '서버에 연결하지 못했어요.')
+  }
+  if (!res.ok) throw await toApiError(res)
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+export function buildListQuery(params: ListParams): string {
+  const q = new URLSearchParams()
+  if (params.type) q.set('type', params.type)
+  if (params.limit) q.set('limit', String(params.limit))
+  if (params.cursor) q.set('cursor', params.cursor)
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
+function upload(file: File, options: UploadOptions = {}): Promise<Media> {
+  const { onProgress, signal } = options
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new UploadCanceledError())
+      return
+    }
+    // fetch 는 업로드 진행률을 주지 않아서 XHR 을 씁니다.
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE}/media`)
+    xhr.responseType = 'json'
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded, e.total)
+    }
+    xhr.onload = () => {
+      const body = xhr.response as ({ items?: Media[] } & ErrorBody) | null
+      if (xhr.status >= 200 && xhr.status < 300 && body?.items?.[0]) {
+        resolve(body.items[0])
+        return
+      }
+      const code = body?.error?.code ?? (xhr.status === 413 ? 'too_large' : 'http_error')
+      const message =
+        body?.error?.message ??
+        (xhr.status === 413 ? '파일이 서버 업로드 한도보다 커요.' : `HTTP ${xhr.status}`)
+      reject(new ApiError(xhr.status, code, message))
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'network_error', '서버에 연결하지 못했어요.'))
+    xhr.onabort = () => reject(new UploadCanceledError())
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+
+    const form = new FormData()
+    form.append('files', file, file.name)
+    xhr.send(form)
+  })
+}
+
+export const httpApi: MediaApi = {
+  list: (params, signal) => request<MediaPage>(`/media${buildListQuery(params)}`, { signal }),
+  get: (id, signal) => request<Media>(`/media/${encodeURIComponent(id)}`, { signal }),
+  upload,
+  remove: (id) => request<void>(`/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  contentUrl: (media) => `${BASE}/media/${encodeURIComponent(media.id)}/content`,
+  health: async (signal) => {
+    try {
+      return (await fetch(`${BASE}/health`, { signal })).ok
+    } catch {
+      return false
+    }
+  },
+}

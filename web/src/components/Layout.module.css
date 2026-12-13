@@ -1,0 +1,180 @@
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 30;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--light);
+  color: var(--room);
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+.mockNote {
+  padding: 0.45rem var(--gutter);
+  background: var(--room-deep);
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  text-align: center;
+}
+
+.shell {
+  min-height: 100vh;
+}
+
+/* 좁은 화면: 위쪽 막대 */
+.side {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: rgb(27 23 36 / 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-title);
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.mark {
+  width: 1.55rem;
+  height: 1.05rem;
+  border: 2px solid var(--text);
+  border-radius: 0.3rem;
+  background: linear-gradient(135deg, var(--glow), #e4c9ff);
+}
+
+.nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--text-soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text);
+}
+
+.navLink[aria-current='page'] {
+  background: rgb(255 255 255 / 0.09);
+  color: var(--text);
+}
+
+.badge {
+  min-width: 1.35rem;
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--glow);
+  color: var(--room);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.status[data-state='online'] .dot {
+  background: #7ddc9c;
+  box-shadow: 0 0 0.5rem rgb(125 220 156 / 0.6);
+}
+
+.status[data-state='offline'] .dot {
+  background: var(--danger);
+}
+
+/* 좁은 화면에서는 상태 점만 보이고 문구는 읽기 도구에만 전달합니다. */
+@media (max-width: 55.99rem) {
+  .statusText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.main {
+  min-width: 0;
+  padding-bottom: 5rem;
+}
+
+/* 넓은 화면: 왼쪽 세로 막대 */
+@media (min-width: 56rem) {
+  .shell {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+
+  .side {
+    top: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 1.75rem;
+    height: 100vh;
+    padding: 1.4rem 1rem;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    background: var(--room-deep);
+  }
+
+  .brand {
+    padding: 0 0.5rem;
+  }
+
+  .nav {
+    flex-direction: column;
+  }
+
+  .status {
+    margin-top: auto;
+    margin-left: 0;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--surface);
+  }
+}

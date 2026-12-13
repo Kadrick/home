@@ -1,0 +1,68 @@
+/* 여러 화면에서 같이 쓰는 버튼 */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.06);
+  color: var(--text);
+  font-size: var(--step-0);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 영사기 빛처럼 밝은 주 버튼 */
+.btn-primary {
+  border-color: var(--light);
+  background: var(--light);
+  color: var(--room);
+}
+
+.btn-primary:hover {
+  border-color: #fff;
+  background: #fff;
+}
+
+.btn-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--room-deep);
+}
+
+.btn-danger:hover {
+  background: #ffa69f;
+}
+
+.btn-small {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  font-size: var(--step--1);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-soft);
+}
+
+.btn-quiet:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--text);
+}

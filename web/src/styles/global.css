@@ -1,0 +1,115 @@
+/*
+ * 극장: 불을 끈 거실에서 화면만 빛나는 느낌.
+ * 바탕은 짙은 가지색(room), 카드와 패널은 한 단계 밝은 면(surface),
+ * 주요 버튼은 영사기 빛처럼 밝은 면(light), 진행과 선택은 화면 빛(glow).
+ * 가장 눈에 띄는 요소는 맨 위의 대표 미디어 한 장뿐입니다.
+ */
+:root {
+  --room: #1b1724;
+  --room-deep: #131019;
+  --surface: #252030;
+  --raised: #302a3e;
+  --line: #3e3650;
+  --text: #f3f0f7;
+  --text-soft: #aea6be;
+  --light: #f3f0f7;
+  --glow: #a9b8ff;
+  --danger: #ff8f86;
+
+  --font-ui: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --font-title: 'Hahmlet Variable', 'Pretendard Variable', serif;
+
+  /* 1.25 배 단계 */
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 2.4414rem;
+  --step-4: clamp(2.2rem, 4.6vw, 3.6rem);
+
+  --gutter: clamp(1rem, 4vw, 3.5rem);
+  --radius: 0.625rem;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--room);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.6;
+  font-feature-settings: 'tnum' 1;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+img,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgb(169 184 255 / 0.35);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
