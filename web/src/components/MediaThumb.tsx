@@ -50,18 +50,22 @@ function Placeholder({ media }: { media: Media }) {
 export function MediaThumb({ media }: { media: Media }) {
   const src = api.contentUrl(media)
   const [failed, setFailed] = useState(false)
+  // 사진은 서버가 만든 썸네일을 먼저 쓰고, 못 만드는 형식(404 no_preview)이면 원본으로 대신합니다.
+  const [thumbFailed, setThumbFailed] = useState(false)
   const { ref, inView } = useInView<HTMLDivElement>()
 
   let content = <Placeholder media={media} />
-  if (src && !failed && media.type === 'image') {
+  const imageSrc = media.type === 'image' ? (!thumbFailed && api.thumbUrl(media)) || src : ''
+  if (imageSrc && !failed) {
     content = (
       <img
+        key={imageSrc}
         className={s.fill}
-        src={src}
+        src={imageSrc}
         alt=""
         loading="lazy"
         decoding="async"
-        onError={() => setFailed(true)}
+        onError={() => (imageSrc === src ? setFailed(true) : setThumbFailed(true))}
       />
     )
   } else if (src && !failed && media.type === 'video' && inView) {

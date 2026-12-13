@@ -5,6 +5,7 @@ import { api, ApiError, type Media, type MediaPage as MediaPageData } from '../a
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '../components/Icon'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
+import { PublicToggle } from '../components/PublicToggle'
 import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
@@ -163,6 +164,8 @@ export function MediaPage() {
               <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
             </dd>
           </dl>
+
+          {media.type === 'image' && <PublicToggle media={media} />}
 
           {confirming ? (
             <div className={s.confirm} role="group" aria-label="삭제 확인">
