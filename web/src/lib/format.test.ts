@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   displayTitle,
   fileExtension,
+  splitName,
   formatBytes,
   formatRelativeDay,
   groupByDay,
@@ -44,6 +45,18 @@ describe('isMediaType', () => {
     expect(isMediaType('video')).toBe(true)
     expect(isMediaType('movie')).toBe(false)
     expect(isMediaType(null)).toBe(false)
+  })
+})
+
+describe('splitName', () => {
+  it('마지막 점을 기준으로 이름과 확장자를 나눈다', () => {
+    expect(splitName('제주_협재해변_드론.mp4')).toEqual({ base: '제주_협재해변_드론', ext: 'mp4' })
+    expect(splitName('archive.tar.gz')).toEqual({ base: 'archive.tar', ext: 'gz' })
+  })
+
+  it('확장자가 없으면 이름을 그대로 둔다', () => {
+    expect(splitName('메모')).toEqual({ base: '메모', ext: '' })
+    expect(splitName('.bashrc')).toEqual({ base: '.bashrc', ext: '' })
   })
 })
 

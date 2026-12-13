@@ -30,24 +30,43 @@ type uploadResponse struct {
 	Items []media.Media `json:"items"`
 }
 
-// GET /api/media?type=&limit=&cursor=
+// GET /api/media?type=&sort=&device=&date=&from=&to=&limit=&cursor=
 func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	opt := media.ListOptions{Type: q.Get("type"), Cursor: q.Get("cursor"), Limit: defaultListLimit}
-	if opt.Type != "" && !media.ValidKind(opt.Type) {
-		writeError(w, http.StatusBadRequest, "invalid_type", "type 은 video, image, audio, other 중 하나여야 합니다")
+	opt := media.ListOptions{
+		Type: q.Get("type"), Sort: q.Get("sort"), Device: q.Get("device"),
+		From: q.Get("from"), To: q.Get("to"), Cursor: q.Get("cursor"),
+	}
+	if d := q.Get("date"); d != "" {
+		opt.From, opt.To = d, d
+	}
+	if !validTypeParam(w, opt.Type) || !validDeviceParam(w, opt.Device) {
 		return
 	}
-	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			writeError(w, http.StatusBadRequest, "invalid_limit", "limit 은 1 이상의 숫자여야 합니다")
+	if opt.Sort == "" {
+		opt.Sort = media.SortUploaded
+	}
+	if opt.Sort != media.SortUploaded && opt.Sort != media.SortTaken {
+		writeError(w, http.StatusBadRequest, "invalid_sort", "sort 는 uploaded 또는 taken 이어야 합니다")
+		return
+	}
+	for _, d := range []string{opt.From, opt.To} {
+		if d != "" && !media.ValidDate(d) {
+			writeError(w, http.StatusBadRequest, "invalid_date", "날짜는 YYYY, YYYY-MM, YYYY-MM-DD 중 하나여야 합니다")
 			return
 		}
-		opt.Limit = min(n, maxListLimit)
 	}
+	limit, ok := limitParam(w, q.Get("limit"), defaultListLimit, maxListLimit)
+	if !ok {
+		return
+	}
+	opt.Limit = limit
 
 	items, next, err := s.media.List(r.Context(), opt)
+	if errors.Is(err, media.ErrBadCursor) {
+		writeError(w, http.StatusBadRequest, "invalid_cursor", "cursor 는 이전 응답의 nextCursor 여야 합니다")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return

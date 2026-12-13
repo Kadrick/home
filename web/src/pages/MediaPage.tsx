@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type Media, type MediaPage as MediaPageData } from '../api'
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '../components/Icon'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
-import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
+import { displayTitle, formatBytes, formatDateTime, splitName, TYPE_LABEL } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 
@@ -19,6 +19,33 @@ function useNeighbors(id: string, from: string) {
   return {
     prev: items[index - 1] as Media | undefined,
     next: items[index + 1] as Media | undefined,
+  }
+}
+
+/** 옆으로 민 거리가 이보다 길고, 세로로 움직인 것보다 뚜렷하면 넘깁니다. */
+const SWIPE_MIN = 60
+
+/** 터치로 사진을 옆으로 밀어 앞뒤 항목으로 넘깁니다. 영상·오디오는 재생 막대와 겹쳐서 쓰지 않습니다. */
+function useSwipe(onLeft: () => void, onRight: () => void) {
+  const start = useRef<{ x: number; y: number } | null>(null)
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return
+      start.current = { x: e.clientX, y: e.clientY }
+    },
+    onPointerUp: (e: PointerEvent) => {
+      const from = start.current
+      start.current = null
+      if (!from) return
+      const dx = e.clientX - from.x
+      const dy = e.clientY - from.y
+      if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 1.5) return
+      if (dx < 0) onLeft()
+      else onRight()
+    },
+    onPointerCancel: () => {
+      start.current = null
+    },
   }
 }
 
@@ -60,6 +87,12 @@ export function MediaPage() {
     void navigate(mediaHref(target), { state: { from } satisfies MediaLinkState })
   }
 
+  // 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전 (사진 앱과 같은 방향)
+  const swipe = useSwipe(
+    () => go(next),
+    () => go(prev),
+  )
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return
@@ -87,7 +120,7 @@ export function MediaPage() {
             title="이전 항목 (←)"
           >
             <ChevronLeftIcon size={16} />
-            이전
+            <span className={s.stepLabel}>이전</span>
           </button>
           <button
             type="button"
@@ -97,7 +130,7 @@ export function MediaPage() {
             aria-label="다음 항목"
             title="다음 항목 (→)"
           >
-            다음
+            <span className={s.stepLabel}>다음</span>
             <ChevronRightIcon size={16} />
           </button>
         </div>
@@ -140,10 +173,16 @@ export function MediaPage() {
 
   return (
     <div className={p.page}>
-      <title>{`${media.name} - 홈 미디어`}</title>
+      <title>{`${media.name} - home`}</title>
       {top}
       <div className={s.layout}>
-        <MediaViewer key={media.id} media={media} />
+        <div
+          className={s.viewer}
+          {...(media.type === 'image' && (prev || next) ? swipe : {})}
+          data-swipe={media.type === 'image' && (prev || next) ? '' : undefined}
+        >
+          <MediaViewer key={media.id} media={media} />
+        </div>
 
         <aside className={s.panel} aria-label="파일 정보">
           <div>
@@ -154,6 +193,8 @@ export function MediaPage() {
           <dl className={s.facts}>
             <dt>종류</dt>
             <dd>{TYPE_LABEL[media.type]}</dd>
+            <dt>확장자</dt>
+            <dd>{splitName(media.name).ext.toLowerCase() || '없음'}</dd>
             <dt>크기</dt>
             <dd>{formatBytes(media.size)}</dd>
             <dt>형식</dt>
@@ -201,7 +242,16 @@ export function MediaPage() {
             </div>
           )}
 
-          {(prev || next) && <p className={s.hint}>← → 키로 앞뒤 항목을 넘겨볼 수 있어요.</p>}
+          {(prev || next) && (
+            <p className={s.hint}>
+              <span className={s.pointerOnly}>← → 키로 앞뒤 항목을 넘겨볼 수 있어요.</span>
+              <span className={s.touchOnly}>
+                {media.type === 'image'
+                  ? '사진을 옆으로 밀어 앞뒤 항목을 넘겨볼 수 있어요.'
+                  : '위의 이전, 다음 버튼으로 앞뒤 항목을 넘겨볼 수 있어요.'}
+              </span>
+            </p>
+          )}
         </aside>
       </div>
     </div>

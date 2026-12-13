@@ -52,6 +52,19 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	// 예전에 올린 사진(또는 추출기가 바뀐 뒤)의 촬영 정보를 백그라운드로 채운다.
+	go func() {
+		start := time.Now()
+		n, err := mediaSvc.BackfillMetadata(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			log.Warn("photo metadata backfill stopped", "done", n, "err", err)
+			return
+		}
+		if n > 0 {
+			log.Info("photo metadata backfilled", "count", n, "dur", time.Since(start).Round(time.Millisecond))
+		}
+	}()
+
 	gallerySvc, err := gallery.New(conn, mediaSvc, cfg.MediaDir, log)
 	if err != nil {
 		return err

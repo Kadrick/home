@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/recommend"
 )
 
 // Options 는 라우터 설정이다.
@@ -25,6 +26,7 @@ type Options struct {
 type server struct {
 	media     *media.Service
 	gallery   *gallery.Service
+	picker    *recommend.Picker
 	maxUpload int64
 	log       *slog.Logger
 }
@@ -32,7 +34,13 @@ type server struct {
 // New 는 관리용 서버(업로드·삭제·편집 포함)의 HTTP 핸들러를 만든다.
 // 인증이 없으므로 이 서버는 집 내부망·Tailscale 에만 열고 인터넷에는 NewPublic 을 연다.
 func New(opt Options) http.Handler {
-	s := &server{media: opt.Media, gallery: opt.Gallery, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
+	s := &server{
+		media:     opt.Media,
+		gallery:   opt.Gallery,
+		picker:    recommend.NewPicker(opt.Media, recommend.DefaultRecent),
+		maxUpload: opt.MaxUploadBytes,
+		log:       opt.Logger,
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -45,6 +53,9 @@ func New(opt Options) http.Handler {
 		})
 		r.Route("/media", func(r chi.Router) {
 			r.Get("/", s.listMedia)
+			r.Get("/devices", s.listDevices)
+			r.Get("/dates", s.listDates)
+			r.Get("/on-this-day", s.onThisDay)
 			r.Post("/", s.uploadMedia)
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
@@ -58,6 +69,10 @@ func New(opt Options) http.Handler {
 		// 공개 갤러리에 보이는 그대로 (관리 화면에서 미리 보기용)
 		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, log: opt.Logger}).routes)
 		r.Get("/site", siteInfo("admin"))
+		r.Route("/recommendations", func(r chi.Router) {
+			r.Get("/random", s.randomRecommendation)
+			r.Get("/random/content", s.randomRecommendationContent)
+		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")
 		})

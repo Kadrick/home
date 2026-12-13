@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, type MediaType } from '../api'
 import { DropScreen } from '../components/DropScreen'
 import { GridIcon, ListIcon, PlusIcon } from '../components/Icon'
-import { MediaRow } from '../components/MediaRow'
+import { MediaRow, MediaRowHeader } from '../components/MediaRow'
 import { MediaTile } from '../components/MediaTile'
 import { groupByDay, isMediaType, TYPE_LABEL } from '../lib/format'
 import { useStoredState } from '../lib/useStoredState'
@@ -107,6 +107,7 @@ export function LibraryPage() {
     content = (
       <>
         <div className={view === 'grid' ? s.days : undefined}>
+          {view === 'list' && <MediaRowHeader />}
           {groupByDay(items).map((group) => (
             <section
               key={group.key}
@@ -152,7 +153,7 @@ export function LibraryPage() {
 
   return (
     <div className={p.page} {...dropHandlers}>
-      <title>보관함 - 홈 미디어</title>
+      <title>보관함 - home</title>
       <div className={s.head}>
         <div>
           <h1 className={p.title}>보관함</h1>
@@ -181,7 +182,7 @@ export function LibraryPage() {
               <ListIcon />
             </button>
           </div>
-          <Link to="/upload" className="btn btn-primary">
+          <Link to="/upload" className={`btn btn-primary ${s.uploadButton}`}>
             <PlusIcon />
             올리기
           </Link>

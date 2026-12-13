@@ -56,3 +56,56 @@ func TestEmbeddedDistIsUsable(t *testing.T) {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
+
+func TestPWAFiles(t *testing.T) {
+	h := Handler(fstest.MapFS{
+		"index.html":             {Data: []byte("index")},
+		"sw.js":                  {Data: []byte("self.addEventListener('fetch', () => {})")},
+		"manifest.webmanifest":   {Data: []byte(`{"name":"home"}`)},
+		"assets/index-abc123.js": {Data: []byte("js")},
+		"icon-192.png":           {Data: []byte("png")},
+	})
+
+	resp, _ := serve(t, h, "GET", "/sw.js")
+	if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-cache" {
+		t.Errorf("/sw.js status=%d cache=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Errorf("/sw.js content-type = %q", ct)
+	}
+
+	resp, body := serve(t, h, "GET", "/manifest.webmanifest")
+	if resp.StatusCode != 200 || body != `{"name":"home"}` {
+		t.Fatalf("/manifest.webmanifest status=%d body=%q", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/manifest+json" {
+		t.Errorf("manifest content-type = %q", ct)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
+		t.Errorf("manifest cache-control = %q", cc)
+	}
+
+	resp, _ = serve(t, h, "GET", "/assets/index-abc123.js")
+	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("asset cache-control = %q", cc)
+	}
+	resp, _ = serve(t, h, "GET", "/icon-192.png")
+	if cc := resp.Header.Get("Cache-Control"); cc != "" {
+		t.Errorf("icon cache-control = %q, want default", cc)
+	}
+}
+
+func TestShareTargetWithoutServiceWorker(t *testing.T) {
+	h := Handler(fstest.MapFS{"index.html": {Data: []byte("index")}})
+	resp, _ := serve(t, h, "POST", ShareTargetPath)
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); loc != "/upload?shared=unavailable" {
+		t.Errorf("location = %q", loc)
+	}
+	// 다른 경로의 POST 는 그대로 막는다.
+	if resp, _ := serve(t, h, "POST", "/upload"); resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST /upload status = %d", resp.StatusCode)
+	}
+}

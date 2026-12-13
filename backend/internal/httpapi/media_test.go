@@ -358,6 +358,26 @@ func TestWebUIFallback(t *testing.T) {
 	}
 }
 
+// 서비스 워커 없이 휴대폰 공유 메뉴의 POST 가 서버까지 오면 올리기 화면으로 돌려보낸다.
+func TestShareTargetFallsBackToUploadPage(t *testing.T) {
+	s := newTestServer(t, 1<<20)
+	body, ct := multipartBody(t, "files", file{"DSC00012.JPG", []byte("jpg")})
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Post(s.URL+"/share-target", ct, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/upload?shared=unavailable" {
+		t.Errorf("status=%d location=%q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if n := countFiles(t, s.mediaDir); n != 0 {
+		t.Errorf("공유 POST 로 파일이 저장됨: %d", n)
+	}
+}
+
 func get(t *testing.T, url string) *http.Response {
 	t.Helper()
 	resp, err := http.Get(url)
