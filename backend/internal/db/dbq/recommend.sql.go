@@ -11,7 +11,7 @@ import (
 )
 
 const randomMedia = `-- name: RandomMedia :one
-SELECT id, name, mime_type, type, size, sha256, path, created_at FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
 WHERE type = ?1
   AND (?2 OR mime_type IN (/*SLICE:mimes*/?))
   AND id NOT IN (/*SLICE:exclude*/?)
@@ -58,6 +58,23 @@ func (q *Queries) RandomMedia(ctx context.Context, arg RandomMediaParams) (Media
 		&i.Sha256,
 		&i.Path,
 		&i.CreatedAt,
+		&i.TakenAt,
+		&i.TakenOffset,
+		&i.CameraMake,
+		&i.CameraModel,
+		&i.DeviceKey,
+		&i.LensModel,
+		&i.Width,
+		&i.Height,
+		&i.Orientation,
+		&i.Iso,
+		&i.ExposureTime,
+		&i.FNumber,
+		&i.FocalLength,
+		&i.GpsLat,
+		&i.GpsLon,
+		&i.SortAt,
+		&i.MetaVersion,
 	)
 	return i, err
 }

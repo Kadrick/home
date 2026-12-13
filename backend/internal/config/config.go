@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,7 +15,10 @@ import (
 
 // Config 는 서버 실행에 필요한 설정이다.
 type Config struct {
-	Port           int    // SERVER_PORT
+	BindAddr       string // BIND_ADDR: 관리용 서버가 받을 주소 (기본 0.0.0.0 = 모든 네트워크)
+	Port           int    // SERVER_PORT: 관리용 서버(업로드·삭제·편집 포함) 포트
+	GalleryAddr    string // GALLERY_BIND_ADDR: 공개 갤러리 서버가 받을 주소 (기본 127.0.0.1)
+	GalleryPort    int    // GALLERY_PORT: 공개 갤러리 서버(읽기 전용) 포트. 0 이면 끈다
 	MediaDir       string // MEDIA_DIR: 업로드한 원본 파일을 둘 폴더 (절대 경로로 바뀜)
 	DataDir        string // DATA_DIR: SQLite 등 서버 데이터 폴더 (절대 경로로 바뀜)
 	MaxUploadBytes int64  // MAX_UPLOAD_MB: 업로드 요청 하나의 최대 크기
@@ -38,6 +42,24 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if port < 1 || port > 65535 {
 		return Config{}, fmt.Errorf("SERVER_PORT: %d is out of range", port)
 	}
+	bindAddr, err := hostVar(getenv, "BIND_ADDR", "0.0.0.0")
+	if err != nil {
+		return Config{}, err
+	}
+	galleryAddr, err := hostVar(getenv, "GALLERY_BIND_ADDR", "127.0.0.1")
+	if err != nil {
+		return Config{}, err
+	}
+	galleryPort, err := intVar(getenv, "GALLERY_PORT", 0)
+	if err != nil {
+		return Config{}, err
+	}
+	if galleryPort < 0 || galleryPort > 65535 {
+		return Config{}, fmt.Errorf("GALLERY_PORT: %d is out of range (0 = off)", galleryPort)
+	}
+	if galleryPort == port {
+		return Config{}, fmt.Errorf("GALLERY_PORT: must differ from SERVER_PORT (%d)", port)
+	}
 	maxMB, err := intVar(getenv, "MAX_UPLOAD_MB", 4096)
 	if err != nil {
 		return Config{}, err
@@ -54,11 +76,37 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
+		BindAddr:       bindAddr,
 		Port:           port,
+		GalleryAddr:    galleryAddr,
+		GalleryPort:    galleryPort,
 		MediaDir:       mediaDir,
 		DataDir:        dataDir,
 		MaxUploadBytes: int64(maxMB) << 20,
 	}, nil
+}
+
+// Addr 는 관리용 서버의 listen 주소다 (예: "0.0.0.0:8080").
+func (c Config) Addr() string { return net.JoinHostPort(c.BindAddr, fmt.Sprint(c.Port)) }
+
+// GalleryListenAddr 는 공개 갤러리 서버의 listen 주소다. 꺼져 있으면 빈 문자열이다.
+func (c Config) GalleryListenAddr() string {
+	if c.GalleryPort == 0 {
+		return ""
+	}
+	return net.JoinHostPort(c.GalleryAddr, fmt.Sprint(c.GalleryPort))
+}
+
+// hostVar 는 IP 주소 값을 읽는다 (예: 0.0.0.0, 127.0.0.1, 100.x.y.z, ::).
+func hostVar(getenv func(string) string, key, def string) (string, error) {
+	v := getenv(key)
+	if v == "" {
+		return def, nil
+	}
+	if net.ParseIP(v) == nil {
+		return "", fmt.Errorf("%s: %q is not an IP address", key, v)
+	}
+	return v, nil
 }
 
 func intVar(getenv func(string) string, key string, def int) (int, error) {
