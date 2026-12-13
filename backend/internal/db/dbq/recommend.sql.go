@@ -13,6 +13,7 @@ import (
 const randomMedia = `-- name: RandomMedia :one
 SELECT id, name, mime_type, type, size, sha256, path, created_at FROM media
 WHERE type = ?1
+  AND (?2 OR mime_type IN (/*SLICE:mimes*/?))
   AND id NOT IN (/*SLICE:exclude*/?)
 ORDER BY RANDOM()
 LIMIT 1
@@ -20,6 +21,8 @@ LIMIT 1
 
 type RandomMediaParams struct {
 	Kind    string
+	AnyMime interface{}
+	Mimes   []string
 	Exclude []string
 }
 
@@ -27,6 +30,15 @@ func (q *Queries) RandomMedia(ctx context.Context, arg RandomMediaParams) (Media
 	query := randomMedia
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.Kind)
+	queryParams = append(queryParams, arg.AnyMime)
+	if len(arg.Mimes) > 0 {
+		for _, v := range arg.Mimes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:mimes*/?", strings.Repeat(",?", len(arg.Mimes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:mimes*/?", "NULL", 1)
+	}
 	if len(arg.Exclude) > 0 {
 		for _, v := range arg.Exclude {
 			queryParams = append(queryParams, v)

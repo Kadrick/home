@@ -88,7 +88,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 ### 무작위 추천 (벽걸이 디스플레이 등)
 
-- `type` 기본값은 `image`. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,
+- `type` 기본값은 `image`. 이미지는 브라우저가 바로 띄울 수 있는 형식(JPEG, PNG, WebP, GIF, AVIF, BMP)만 고르고 RAW, HEIC, SVG는 뺍니다. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,
   다 돌면 기록을 비우고 직전 것만 피해서 새 바퀴를 시작합니다. 사진이 적어도 같은 사진이 연달아 나오지 않습니다(한 장뿐일 때 제외).
 - 기기별 기록은 메모리에만 있어 서버를 다시 켜면 사라집니다. 서버에 기록을 두기 싫으면 `exclude=id1,id2`(최대 100개)로 직접 빼도 됩니다.
 - 응답은 `Cache-Control: no-store`. 추천할 미디어가 없으면 `404 no_media`.

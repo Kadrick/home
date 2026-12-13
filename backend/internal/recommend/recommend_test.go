@@ -141,3 +141,31 @@ func TestNextHonoursExclude(t *testing.T) {
 		}
 	}
 }
+
+func TestNextSkipsImagesBrowsersCannotShow(t *testing.T) {
+	svc := newService(t)
+	ctx := context.Background()
+	for _, name := range []string{"a.heic", "b.svg"} {
+		m, err := svc.Save(ctx, name, bytes.NewReader([]byte("x")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Type != media.KindImage {
+			t.Fatalf("%s type = %s, want image", name, m.Type)
+		}
+	}
+	p := recommend.NewPicker(svc, 5)
+	if _, err := p.Next(ctx, "wall", media.KindImage, nil); !errors.Is(err, media.ErrNotFound) {
+		t.Fatalf("only heic/svg: err = %v, want ErrNotFound", err)
+	}
+	jpg := saveImages(t, svc, 1)[0]
+	for range 5 {
+		m, err := p.Next(ctx, "wall", media.KindImage, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.ID != jpg {
+			t.Fatalf("picked %s (%s), want displayable %s", m.Name, m.MimeType, jpg)
+		}
+	}
+}
