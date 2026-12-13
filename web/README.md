@@ -44,8 +44,9 @@ npm run build:preview  # web/dist-preview: 목업 + 해시 주소로 만든 정�
 
 - `web/dist` 는 빌드할 때 `backend/internal/webui/dist` 로 복사해서 Go 바이너리에 embed 합니다.
   Go 서버는 `/api` 이외의 경로에 정적 파일을 주고, 없는 경로는 `index.html` 로 돌려줍니다(SPA fallback).
-- 폰트(IBM Plex Sans KR, Nanum Pen Script)는 `@fontsource` 로 빌드에 포함해서 인터넷 없이도 보입니다.
-  woff2 만 남기도록 해서 크기를 줄였습니다.
+- 폰트(Pretendard, Hahmlet)는 `@fontsource-variable` 로 빌드에 포함해서 인터넷 없이도 보입니다.
+  미리보기 빌드는 파일 수를 줄이려고 같은 폰트를 CDN 에서 불러옵니다.
+- 목업 데이터와 샘플 영상/오디오(`src/api/mock-assets`)는 목업/미리보기 모드에서만 들어가고 실제 서버용 빌드에는 빠집니다.
 
 ## 백엔드 API
 
@@ -67,7 +68,7 @@ npm run build:preview  # web/dist-preview: 목업 + 해시 주소로 만든 정�
 ```
 src/
 ├── api/          # API 타입, 실제 HTTP 클라이언트, 목업 API
-├── components/   # 레이아웃, 라이트 테이블(업로드 영역), 미디어 카드, 뷰어 등
+├── components/   # 레이아웃, 대표 미디어, 업로드 영역, 미디어 카드, 뷰어 등
 ├── pages/        # 보관함, 올리기, 상세 보기
 ├── upload-queue/ # 업로드 대기열 (화면을 옮겨도 계속 올라가도록 React 바깥에 둠)
 ├── lib/          # 날짜/크기 표시 등 작은 도구
@@ -76,6 +77,9 @@ src/
 
 ## 디자인
 
-라이트 테이블(사진 슬라이드를 올려 보던 빛 나는 책상)을 바탕으로 했습니다.
-페이지는 불 꺼진 책상 색, 업로드 영역은 불 켜진 면, 미디어는 어두운 슬라이드 마운트,
-선택 표시는 빨간 그리스 펜슬입니다. 색과 글자 크기는 `src/styles/global.css` 에 모여 있습니다.
+어두운 영화관 스타일입니다. 불을 끈 거실에서 화면만 빛나는 느낌으로, 짙은 가지색 바탕 위에 미디어가 가장 밝게 보이도록 했습니다.
+
+- 보관함 맨 위에는 가장 최근 영상(없으면 사진)을 화면 가득 크게 띄웁니다.
+- 아래 목록은 최근 7일, 그 이전은 달별로 묶어 16:9 썸네일로 보여줍니다.
+- 상세 보기는 사진 색이 뒤로 은은하게 번지는 상영관 화면입니다.
+- 제목은 Hahmlet, 나머지 글자는 Pretendard 입니다. 색과 글자 크기는 `src/styles/global.css` 에 모여 있습니다.

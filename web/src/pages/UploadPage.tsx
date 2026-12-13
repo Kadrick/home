@@ -1,4 +1,4 @@
-import { LightTable } from '../components/LightTable'
+import { DropScreen } from '../components/DropScreen'
 import { UploadList } from '../components/UploadList'
 import { useUploadQueue, useUploads } from '../upload-queue/context'
 import p from './Page.module.css'
@@ -10,16 +10,14 @@ export function UploadPage() {
   const active = uploads.length - finished
 
   return (
-    <div className={p.page}>
+    <div className={`${p.page} ${p.narrow}`}>
       <title>올리기 - 홈 미디어</title>
       <div className={p.head}>
-        <div>
-          <h1 className={p.title}>올리기</h1>
-          <p className={p.lede}>올린 파일은 원본 그대로 집 서버에 보관돼요.</p>
-        </div>
+        <h1 className={p.title}>올리기</h1>
+        <p className={p.lede}>올린 파일은 원본 그대로 집 서버에 보관돼요.</p>
       </div>
 
-      <LightTable onFiles={(files) => queue.add(files)} />
+      <DropScreen onFiles={(files) => queue.add(files)} />
 
       {uploads.length > 0 && (
         <section className={p.section} aria-labelledby="upload-list-title">
@@ -30,7 +28,7 @@ export function UploadPage() {
             {finished > 0 && (
               <button
                 type="button"
-                className="btn btn-link btn-small"
+                className="btn btn-quiet btn-small"
                 onClick={() => queue.clearFinished()}
               >
                 끝난 항목 지우기

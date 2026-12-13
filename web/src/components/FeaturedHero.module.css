@@ -1,0 +1,75 @@
+/* 대표 미디어: 화면 가득 깔리고, 왼쪽과 아래로 방 색에 스며듭니다. */
+.hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(24rem, 64vh, 40rem);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, var(--room) 0%, rgb(27 23 36 / 0.6) 22%, transparent 55%),
+    linear-gradient(90deg, rgb(27 23 36 / 0.95) 0%, rgb(27 23 36 / 0.7) 34%, transparent 70%);
+}
+
+.content {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 38rem;
+  padding: 0 var(--gutter) clamp(2rem, 6vh, 3.5rem);
+}
+
+.title {
+  font-family: var(--font-title);
+  font-size: var(--step-4);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.meta {
+  color: var(--text-soft);
+  font-size: 1.0625rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  .hero {
+    display: block;
+    min-height: 0;
+  }
+
+  .backdrop {
+    position: relative;
+    aspect-ratio: 16 / 10;
+  }
+
+  .shade {
+    bottom: auto;
+    aspect-ratio: 16 / 10;
+    background: linear-gradient(0deg, var(--room) 0%, transparent 45%);
+  }
+
+  .content {
+    margin-top: -2.5rem;
+  }
+}

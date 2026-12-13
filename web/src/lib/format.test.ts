@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { fileExtension, formatBytes, formatRelativeDay, isMediaType } from './format'
+import {
+  displayTitle,
+  fileExtension,
+  formatBytes,
+  formatRelativeDay,
+  groupByPeriod,
+  isMediaType,
+} from './format'
 
 describe('formatBytes', () => {
   it('단위를 바꿔 짧게 보여준다', () => {
@@ -37,5 +44,37 @@ describe('isMediaType', () => {
     expect(isMediaType('video')).toBe(true)
     expect(isMediaType('movie')).toBe(false)
     expect(isMediaType(null)).toBe(false)
+  })
+})
+
+describe('displayTitle', () => {
+  it('확장자를 떼고 밑줄을 띄어쓰기로 바꾼다', () => {
+    expect(displayTitle('제주_협재해변_드론.mp4')).toBe('제주 협재해변 드론')
+    expect(displayTitle('__.mp4')).toBe('__.mp4')
+  })
+})
+
+describe('groupByPeriod', () => {
+  it('최근 7일과 달별로 묶는다', () => {
+    const now = new Date(2026, 11, 12, 15, 0)
+    const at = (y: number, m: number, d: number) => ({
+      createdAt: new Date(y, m, d, 9).toISOString(),
+    })
+    const groups = groupByPeriod(
+      [
+        at(2026, 11, 12),
+        at(2026, 11, 11),
+        at(2026, 11, 8),
+        at(2026, 10, 20),
+        at(2026, 10, 2),
+        at(2026, 9, 1),
+      ],
+      now,
+    )
+    expect(groups.map((g) => [g.label, g.items.length])).toEqual([
+      ['최근 7일', 3],
+      ['2026년 11월', 2],
+      ['2026년 10월', 1],
+    ])
   })
 })

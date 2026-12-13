@@ -4,6 +4,9 @@ export type UploadStatus = 'queued' | 'uploading' | 'done' | 'failed' | 'cancele
 
 export interface UploadItem {
   key: string
+  file: File
+  /** 사진/영상이면 올리기 전에 보여줄 로컬 미리보기 주소 */
+  previewUrl?: string
   name: string
   size: number
   status: UploadStatus
@@ -13,8 +16,13 @@ export interface UploadItem {
 }
 
 interface Internal extends UploadItem {
-  file: File
   controller?: AbortController
+}
+
+function localPreview(file: File): string | undefined {
+  if (!/^(image|video)\//.test(file.type)) return undefined
+  if (typeof URL.createObjectURL !== 'function') return undefined
+  return URL.createObjectURL(file)
 }
 
 type Listener = () => void
@@ -53,6 +61,7 @@ export class UploadQueue {
       this.items.push({
         key: `u${this.seq}`,
         file,
+        previewUrl: localPreview(file),
         name: file.name,
         size: file.size,
         status: 'queued',
@@ -81,7 +90,12 @@ export class UploadQueue {
   }
 
   clearFinished() {
-    this.items = this.items.filter((i) => i.status === 'queued' || i.status === 'uploading')
+    const keep: Internal[] = []
+    for (const item of this.items) {
+      if (item.status === 'queued' || item.status === 'uploading') keep.push(item)
+      else if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+    }
+    this.items = keep
     this.emit()
   }
 
@@ -95,15 +109,19 @@ export class UploadQueue {
   }
 
   private emit() {
-    this.snapshot = this.items.map(({ key, name, size, status, loaded, error, media }) => ({
-      key,
-      name,
-      size,
-      status,
-      loaded,
-      error,
-      media,
-    }))
+    this.snapshot = this.items.map(
+      ({ key, file, previewUrl, name, size, status, loaded, error, media }) => ({
+        key,
+        file,
+        previewUrl,
+        name,
+        size,
+        status,
+        loaded,
+        error,
+        media,
+      }),
+    )
     this.listeners.forEach((l) => l())
   }
 

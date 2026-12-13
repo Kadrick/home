@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { formatBytes } from '../lib/format'
-import type { UploadItem } from '../upload-queue/queue'
+import { formatBytes, typeFromMime } from '../lib/format'
 import { useUploadQueue } from '../upload-queue/context'
+import type { UploadItem } from '../upload-queue/queue'
+import { TypeIcon } from './Icon'
 import s from './UploadList.module.css'
 
 function percent(item: UploadItem) {
@@ -25,6 +27,29 @@ function statusText(item: UploadItem) {
   }
 }
 
+function LocalPreview({ item }: { item: UploadItem }) {
+  const [failed, setFailed] = useState(false)
+  if (item.previewUrl && !failed && item.file.type.startsWith('image/')) {
+    return <img src={item.previewUrl} alt="" onError={() => setFailed(true)} />
+  }
+  if (item.previewUrl && !failed && item.file.type.startsWith('video/')) {
+    return (
+      <video
+        src={`${item.previewUrl}#t=1`}
+        muted
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+      />
+    )
+  }
+  return (
+    <span className={s.previewIcon}>
+      <TypeIcon type={typeFromMime(item.file.type)} size={20} />
+    </span>
+  )
+}
+
 export function UploadList({ items }: { items: UploadItem[] }) {
   const queue = useUploadQueue()
 
@@ -34,13 +59,16 @@ export function UploadList({ items }: { items: UploadItem[] }) {
         const pct = percent(item)
         return (
           <li key={item.key} className={s.row} data-status={item.status}>
+            <div className={s.preview} aria-hidden="true">
+              <LocalPreview item={item} />
+            </div>
             <div>
               <div className={s.name} title={item.name}>
                 {item.name}
               </div>
               <div className={s.sub}>
                 {formatBytes(item.size)}
-                {' / '}
+                {', '}
                 {item.status === 'failed' ? (
                   <strong>{item.error ?? '올리지 못했어요.'}</strong>
                 ) : (
@@ -52,7 +80,7 @@ export function UploadList({ items }: { items: UploadItem[] }) {
               {(item.status === 'queued' || item.status === 'uploading') && (
                 <button
                   type="button"
-                  className="btn btn-link btn-small"
+                  className="btn btn-quiet btn-small"
                   onClick={() => queue.cancel(item.key)}
                 >
                   취소

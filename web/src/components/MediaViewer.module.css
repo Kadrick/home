@@ -1,24 +1,47 @@
+/* 상영관: 미디어 뒤로 그 색이 은은하게 번집니다. */
 .stage {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: min(60vh, 34rem);
-  padding: clamp(0.75rem, 2vw, 1.5rem);
-  border-radius: 0.9rem;
-  background: var(--mount);
-  color: var(--mount-text);
+  min-height: min(56vh, 32rem);
+  isolation: isolate;
+}
+
+.ambient {
+  position: absolute;
+  inset: 8% 6%;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 2rem;
+  opacity: 0.55;
+  filter: blur(64px) saturate(1.4);
+  pointer-events: none;
+}
+
+.ambient img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ambientPlain {
+  background: radial-gradient(ellipse at center, rgb(169 184 255 / 0.35), transparent 70%);
 }
 
 .video,
 .image {
   max-width: 100%;
-  max-height: 74vh;
-  border-radius: 0.25rem;
-  background: var(--mount-window);
+  max-height: 76vh;
+  border-radius: var(--radius);
+  background: var(--room-deep);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
 }
 
 .video {
   width: 100%;
+  max-width: 80rem;
+  aspect-ratio: 16 / 9;
 }
 
 .image {
@@ -27,26 +50,39 @@
 
 .audio {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.75rem;
   justify-items: center;
-  width: min(100%, 36rem);
+  width: min(100%, 38rem);
+  padding: 2.5rem 2rem;
+  border-radius: 1rem;
+  background: var(--surface);
 }
 
 .audio audio {
   width: 100%;
 }
 
-.wave {
+.bars {
   width: 100%;
-  height: 7rem;
-  color: #8796a5;
+  height: 6rem;
+  color: var(--glow);
 }
 
 .message {
   display: grid;
   justify-items: center;
-  gap: 0.75rem;
-  max-width: 30rem;
-  color: var(--mount-text-soft);
+  gap: 0.85rem;
+  width: min(100%, 80rem);
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  align-content: center;
+  padding: 2rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-soft);
   text-align: center;
+}
+
+.message p {
+  max-width: 34ch;
 }

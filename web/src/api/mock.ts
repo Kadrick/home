@@ -1,6 +1,9 @@
 // 서버 없이 화면을 확인하기 위한 브라우저 안 목업 API.
 // npm run dev:mock 또는 미리보기 빌드에서만 쓰입니다. 새로고침하면 처음 상태로 돌아갑니다.
 
+import { typeFromMime } from '../lib/format'
+import pianoAudio from './mock-assets/piano.mp3'
+import seaVideo from './mock-assets/sea.webm'
 import { sceneImage } from './mockScenes'
 import {
   ApiError,
@@ -22,11 +25,25 @@ const DAY = 24 * 60 * 60 * 1000
 function seed(now: number): Entry[] {
   const rows: Array<[string, MediaType, string, number, number, string]> = [
     [
+      '서울_야경_남산.jpg',
+      'image',
+      'image/jpeg',
+      3.9 * MB,
+      0.05,
+      sceneImage('city', {
+        skyTop: '#1f2a44',
+        skyBottom: '#4a5a7d',
+        sun: '#ffd56b',
+        near: '#2a3550',
+        far: '#3a4766',
+      }),
+    ],
+    [
       '겨울_첫눈_아파트_놀이터.jpg',
       'image',
       'image/jpeg',
       4.2 * MB,
-      0.1,
+      0.2,
       sceneImage('snow', {
         skyTop: '#9fb3c8',
         skyBottom: '#dfe7ee',
@@ -49,7 +66,7 @@ function seed(now: number): Entry[] {
         far: '#c98b6b',
       }),
     ],
-    ['제주_협재해변_드론.mp4', 'video', 'video/mp4', 1.84 * 1024 * MB, 1.2, ''],
+    ['제주_협재해변_드론.mp4', 'video', 'video/mp4', 1.84 * 1024 * MB, 1.2, seaVideo],
     [
       '제주_협재해변.jpg',
       'image',
@@ -64,7 +81,7 @@ function seed(now: number): Entry[] {
         far: '#58b4cf',
       }),
     ],
-    ['거실_피아노_연습_녹음.m4a', 'audio', 'audio/mp4', 8.3 * MB, 2.5, ''],
+    ['거실_피아노_연습_녹음.m4a', 'audio', 'audio/mp4', 8.3 * MB, 2.5, pianoAudio],
     [
       '여의도_벚꽃길.jpg',
       'image',
@@ -92,20 +109,6 @@ function seed(now: number): Entry[] {
         sun: '#fff1cf',
         near: '#6c9a62',
         far: '#a3bf8a',
-      }),
-    ],
-    [
-      '서울_야경_남산.jpg',
-      'image',
-      'image/jpeg',
-      3.9 * MB,
-      33,
-      sceneImage('city', {
-        skyTop: '#1f2a44',
-        skyBottom: '#4a5a7d',
-        sun: '#ffd56b',
-        near: '#2a3550',
-        far: '#3a4766',
       }),
     ],
     ['가족여행_브이로그_1편.mkv', 'video', 'video/x-matroska', 2.6 * 1024 * MB, 40, ''],
@@ -150,13 +153,6 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
       { once: true },
     )
   })
-}
-
-export function typeFromMime(mime: string): MediaType {
-  if (mime.startsWith('video/')) return 'video'
-  if (mime.startsWith('image/')) return 'image'
-  if (mime.startsWith('audio/')) return 'audio'
-  return 'other'
 }
 
 export function createMockApi(options: { latency?: number; now?: number } = {}): MediaApi {

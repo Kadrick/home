@@ -1,16 +1,17 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { UploadIcon } from './Icon'
-import s from './LightTable.module.css'
+import { PlusIcon, UploadIcon } from './Icon'
+import s from './DropScreen.module.css'
 
-interface LightTableProps {
+interface DropScreenProps {
   onFiles: (files: File[]) => void
+  lead?: string
 }
 
 function hasFiles(e: DragEvent) {
   return Array.from(e.dataTransfer.types).includes('Files')
 }
 
-export function LightTable({ onFiles }: LightTableProps) {
+export function DropScreen({ onFiles, lead = '파일을 여기로 끌어다 놓으세요' }: DropScreenProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const depth = useRef(0)
   const [over, setOver] = useState(false)
@@ -40,21 +41,23 @@ export function LightTable({ onFiles }: LightTableProps) {
 
   return (
     <div
-      className={`${s.table} ${over ? s.active : ''}`}
+      className={`${s.screen} ${over ? s.over : ''}`}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <p className={s.pencil} aria-hidden="true">
-        {over ? '놓으면 올라가요' : '여기에 올려두세요'}
-      </p>
-      <p className={s.hint}>영상, 사진, 오디오 파일을 이곳에 끌어다 놓거나 직접 고르세요.</p>
-      <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>
-        <UploadIcon />
+      <UploadIcon className={s.icon} size={40} />
+      <p className={s.lead}>{over ? '놓으면 바로 올라가요' : lead}</p>
+      <p className={s.hint}>영상, 사진, 오디오를 여러 개 한 번에 올릴 수 있어요.</p>
+      <button
+        type="button"
+        className={`btn btn-primary ${s.button}`}
+        onClick={() => inputRef.current?.click()}
+      >
+        <PlusIcon />
         파일 고르기
       </button>
-      <p className={s.small}>여러 파일을 한 번에 올릴 수 있어요.</p>
       <input
         ref={inputRef}
         className="visually-hidden"

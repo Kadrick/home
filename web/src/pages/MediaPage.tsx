@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { ChevronLeftIcon, DownloadIcon } from '../components/Icon'
 import { MediaViewer } from '../components/MediaViewer'
-import { formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
+import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
 import p from './Page.module.css'
 import s from './MediaPage.module.css'
 
@@ -77,18 +77,27 @@ export function MediaPage() {
 
       <div className={s.info}>
         <div>
-          <h1 className={s.name}>{media.name}</h1>
+          <h1 className={s.name}>{displayTitle(media.name)}</h1>
+          <p className={s.file}>{media.name}</p>
           <dl className={s.facts}>
-            <dt>종류</dt>
-            <dd>{TYPE_LABEL[media.type]}</dd>
-            <dt>크기</dt>
-            <dd>{formatBytes(media.size)}</dd>
-            <dt>형식</dt>
-            <dd>{media.mimeType}</dd>
-            <dt>올린 날</dt>
-            <dd>
-              <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
-            </dd>
+            <div>
+              <dt>종류</dt>
+              <dd>{TYPE_LABEL[media.type]}</dd>
+            </div>
+            <div>
+              <dt>크기</dt>
+              <dd>{formatBytes(media.size)}</dd>
+            </div>
+            <div>
+              <dt>형식</dt>
+              <dd>{media.mimeType}</dd>
+            </div>
+            <div>
+              <dt>올린 날</dt>
+              <dd>
+                <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
+              </dd>
+            </div>
           </dl>
         </div>
 
@@ -99,7 +108,7 @@ export function MediaPage() {
             <div className={s.confirmActions}>
               <button
                 type="button"
-                className="btn btn-primary btn-small"
+                className="btn btn-danger btn-small"
                 disabled={remove.isPending}
                 onClick={() => remove.mutate()}
               >
@@ -118,12 +127,12 @@ export function MediaPage() {
         ) : (
           <div className={s.actions}>
             {src && (
-              <a className="btn" href={src} download={media.name}>
+              <a className="btn btn-primary" href={src} download={media.name}>
                 <DownloadIcon />
                 원본 받기
               </a>
             )}
-            <button type="button" className="btn" onClick={() => setConfirming(true)}>
+            <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>
               삭제
             </button>
           </div>

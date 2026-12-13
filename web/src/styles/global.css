@@ -1,23 +1,23 @@
 /*
- * 라이트 테이블: 사진 슬라이드를 올려 보던 빛 나는 책상.
- * 페이지는 불 꺼진 책상(table), 올리는 곳은 불 켜진 면(lit),
- * 미디어는 어두운 슬라이드 마운트(mount), 표시는 빨간 그리스 펜슬(pencil).
+ * 극장: 불을 끈 거실에서 화면만 빛나는 느낌.
+ * 바탕은 짙은 가지색(room), 카드와 패널은 한 단계 밝은 면(surface),
+ * 주요 버튼은 영사기 빛처럼 밝은 면(light), 진행과 선택은 화면 빛(glow).
+ * 가장 눈에 띄는 요소는 맨 위의 대표 미디어 한 장뿐입니다.
  */
 :root {
-  --table: #e2e8eb;
-  --table-line: #c7d0d6;
-  --lit: #f7fafb;
-  --ink: #1e2731;
-  --ink-soft: #536170;
-  --mount: #2c323a;
-  --mount-window: #22272e;
-  --mount-text: #e9edf0;
-  --mount-text-soft: #a7b1bb;
-  --pencil: #c0392b;
-  --pencil-dark: #9b2b20;
+  --room: #1b1724;
+  --room-deep: #131019;
+  --surface: #252030;
+  --raised: #302a3e;
+  --line: #3e3650;
+  --text: #f3f0f7;
+  --text-soft: #aea6be;
+  --light: #f3f0f7;
+  --glow: #a9b8ff;
+  --danger: #ff8f86;
 
-  --font-ui: 'IBM Plex Sans KR', system-ui, sans-serif;
-  --font-pencil: 'Nanum Pen Script', 'IBM Plex Sans KR', cursive;
+  --font-ui: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --font-title: 'Hahmlet Variable', 'Pretendard Variable', serif;
 
   /* 1.25 배 단계 */
   --step--1: 0.8125rem;
@@ -25,11 +25,12 @@
   --step-1: 1.25rem;
   --step-2: 1.5625rem;
   --step-3: 2.4414rem;
+  --step-4: clamp(2.2rem, 4.6vw, 3.6rem);
 
-  --gutter: clamp(1rem, 3vw, 2.5rem);
-  --content: 78rem;
+  --gutter: clamp(1rem, 4vw, 3.5rem);
+  --radius: 0.625rem;
 
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 *,
@@ -45,8 +46,8 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--table);
-  color: var(--ink);
+  background: var(--room);
+  color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--step-0);
   line-height: 1.6;
@@ -59,8 +60,7 @@ h1,
 h2,
 h3 {
   margin: 0;
-  line-height: 1.25;
-  font-weight: 700;
+  line-height: 1.2;
 }
 
 p {
@@ -84,8 +84,12 @@ video {
 }
 
 :focus-visible {
-  outline: 3px solid var(--pencil);
-  outline-offset: 2px;
+  outline: 2px solid var(--glow);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgb(169 184 255 / 0.35);
 }
 
 .visually-hidden {

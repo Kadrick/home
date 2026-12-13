@@ -40,8 +40,8 @@ function Placeholder({ media }: { media: Media }) {
     )
   }
   return (
-    <div className={`${s.placeholder} ${media.type === 'video' ? s.film : ''}`}>
-      <TypeIcon type={media.type} size={30} />
+    <div className={s.placeholder}>
+      <TypeIcon type={media.type} size={28} />
       {ext && <span className={s.ext}>{ext}</span>}
     </div>
   )

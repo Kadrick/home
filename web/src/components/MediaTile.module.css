@@ -1,0 +1,58 @@
+.tile {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+.tile:hover .thumb {
+  box-shadow: 0 0 0 2px var(--text-soft);
+}
+
+.tile:focus-visible {
+  outline: none;
+}
+
+.tile:focus-visible .thumb {
+  box-shadow: 0 0 0 3px var(--glow);
+}
+
+/* 영상 표시: 썸네일 오른쪽 아래 작은 재생 표시 */
+.play {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: rgb(19 16 25 / 0.72);
+  color: var(--text);
+}
+
+.name {
+  margin-top: 0.6rem;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.1rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
