@@ -1,6 +1,7 @@
 // 자르기 영역 계산. 좌표는 회전·반전까지 적용한 이미지 기준 0~1 비율입니다 (서버와 같음).
 
 import type { EditCrop, EditRecipe } from '../../api/types'
+import { frameText } from './frame'
 
 export const FULL_CROP: EditCrop = { x: 0, y: 0, width: 1, height: 1 }
 
@@ -116,5 +117,13 @@ export function toRecipe(r: EditRecipe): EditRecipe {
       saturation: n(r.adjust.saturation),
       warmth: n(r.adjust.warmth),
     },
+    frame: r.frame
+      ? {
+          ...r.frame,
+          camera: frameText(r.frame.camera),
+          lens: frameText(r.frame.lens),
+          settings: frameText(r.frame.settings),
+        }
+      : null,
   }
 }

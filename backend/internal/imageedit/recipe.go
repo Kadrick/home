@@ -11,7 +11,7 @@ import (
 	"math"
 )
 
-// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 색 보정이다.
+// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 색 보정 → 프레임이다.
 type Recipe struct {
 	// Rotate 는 시계 방향 회전 각도(0, 90, 180, 270)다.
 	Rotate int `json:"rotate"`
@@ -21,6 +21,8 @@ type Recipe struct {
 	Crop *Crop `json:"crop,omitempty"`
 	// Adjust 는 색 보정 값이다.
 	Adjust Adjust `json:"adjust"`
+	// Frame 은 맨 마지막에 두르는 EXIF 프레임이다. nil 이면 두르지 않는다.
+	Frame *Frame `json:"frame,omitempty"`
 }
 
 // Crop 은 0~1 비율로 나타낸 자를 영역이다.
@@ -68,6 +70,11 @@ func (r Recipe) Validate() error {
 			return bad("adjust.%s 는 -1 ~ 1 이어야 합니다", name)
 		}
 	}
+	if r.Frame != nil {
+		if err := r.Frame.validate(); err != nil {
+			return err
+		}
+	}
 	if c := r.Crop; c != nil {
 		for _, v := range []float64{c.X, c.Y, c.Width, c.Height} {
 			if math.IsNaN(v) || math.IsInf(v, 0) {
@@ -86,7 +93,7 @@ func (r Recipe) Validate() error {
 func (r Recipe) IsNoop() bool {
 	full := r.Crop == nil || (r.Crop.X <= cropEpsilon && r.Crop.Y <= cropEpsilon &&
 		r.Crop.Width >= 1-cropEpsilon && r.Crop.Height >= 1-cropEpsilon)
-	return r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero()
+	return r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Frame == nil
 }
 
 // ColorMatrix 는 sRGB 값(0~1)에 곱할 3x3 행렬과 더할 값이다.

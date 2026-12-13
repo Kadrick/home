@@ -63,6 +63,11 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 	if !r.Adjust.IsZero() {
 		applyColor(img, r.Adjust.Matrix())
 	}
+	if r.Frame != nil {
+		if img, err = applyFrame(img, *r.Frame); err != nil {
+			return Output{}, err
+		}
+	}
 
 	var buf bytes.Buffer
 	out := Output{Width: img.Rect.Dx(), Height: img.Rect.Dy()}

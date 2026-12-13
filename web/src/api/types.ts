@@ -14,6 +14,38 @@ export interface Media {
   createdAt: string
   /** 편집본이면 편집에 쓴 원본의 id. 원본이 지워졌거나 편집본이 아니면 없습니다. */
   sourceId?: string
+  /** 사진에서 읽은 카메라 (사진 정리 API). 모르면 null 이거나 없습니다. */
+  camera?: MediaCamera | null
+  /** 사진에서 읽은 촬영 설정 (사진 정리 API) */
+  exif?: MediaExif | null
+}
+
+export interface MediaCamera {
+  deviceId: string
+  /** 화면 표시용, 예: "Sony ILCE-7M4" */
+  label: string
+  make: string
+  model: string
+}
+
+export interface MediaExif {
+  lens?: string
+  iso?: number
+  /** "1/250" */
+  exposureTime?: string
+  fNumber?: number
+  /** mm */
+  focalLength?: number
+}
+
+/** 사진 둘레에 촬영 정보를 적는 프레임. 글자는 영문·숫자·기호만 (서버 글꼴에 있는 글자) */
+export interface EditFrame {
+  /** classic: 사진 아래 가운데 두 줄, split: 아래 띠 왼쪽 카메라·렌즈 / 오른쪽 촬영 값 */
+  style: 'classic' | 'split'
+  background: 'white' | 'black'
+  camera: string
+  lens: string
+  settings: string
 }
 
 /** 색 보정 값. 모두 -1~1, 0 이면 그대로입니다. */
@@ -33,12 +65,13 @@ export interface EditCrop {
   height: number
 }
 
-/** 편집 내용. 적용 순서: 회전(시계 방향) → 좌우 반전 → 자르기 → 색 보정 */
+/** 편집 내용. 적용 순서: 회전(시계 방향) → 좌우 반전 → 자르기 → 색 보정 → 프레임 */
 export interface EditRecipe {
   rotate: 0 | 90 | 180 | 270
   flipH: boolean
   crop: EditCrop | null
   adjust: EditAdjust
+  frame?: EditFrame | null
 }
 
 export interface AutoAdjustResult {

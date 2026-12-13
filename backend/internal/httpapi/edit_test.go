@@ -114,6 +114,20 @@ func TestAutoAdjustAndCreateEdit(t *testing.T) {
 		t.Errorf("edit of edit = %+v", ed2)
 	}
 
+	// EXIF 프레임만 둘러도 편집본이 된다 (60x40 → 여백 2, 아래 띠 7)
+	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
+		`{"frame":{"style":"classic","background":"white","camera":"Sony ILCE-7M4","lens":"","settings":"35mm  f/2.8  1/250s  ISO 200"}}`)
+	framed := decode[editedJSON](t, resp)
+	resp = get(t, s.URL+"/api/media/"+framed.ID+"/content")
+	img, err = jpeg.Decode(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 64 || b.Dy() != 49 {
+		t.Fatalf("framed size = %v", b)
+	}
+
 	// 원본을 지우면 편집본은 남고 연결만 끊긴다.
 	req, _ := http.NewRequest("DELETE", s.URL+"/api/media/"+src.ID, nil)
 	resp, err = http.DefaultClient.Do(req)
@@ -144,6 +158,7 @@ func TestEditErrors(t *testing.T) {
 		{"unknown field", "/api/media/" + photo.ID + "/edits", `{"rotate":90,"blur":3}`, 400, "invalid_edit"},
 		{"bad rotate", "/api/media/" + photo.ID + "/edits", `{"rotate":45}`, 400, "invalid_edit"},
 		{"bad crop", "/api/media/" + photo.ID + "/edits", `{"crop":{"x":0.8,"y":0,"width":0.5,"height":1}}`, 400, "invalid_edit"},
+		{"bad frame", "/api/media/" + photo.ID + "/edits", `{"frame":{"style":"polaroid","background":"white"}}`, 400, "invalid_edit"},
 		{"no changes", "/api/media/" + photo.ID + "/edits", `{"rotate":0,"adjust":{}}`, 400, "no_changes"},
 		{"video", "/api/media/" + clip.ID + "/edits", `{"rotate":90}`, 415, "unsupported_image"},
 		{"broken image", "/api/media/" + broken.ID + "/edits", `{"rotate":90}`, 415, "unsupported_image"},

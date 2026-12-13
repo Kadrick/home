@@ -192,6 +192,17 @@ export const FlipIcon = ({ size = 18, className }: IconProps) =>
 export const CropIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />)
 
+export const FrameIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="1.5" />
+      <rect x="6" y="6" width="12" height="9" />
+      <path d="M8 18h8" />
+    </>,
+  )
+
 export function TypeIcon({ type, ...props }: IconProps & { type: MediaType }) {
   switch (type) {
     case 'video':

@@ -70,6 +70,7 @@ describe('사진 편집', () => {
       flipH: false,
       crop: { x: 0, y: 0.125, width: 1, height: 0.75 },
       adjust: { brightness: 0.25, contrast: 0, saturation: 0, warmth: 0 },
+      frame: null,
     })
 
     const created = await saveEdit.mock.results[0].value
@@ -95,6 +96,55 @@ describe('사진 편집', () => {
       'mock-001',
       expect.objectContaining({ rotate: 270, flipH: true, crop: null }),
     )
+  })
+
+  it('EXIF 프레임은 사진의 촬영 정보로 채워지고, 고친 글자로 저장된다', async () => {
+    const user = userEvent.setup()
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    renderApp(api, '/media/mock-001/edit')
+    const styles = await screen.findByRole('radiogroup', { name: '프레임 모양' })
+    expect(within(styles).getByRole('radio', { name: '없음' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await user.click(within(styles).getByRole('radio', { name: '아래 두 줄' }))
+
+    expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('Sony ILCE-7M4')
+    expect(screen.getByRole('textbox', { name: '렌즈' })).toHaveValue('FE 24-70mm F2.8 GM II')
+    const settings = screen.getByRole('textbox', { name: '촬영 정보' })
+    expect(settings).toHaveValue('35mm  f/2.8  1/60s  ISO 3200')
+    expect(screen.getByText(/EXIF에서 채웠어요/)).toBeInTheDocument()
+
+    await user.clear(settings)
+    await user.type(settings, '35mm f/2.8 1/60s ISO 3200 서울')
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: '프레임 색' })).getByRole('radio', {
+        name: '검은색',
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: '사본으로 저장' }))
+    expect(saveEdit).toHaveBeenCalledWith('mock-001', {
+      rotate: 0,
+      flipH: false,
+      crop: null,
+      adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0 },
+      frame: {
+        style: 'classic',
+        background: 'black',
+        camera: 'Sony ILCE-7M4',
+        lens: 'FE 24-70mm F2.8 GM II',
+        settings: '35mm f/2.8 1/60s ISO 3200', // 글꼴에 없는 한글은 빠진다
+      },
+    })
+  })
+
+  it('EXIF 가 없는 사진은 직접 적으라고 안내한다', async () => {
+    const user = userEvent.setup()
+    renderApp(api, '/media/mock-009/edit')
+    const styles = await screen.findByRole('radiogroup', { name: '프레임 모양' })
+    await user.click(within(styles).getByRole('radio', { name: '양쪽 정렬' }))
+    expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('')
+    expect(screen.getByText(/읽은 촬영 정보가 없어요/)).toBeInTheDocument()
   })
 
   it('초기화하면 모든 편집이 사라진다', async () => {

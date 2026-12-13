@@ -1,12 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, type EditAdjust, type EditCrop, type EditRecipe, type Media } from '../api'
+import {
+  api,
+  ApiError,
+  type EditAdjust,
+  type EditCrop,
+  type EditFrame,
+  type EditRecipe,
+  type Media,
+} from '../api'
 import { CropOverlay } from '../components/CropOverlay'
 import {
   ChevronLeftIcon,
   CropIcon,
   FlipIcon,
+  FrameIcon,
   RotateLeftIcon,
   RotateRightIcon,
   SlidersIcon,
@@ -24,6 +33,13 @@ import {
   toRecipe,
 } from '../lib/edit/geometry'
 import { isEditable } from '../lib/edit/editable'
+import {
+  clampFrameInput,
+  defaultFrameText,
+  drawFrame,
+  layoutFrame,
+  loadFrameFonts,
+} from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
 import { displayTitle } from '../lib/format'
 import { mediaHref } from '../lib/links'
@@ -36,6 +52,23 @@ const SLIDERS: Array<{ key: keyof EditAdjust; label: string; minus: string; plus
   { key: 'saturation', label: '채도', minus: '흐리게', plus: '진하게' },
   { key: 'warmth', label: '색온도', minus: '차갑게', plus: '따뜻하게' },
 ]
+
+type FrameStyle = 'none' | EditFrame['style']
+const FRAME_STYLES: Array<[FrameStyle, string]> = [
+  ['none', '없음'],
+  ['classic', '아래 두 줄'],
+  ['split', '양쪽 정렬'],
+]
+const FRAME_BACKGROUNDS: Array<[EditFrame['background'], string]> = [
+  ['white', '흰색'],
+  ['black', '검은색'],
+]
+const FRAME_FIELDS: Array<[keyof Pick<EditFrame, 'camera' | 'lens' | 'settings'>, string, string]> =
+  [
+    ['camera', '카메라', 'Sony ILCE-7M4'],
+    ['lens', '렌즈', 'FE 24-70mm F2.8 GM II'],
+    ['settings', '촬영 정보', '35mm  f/2.8  1/250s  ISO 200'],
+  ]
 
 type AspectKey = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9'
 const ASPECTS: AspectKey[] = ['free', 'original', '1:1', '4:3', '3:2', '16:9']
@@ -110,7 +143,25 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [adjust, setAdjust] = useState<EditAdjust>(ZERO_ADJUST)
   const [autoValues, setAutoValues] = useState<EditAdjust | null>(null)
   const [comparing, setComparing] = useState(false)
+  const frameDefaults = useMemo(() => defaultFrameText(media), [media])
+  const [frameStyle, setFrameStyle] = useState<FrameStyle>('none')
+  const [frameBackground, setFrameBackground] = useState<EditFrame['background']>('white')
+  const [frameTexts, setFrameTexts] = useState(frameDefaults)
+  const [fontsReady, setFontsReady] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const frameCanvas = useRef<HTMLCanvasElement>(null)
+
+  const frame: EditFrame | null =
+    frameStyle === 'none' ? null : { style: frameStyle, background: frameBackground, ...frameTexts }
+
+  useEffect(() => {
+    if (frameStyle === 'none') return
+    let alive = true
+    void loadFrameFonts().then((ok) => alive && setFontsReady(ok))
+    return () => {
+      alive = false
+    }
+  }, [frameStyle])
 
   useEffect(() => {
     if (!src) return
@@ -130,6 +181,19 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     const r = rotatedSize(img.naturalWidth, img.naturalHeight, rotate)
     return r.width / r.height
   }, [img, rotate])
+
+  // 자른 사진의 원본 픽셀 크기 (프레임 배치 계산용)
+  const photoSize = useMemo(() => {
+    if (!img?.naturalWidth || !img.naturalHeight) return null
+    const r = rotatedSize(img.naturalWidth, img.naturalHeight, rotate)
+    return {
+      w: Math.max(1, Math.round(r.width * crop.width)),
+      h: Math.max(1, Math.round(r.height * crop.height)),
+    }
+  }, [img, rotate, crop])
+  const showFrame = frame !== null && !cropping && photoSize !== null
+  // 글자 크기와 상관없는 바깥 크기·사진 자리만 먼저 계산해서 사진 canvas 를 겹칩니다.
+  const frameBox = showFrame ? layoutFrame(photoSize.w, photoSize.h, frame, () => 0) : null
 
   const portrait = imageAspect < 1
   const aspectValue = (key: AspectKey): number | null => {
@@ -153,7 +217,22 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       crop: cropping ? null : crop,
       maxSize: PREVIEW_MAX,
     })
-  }, [img, rotate, flipH, crop, cropping, comparing])
+  }, [img, rotate, flipH, crop, cropping, comparing, frameStyle])
+
+  const frameKey = frame ? JSON.stringify(frame) : ''
+  useEffect(() => {
+    if (!frame || !photoSize || !frameCanvas.current) return
+    const longest = Math.max(photoSize.w, photoSize.h) * 1.2
+    drawFrame(
+      frameCanvas.current,
+      photoSize.w,
+      photoSize.h,
+      frame,
+      Math.min(1, PREVIEW_MAX / longest),
+    )
+    // frame 은 매번 새 객체라 frameKey 로 비교합니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameKey, photoSize, fontsReady, cropping, comparing])
 
   const auto = useMutation({
     mutationFn: () => api.autoAdjust(media.id),
@@ -183,9 +262,13 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     }
   }
 
-  const recipe: EditRecipe = toRecipe({ rotate, flipH, crop, adjust })
+  const recipe: EditRecipe = toRecipe({ rotate, flipH, crop, adjust, frame })
   const changed =
-    recipe.rotate !== 0 || recipe.flipH || recipe.crop !== null || !isZeroAdjust(recipe.adjust)
+    recipe.rotate !== 0 ||
+    recipe.flipH ||
+    recipe.crop !== null ||
+    !isZeroAdjust(recipe.adjust) ||
+    recipe.frame !== null
 
   const save = useMutation({
     mutationFn: () => api.saveEdit(media.id, recipe),
@@ -219,6 +302,9 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setAdjust(ZERO_ADJUST)
     setAutoValues(null)
     setCropping(false)
+    setFrameStyle('none')
+    setFrameBackground('white')
+    setFrameTexts(frameDefaults)
   }
 
   const setSlider = (key: keyof EditAdjust, value: number) => {
@@ -254,10 +340,28 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
             <img className={s.picture} src={src} alt={`${media.name} 원본`} />
           ) : (
             <div className={s.frame}>
+              {frameBox && (
+                <canvas
+                  ref={frameCanvas}
+                  className={s.picture}
+                  style={{ aspectRatio: `${frameBox.outW} / ${frameBox.outH}` }}
+                  aria-hidden="true"
+                />
+              )}
               <canvas
                 ref={canvas}
-                className={s.picture}
-                style={{ filter: isZeroAdjust(adjust) ? undefined : `url(#${filterId})` }}
+                className={frameBox ? s.framedPhoto : s.picture}
+                style={{
+                  filter: isZeroAdjust(adjust) ? undefined : `url(#${filterId})`,
+                  ...(frameBox && photoSize
+                    ? {
+                        left: `${(frameBox.photoX / frameBox.outW) * 100}%`,
+                        top: `${(frameBox.photoY / frameBox.outH) * 100}%`,
+                        width: `${(photoSize.w / frameBox.outW) * 100}%`,
+                        height: `${(photoSize.h / frameBox.outH) * 100}%`,
+                      }
+                    : {}),
+                }}
                 role="img"
                 aria-label={`${media.name} 편집 미리보기`}
               />
@@ -393,6 +497,69 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                   </button>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className={s.group} aria-labelledby="edit-frame">
+            <h2 id="edit-frame" className={s.groupTitle}>
+              <FrameIcon size={16} />
+              EXIF 프레임
+            </h2>
+            <div className={s.chips} role="radiogroup" aria-label="프레임 모양">
+              {FRAME_STYLES.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={frameStyle === key}
+                  className={s.chip}
+                  disabled={busy}
+                  onClick={() => setFrameStyle(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {frameStyle !== 'none' && (
+              <>
+                <div className={s.chips} role="radiogroup" aria-label="프레임 색">
+                  {FRAME_BACKGROUNDS.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={frameBackground === key}
+                      className={s.chip}
+                      disabled={busy}
+                      onClick={() => setFrameBackground(key)}
+                    >
+                      <span className={s.swatch} data-color={key} aria-hidden="true" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {FRAME_FIELDS.map(([key, label, placeholder]) => (
+                  <label key={key} className={s.field}>
+                    <span>{label}</span>
+                    <input
+                      className={s.input}
+                      value={frameTexts[key]}
+                      placeholder={placeholder}
+                      disabled={busy}
+                      spellCheck={false}
+                      autoComplete="off"
+                      onChange={(e) =>
+                        setFrameTexts((t) => ({ ...t, [key]: clampFrameInput(e.target.value) }))
+                      }
+                    />
+                  </label>
+                ))}
+                <p className={s.note}>
+                  {frameDefaults.camera || frameDefaults.settings
+                    ? '사진의 EXIF에서 채웠어요. 고칠 수 있어요. 영문·숫자·기호만 찍혀요.'
+                    : '이 사진에서 읽은 촬영 정보가 없어요. 직접 적을 수 있어요. 영문·숫자·기호만 찍혀요.'}
+                </p>
+              </>
             )}
           </section>
 

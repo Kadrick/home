@@ -2,6 +2,7 @@
 // npm run dev:mock 또는 미리보기 빌드에서만 쓰입니다. 새로고침하면 처음 상태로 돌아갑니다.
 
 import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
+import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
 import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
@@ -139,9 +140,40 @@ function seed(now: number): Entry[] {
       mimeType,
       size: Math.round(size),
       createdAt: new Date(now - daysAgo * DAY).toISOString(),
+      ...MOCK_PHOTO_INFO[name],
     },
     url,
   }))
+}
+
+const SONY = { deviceId: 'sony-ilce-7m4', label: 'Sony ILCE-7M4', make: 'SONY', model: 'ILCE-7M4' }
+const IPHONE = {
+  deviceId: 'apple-iphone-15-pro',
+  label: 'Apple iPhone 15 Pro',
+  make: 'Apple',
+  model: 'iPhone 15 Pro',
+}
+
+/** 목업 사진의 카메라·촬영 설정 (EXIF 프레임 미리보기용) */
+const MOCK_PHOTO_INFO: Record<string, Pick<Media, 'camera' | 'exif'>> = {
+  '서울_야경_남산.jpg': {
+    camera: SONY,
+    exif: {
+      lens: 'FE 24-70mm F2.8 GM II',
+      iso: 3200,
+      exposureTime: '1/60',
+      fNumber: 2.8,
+      focalLength: 35,
+    },
+  },
+  '제주_협재해변.jpg': {
+    camera: SONY,
+    exif: { lens: 'FE 20mm F1.8 G', iso: 100, exposureTime: '1/1000', fNumber: 8, focalLength: 20 },
+  },
+  '겨울_첫눈_아파트_놀이터.jpg': {
+    camera: IPHONE,
+    exif: { iso: 50, exposureTime: '1/2700', fNumber: 1.78, focalLength: 6.86 },
+  },
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -302,8 +334,14 @@ async function renderMockEdit(src: string, recipe: EditRecipe): Promise<string |
       applyToPixels(data.data, recipe.adjust)
       ctx.putImageData(data, 0, 0)
     }
+    let out = canvas
+    if (recipe.frame) {
+      await loadFrameFonts()
+      out = document.createElement('canvas')
+      if (!drawFrame(out, canvas.width, canvas.height, recipe.frame, 1, canvas)) return null
+    }
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.92),
+      out.toBlob(resolve, 'image/jpeg', 0.92),
     )
     return blob ? URL.createObjectURL(blob) : null
   } catch {

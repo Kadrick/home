@@ -66,6 +66,12 @@
   object-fit: contain;
 }
 
+/* 프레임 위에 겹치는 사진 */
+.framedPhoto {
+  position: absolute;
+  display: block;
+}
+
 .stageMessage {
   color: var(--text-soft);
 }
@@ -188,6 +194,52 @@
   border-color: var(--glow);
   background: rgb(169 184 255 / 0.14);
   color: var(--text);
+}
+
+.swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  vertical-align: -0.1rem;
+  display: inline-block;
+}
+
+.swatch[data-color='white'] {
+  background: #fff;
+}
+
+.swatch[data-color='black'] {
+  background: #0e0e0e;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.input {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--step-0);
+  font-weight: 500;
+}
+
+.input:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.input::placeholder {
+  color: rgb(174 166 190 / 0.6);
 }
 
 .footer {
