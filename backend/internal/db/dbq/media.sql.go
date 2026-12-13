@@ -10,6 +10,36 @@ import (
 	"database/sql"
 )
 
+const coverMedia = `-- name: CoverMedia :one
+SELECT id FROM media
+WHERE (type = ?1 OR ?1 IS NULL)
+  AND (?2 IS NULL OR device_key = ?2 OR (?2 = '' AND device_key IS NULL))
+  AND (sort_at >= ?3 OR ?3 IS NULL)
+  AND (sort_at < ?4 OR ?4 IS NULL)
+ORDER BY (type = 'image') DESC, sort_at DESC, id DESC
+LIMIT 1
+`
+
+type CoverMediaParams struct {
+	Type       sql.NullString
+	Device     interface{}
+	RangeFrom  sql.NullString
+	RangeUntil sql.NullString
+}
+
+// Latest image in range, else latest media.
+func (q *Queries) CoverMedia(ctx context.Context, arg CoverMediaParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, coverMedia,
+		arg.Type,
+		arg.Device,
+		arg.RangeFrom,
+		arg.RangeUntil,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createMedia = `-- name: CreateMedia :exec
 INSERT INTO media (id, name, mime_type, type, size, sha256, path, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -53,7 +83,7 @@ func (q *Queries) DeleteMedia(ctx context.Context, id string) (int64, error) {
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe FROM media WHERE id = ?
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media WHERE id = ?
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
@@ -70,26 +100,110 @@ func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
 		&i.CreatedAt,
 		&i.SourceID,
 		&i.EditRecipe,
+		&i.TakenAt,
+		&i.TakenOffset,
+		&i.CameraMake,
+		&i.CameraModel,
+		&i.DeviceKey,
+		&i.LensModel,
+		&i.Width,
+		&i.Height,
+		&i.Orientation,
+		&i.Iso,
+		&i.ExposureTime,
+		&i.FNumber,
+		&i.FocalLength,
+		&i.GpsLat,
+		&i.GpsLon,
+		&i.SortAt,
+		&i.MetaVersion,
 	)
 	return i, err
 }
 
-const listMedia = `-- name: ListMedia :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe FROM media
+const listDevices = `-- name: ListDevices :many
+SELECT device_key,
+       MAX(camera_make)  AS camera_make,
+       MAX(camera_model) AS camera_model,
+       COUNT(*)          AS count,
+       CAST(MIN(sort_at) AS TEXT) AS first_at,
+       CAST(MAX(sort_at) AS TEXT) AS last_at
+FROM media
 WHERE (type = ?1 OR ?1 IS NULL)
-  AND (id < ?2 OR ?2 IS NULL)
+GROUP BY device_key
+ORDER BY last_at DESC
+`
+
+type ListDevicesRow struct {
+	DeviceKey   sql.NullString
+	CameraMake  interface{}
+	CameraModel interface{}
+	Count       int64
+	FirstAt     string
+	LastAt      string
+}
+
+// One row per device; device_key NULL = unknown device.
+func (q *Queries) ListDevices(ctx context.Context, type_ sql.NullString) ([]ListDevicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDevices, type_)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDevicesRow
+	for rows.Next() {
+		var i ListDevicesRow
+		if err := rows.Scan(
+			&i.DeviceKey,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.Count,
+			&i.FirstAt,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMedia = `-- name: ListMedia :many
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+WHERE (type = ?1 OR ?1 IS NULL)
+  AND (?2 IS NULL OR device_key = ?2 OR (?2 = '' AND device_key IS NULL))
+  AND (sort_at >= ?3 OR ?3 IS NULL)
+  AND (sort_at < ?4 OR ?4 IS NULL)
+  AND (id < ?5 OR ?5 IS NULL)
 ORDER BY id DESC
-LIMIT ?3
+LIMIT ?6
 `
 
 type ListMediaParams struct {
-	Type   sql.NullString
-	Cursor sql.NullString
-	Limit  int64
+	Type       sql.NullString
+	Device     interface{}
+	RangeFrom  sql.NullString
+	RangeUntil sql.NullString
+	Cursor     sql.NullString
+	Limit      int64
 }
 
+// Newest upload first.
 func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, error) {
-	rows, err := q.db.QueryContext(ctx, listMedia, arg.Type, arg.Cursor, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, listMedia,
+		arg.Type,
+		arg.Device,
+		arg.RangeFrom,
+		arg.RangeUntil,
+		arg.Cursor,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +222,301 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.CreatedAt,
 			&i.SourceID,
 			&i.EditRecipe,
+			&i.TakenAt,
+			&i.TakenOffset,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.DeviceKey,
+			&i.LensModel,
+			&i.Width,
+			&i.Height,
+			&i.Orientation,
+			&i.Iso,
+			&i.ExposureTime,
+			&i.FNumber,
+			&i.FocalLength,
+			&i.GpsLat,
+			&i.GpsLon,
+			&i.SortAt,
+			&i.MetaVersion,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaByTaken = `-- name: ListMediaByTaken :many
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+WHERE (type = ?1 OR ?1 IS NULL)
+  AND (?2 IS NULL OR device_key = ?2 OR (?2 = '' AND device_key IS NULL))
+  AND (sort_at >= ?3 OR ?3 IS NULL)
+  AND (sort_at < ?4 OR ?4 IS NULL)
+  AND (?5 IS NULL
+       OR sort_at < ?5
+       OR (sort_at = ?5 AND id < ?6))
+ORDER BY sort_at DESC, id DESC
+LIMIT ?7
+`
+
+type ListMediaByTakenParams struct {
+	Type       sql.NullString
+	Device     interface{}
+	RangeFrom  sql.NullString
+	RangeUntil sql.NullString
+	CursorSort interface{}
+	CursorID   sql.NullString
+	Limit      int64
+}
+
+// Newest capture first (sort_at falls back to upload time).
+func (q *Queries) ListMediaByTaken(ctx context.Context, arg ListMediaByTakenParams) ([]Media, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaByTaken,
+		arg.Type,
+		arg.Device,
+		arg.RangeFrom,
+		arg.RangeUntil,
+		arg.CursorSort,
+		arg.CursorID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Media
+	for rows.Next() {
+		var i Media
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MimeType,
+			&i.Type,
+			&i.Size,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
+			&i.TakenAt,
+			&i.TakenOffset,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.DeviceKey,
+			&i.LensModel,
+			&i.Width,
+			&i.Height,
+			&i.Orientation,
+			&i.Iso,
+			&i.ExposureTime,
+			&i.FNumber,
+			&i.FocalLength,
+			&i.GpsLat,
+			&i.GpsLon,
+			&i.SortAt,
+			&i.MetaVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaNeedingMetadata = `-- name: ListMediaNeedingMetadata :many
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+WHERE meta_version < ?1 AND id > ?2
+ORDER BY id
+LIMIT ?3
+`
+
+type ListMediaNeedingMetadataParams struct {
+	Version int64
+	After   string
+	Limit   int64
+}
+
+func (q *Queries) ListMediaNeedingMetadata(ctx context.Context, arg ListMediaNeedingMetadataParams) ([]Media, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaNeedingMetadata, arg.Version, arg.After, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Media
+	for rows.Next() {
+		var i Media
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MimeType,
+			&i.Type,
+			&i.Size,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
+			&i.TakenAt,
+			&i.TakenOffset,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.DeviceKey,
+			&i.LensModel,
+			&i.Width,
+			&i.Height,
+			&i.Orientation,
+			&i.Iso,
+			&i.ExposureTime,
+			&i.FNumber,
+			&i.FocalLength,
+			&i.GpsLat,
+			&i.GpsLon,
+			&i.SortAt,
+			&i.MetaVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOnThisDay = `-- name: ListOnThisDay :many
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+WHERE substr(sort_at, 6, 5) = ?1
+  AND sort_at < ?2
+  AND (type = ?3 OR ?3 IS NULL)
+ORDER BY sort_at DESC, id DESC
+LIMIT ?4
+`
+
+type ListOnThisDayParams struct {
+	MonthDay string
+	Before   string
+	Type     sql.NullString
+	Limit    int64
+}
+
+// Same month-day ('MM-DD') in earlier years.
+func (q *Queries) ListOnThisDay(ctx context.Context, arg ListOnThisDayParams) ([]Media, error) {
+	rows, err := q.db.QueryContext(ctx, listOnThisDay,
+		arg.MonthDay,
+		arg.Before,
+		arg.Type,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Media
+	for rows.Next() {
+		var i Media
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MimeType,
+			&i.Type,
+			&i.Size,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
+			&i.TakenAt,
+			&i.TakenOffset,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.DeviceKey,
+			&i.LensModel,
+			&i.Width,
+			&i.Height,
+			&i.Orientation,
+			&i.Iso,
+			&i.ExposureTime,
+			&i.FNumber,
+			&i.FocalLength,
+			&i.GpsLat,
+			&i.GpsLon,
+			&i.SortAt,
+			&i.MetaVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeriods = `-- name: ListPeriods :many
+SELECT CAST(substr(sort_at, 1, ?1) AS TEXT) AS period,
+       COUNT(*)     AS count,
+       CAST(MAX(sort_at) AS TEXT) AS last_at
+FROM media
+WHERE (type = ?2 OR ?2 IS NULL)
+  AND (?3 IS NULL OR device_key = ?3 OR (?3 = '' AND device_key IS NULL))
+  AND (substr(sort_at, 1, ?1) < ?4 OR ?4 IS NULL)
+GROUP BY period
+ORDER BY period DESC
+LIMIT ?5
+`
+
+type ListPeriodsParams struct {
+	PrefixLen int64
+	Type      sql.NullString
+	Device    interface{}
+	Cursor    sql.NullString
+	Limit     int64
+}
+
+type ListPeriodsRow struct {
+	Period string
+	Count  int64
+	LastAt string
+}
+
+// prefix_len 4 = year, 7 = month, 10 = day.
+func (q *Queries) ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]ListPeriodsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPeriods,
+		arg.PrefixLen,
+		arg.Type,
+		arg.Device,
+		arg.Cursor,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPeriodsRow
+	for rows.Next() {
+		var i ListPeriodsRow
+		if err := rows.Scan(&i.Period, &i.Count, &i.LastAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -134,5 +542,58 @@ type SetMediaSourceParams struct {
 
 func (q *Queries) SetMediaSource(ctx context.Context, arg SetMediaSourceParams) error {
 	_, err := q.db.ExecContext(ctx, setMediaSource, arg.SourceID, arg.EditRecipe, arg.ID)
+	return err
+}
+
+const updateMediaMetadata = `-- name: UpdateMediaMetadata :exec
+UPDATE media
+SET taken_at = ?, taken_offset = ?, camera_make = ?, camera_model = ?, device_key = ?,
+    lens_model = ?, width = ?, height = ?, orientation = ?, iso = ?, exposure_time = ?,
+    f_number = ?, focal_length = ?, gps_lat = ?, gps_lon = ?, sort_at = ?, meta_version = ?
+WHERE id = ?
+`
+
+type UpdateMediaMetadataParams struct {
+	TakenAt      sql.NullString
+	TakenOffset  sql.NullString
+	CameraMake   sql.NullString
+	CameraModel  sql.NullString
+	DeviceKey    sql.NullString
+	LensModel    sql.NullString
+	Width        sql.NullInt64
+	Height       sql.NullInt64
+	Orientation  sql.NullInt64
+	Iso          sql.NullInt64
+	ExposureTime sql.NullString
+	FNumber      sql.NullFloat64
+	FocalLength  sql.NullFloat64
+	GpsLat       sql.NullFloat64
+	GpsLon       sql.NullFloat64
+	SortAt       string
+	MetaVersion  int64
+	ID           string
+}
+
+func (q *Queries) UpdateMediaMetadata(ctx context.Context, arg UpdateMediaMetadataParams) error {
+	_, err := q.db.ExecContext(ctx, updateMediaMetadata,
+		arg.TakenAt,
+		arg.TakenOffset,
+		arg.CameraMake,
+		arg.CameraModel,
+		arg.DeviceKey,
+		arg.LensModel,
+		arg.Width,
+		arg.Height,
+		arg.Orientation,
+		arg.Iso,
+		arg.ExposureTime,
+		arg.FNumber,
+		arg.FocalLength,
+		arg.GpsLat,
+		arg.GpsLon,
+		arg.SortAt,
+		arg.MetaVersion,
+		arg.ID,
+	)
 	return err
 }

@@ -9,14 +9,31 @@ import (
 )
 
 type Media struct {
-	ID         string
-	Name       string
-	MimeType   string
-	Type       string
-	Size       int64
-	Sha256     string
-	Path       string
-	CreatedAt  string
-	SourceID   sql.NullString
-	EditRecipe sql.NullString
+	ID           string
+	Name         string
+	MimeType     string
+	Type         string
+	Size         int64
+	Sha256       string
+	Path         string
+	CreatedAt    string
+	SourceID     sql.NullString
+	EditRecipe   sql.NullString
+	TakenAt      sql.NullString
+	TakenOffset  sql.NullString
+	CameraMake   sql.NullString
+	CameraModel  sql.NullString
+	DeviceKey    sql.NullString
+	LensModel    sql.NullString
+	Width        sql.NullInt64
+	Height       sql.NullInt64
+	Orientation  sql.NullInt64
+	Iso          sql.NullInt64
+	ExposureTime sql.NullString
+	FNumber      sql.NullFloat64
+	FocalLength  sql.NullFloat64
+	GpsLat       sql.NullFloat64
+	GpsLon       sql.NullFloat64
+	SortAt       string
+	MetaVersion  int64
 }

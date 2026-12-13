@@ -116,3 +116,59 @@
   color: var(--text-soft);
   font-size: var(--step--1);
 }
+
+/* 사진은 옆으로 밀어 넘기므로 브라우저의 가로 스크롤·뒤로 가기 몸짓과 겹치지 않게 합니다. */
+.viewer[data-swipe] {
+  touch-action: pan-y pinch-zoom;
+}
+
+.touchOnly {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .pointerOnly {
+    display: none;
+  }
+
+  .touchOnly {
+    display: inline;
+  }
+}
+
+/* 휴대폰: 미디어를 화면 폭 끝까지, 이전/다음은 아이콘 버튼으로 */
+@media (max-width: 39.99rem) {
+  .top {
+    margin-bottom: 0.75rem;
+  }
+
+  .stepLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .steps :global(.btn) {
+    width: 2.75rem;
+    padding: 0;
+  }
+
+  .viewer {
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .layout {
+    gap: 1.25rem;
+  }
+
+  .panel {
+    padding: 1.25rem;
+  }
+
+  .actions :global(.btn) {
+    flex: 1 1 auto;
+  }
+}

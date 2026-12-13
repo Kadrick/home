@@ -40,6 +40,21 @@ var extTypes = map[string]string{
 	".heif": "image/heif",
 	".bmp":  "image/bmp",
 	".svg":  "image/svg+xml",
+	".tif":  "image/tiff",
+	".tiff": "image/tiff",
+	// 카메라 RAW. 브라우저가 바로 보여 주지는 못하지만 사진이므로 image 로 분류한다.
+	".arw": "image/x-sony-arw",
+	".srf": "image/x-sony-srf",
+	".sr2": "image/x-sony-sr2",
+	".dng": "image/x-adobe-dng",
+	".cr2": "image/x-canon-cr2",
+	".cr3": "image/x-canon-cr3",
+	".nef": "image/x-nikon-nef",
+	".nrw": "image/x-nikon-nrw",
+	".raf": "image/x-fuji-raf",
+	".orf": "image/x-olympus-orf",
+	".rw2": "image/x-panasonic-rw2",
+	".pef": "image/x-pentax-pef",
 }
 
 // detectMIME 은 확장자와 파일 앞부분(head)으로 MIME 타입을 정한다.
