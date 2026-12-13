@@ -93,3 +93,14 @@ export function sceneImage(scene: Scene, p: ScenePalette): string {
       )
   }
 }
+
+/** 장면 그림의 비율을 바꿉니다 (가운데를 기준으로 잘라 채움). 공개 갤러리 목업에 여러 비율이 필요해서 씁니다. */
+export function resizeScene(url: string, [width, height]: readonly [number, number]): string {
+  const prefix = 'data:image/svg+xml;charset=utf-8,'
+  if (!url.startsWith(prefix)) return url
+  const doc = decodeURIComponent(url.slice(prefix.length)).replace(
+    'width="1600" height="1200"',
+    `width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice"`,
+  )
+  return prefix + encodeURIComponent(doc)
+}

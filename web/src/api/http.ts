@@ -4,8 +4,12 @@ import {
   type ListParams,
   type Media,
   type MediaApi,
+  type GalleryItem,
+  type GalleryListParams,
+  type GalleryPage,
   type MediaPage,
   type PublicStatus,
+  type SiteInfo,
   type UploadOptions,
 } from './types'
 
@@ -107,4 +111,17 @@ export const httpApi: MediaApi = {
     request<PublicStatus>(`/media/${encodeURIComponent(id)}/public`, {
       method: value ? 'PUT' : 'DELETE',
     }),
+  site: (signal) => request<SiteInfo>('/site', { signal }),
+  galleryList: (params, signal) =>
+    request<GalleryPage>(`/gallery${buildGalleryQuery(params)}`, { signal }),
+  galleryItem: (id, signal) =>
+    request<GalleryItem>(`/gallery/${encodeURIComponent(id)}`, { signal }),
+}
+
+export function buildGalleryQuery(params: GalleryListParams): string {
+  const q = new URLSearchParams()
+  if (params.limit) q.set('limit', String(params.limit))
+  if (params.cursor) q.set('cursor', params.cursor)
+  const s = q.toString()
+  return s ? `?${s}` : ''
 }

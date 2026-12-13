@@ -1,0 +1,125 @@
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: 3rem;
+}
+
+.previewBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem clamp(0.75rem, 3vw, 2rem);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.head {
+  max-width: 124rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 4vw, 2.5rem) clamp(0.75rem, 2vw, 2rem) clamp(1rem, 3vw, 1.75rem);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--font-title);
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.count {
+  margin-top: 0.35rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.mark {
+  width: 1.75rem;
+  height: 1.2rem;
+  border: 2px solid var(--text);
+  border-radius: 0.3rem;
+  background: linear-gradient(135deg, var(--glow), #e4c9ff);
+}
+
+/* 사진 벽: 화면 끝까지 쓰되 아주 넓은 화면에서는 가운데로 모읍니다 */
+.wall {
+  max-width: 124rem;
+  margin: 0 auto;
+  padding: 0 clamp(0.25rem, 2vw, 2rem);
+}
+
+/* 줄 계산에 쓰는 너비를 재는 상자라서 안쪽 여백을 두지 않습니다 */
+.grid {
+  display: grid;
+  gap: var(--gap);
+}
+
+.row {
+  display: flex;
+  gap: var(--gap);
+}
+
+.tile {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface);
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 160ms ease;
+}
+
+.tile:hover img {
+  filter: brightness(1.08);
+}
+
+.tile:focus-visible {
+  outline-offset: 2px;
+}
+
+.loading {
+  display: flex;
+  gap: var(--gap);
+  height: 14rem;
+}
+
+.loading span {
+  border-radius: 2px;
+  background: var(--surface);
+}
+
+.notice {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: 3rem 0;
+  font-size: var(--step-1);
+}
+
+.soft {
+  color: var(--text-soft);
+  font-size: var(--step-0);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: 2.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile img {
+    transition: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
+import { Link } from 'react-router'
 import { api, ApiError, type Media } from '../api'
 import s from './PublicToggle.module.css'
 
@@ -79,6 +80,11 @@ export function PublicToggle({ media }: { media: Media }) {
       )}
       {change.isError && !notPublishable && (
         <p className={s.error}>바꾸지 못했어요. 다시 시도하세요.</p>
+      )}
+      {isPublic && !change.isPending && (
+        <Link to={`/gallery/photo/${encodeURIComponent(media.id)}`} className={s.link}>
+          공개 갤러리에서 보기
+        </Link>
       )}
       {justHidden && !change.isPending && (
         <p className={s.note}>이미 본 사람의 브라우저에는 하루 정도 남아 있을 수 있어요.</p>
