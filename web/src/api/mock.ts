@@ -13,6 +13,7 @@ import {
   type MediaApi,
   type MediaType,
 } from './types'
+import type { GalleryItem } from './types'
 
 interface Entry {
   media: Media
@@ -21,6 +22,10 @@ interface Entry {
 
 const MB = 1024 * 1024
 const DAY = 24 * 60 * 60 * 1000
+
+/** 서버가 파생본을 만들 수 있는(=공개할 수 있는) 형식 */
+const PUBLISHABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+const INITIALLY_PUBLIC = ['제주_협재해변.jpg', '여의도_벚꽃길.jpg', '강릉_안목해변_일출.jpg']
 
 function seed(now: number): Entry[] {
   const rows: Array<[string, MediaType, string, number, number, string]> = [
@@ -163,6 +168,25 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 
   const find = (id: string) => entries.find((e) => e.media.id === id)
 
+  // 공개 갤러리에 올린 사진. 몇 장은 처음부터 공개해 둡니다.
+  const published = new Map<string, GalleryItem>()
+  const publish = (entry: Entry, at: number): GalleryItem => {
+    const item: GalleryItem = {
+      id: entry.media.id,
+      width: 2048,
+      height: 1365,
+      publishedAt: new Date(at).toISOString(),
+      thumbUrl: entry.url,
+      imageUrl: entry.url,
+    }
+    published.set(entry.media.id, item)
+    return item
+  }
+  for (const name of INITIALLY_PUBLIC) {
+    const entry = entries.find((e) => e.media.name === name)
+    if (entry) publish(entry, Date.parse(entry.media.createdAt) + 60 * 60 * 1000)
+  }
+
   return {
     async list(params: ListParams, signal) {
       await delay(latency, signal)
@@ -225,6 +249,39 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
       if (entry.url.startsWith('blob:')) URL.revokeObjectURL(entry.url)
       entries = entries.filter((e) => e !== entry)
+      published.delete(id)
+    },
+
+    thumbUrl(media) {
+      // 목업은 썸네일을 따로 만들지 않고 원본 그림을 그대로 씁니다.
+      const entry = find(media.id)
+      return entry && PUBLISHABLE.has(entry.media.mimeType) ? entry.url : ''
+    },
+
+    async getPublic(id, signal) {
+      await delay(latency, signal)
+      if (!find(id)) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+      const item = published.get(id)
+      return item ? { public: true, item } : { public: false }
+    },
+
+    async setPublic(id, value) {
+      // 실제 서버는 공개할 때 파생본을 만들어서 조금 더 걸립니다.
+      await delay(value ? latency * 3 : latency)
+      const entry = find(id)
+      if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+      if (!value) {
+        published.delete(id)
+        return { public: false }
+      }
+      if (!PUBLISHABLE.has(entry.media.mimeType)) {
+        throw new ApiError(
+          422,
+          'not_publishable',
+          '이 파일은 아직 공개할 수 없습니다 (JPEG, PNG, WebP, GIF 사진만 공개할 수 있습니다)',
+        )
+      }
+      return { public: true, item: published.get(id) ?? publish(entry, Date.now()) }
     },
 
     async health() {

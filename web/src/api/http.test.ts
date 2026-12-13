@@ -171,3 +171,54 @@ describe('upload', () => {
     expect(ctor).not.toHaveBeenCalled()
   })
 })
+
+describe('썸네일과 공개 설정', () => {
+  it('썸네일 주소는 /thumb.jpg 로 끝난다', () => {
+    expect(httpApi.thumbUrl({ id: '01J/x' })).toBe('/api/media/01J%2Fx/thumb.jpg')
+  })
+
+  it('공개 여부를 읽는다', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { public: false }))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(httpApi.getPublic('01J')).resolves.toEqual({ public: false })
+    expect(fetch.mock.calls[0][0]).toBe('/api/media/01J/public')
+  })
+
+  it('공개는 PUT, 공개 취소는 DELETE 로 보낸다', async () => {
+    const item = {
+      id: '01J',
+      width: 2048,
+      height: 1365,
+      publishedAt: '2026-12-13T07:00:00Z',
+      thumbUrl: '/api/gallery/01J/thumb.jpg',
+      imageUrl: '/api/gallery/01J/display.jpg',
+    }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, { public: true, item }))
+      .mockResolvedValueOnce(jsonResponse(200, { public: false }))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(httpApi.setPublic('01J', true)).resolves.toEqual({ public: true, item })
+    await expect(httpApi.setPublic('01J', false)).resolves.toEqual({ public: false })
+    expect(fetch.mock.calls.map(([url, init]) => [url, (init as RequestInit).method])).toEqual([
+      ['/api/media/01J/public', 'PUT'],
+      ['/api/media/01J/public', 'DELETE'],
+    ])
+  })
+
+  it('공개할 수 없는 형식이면 not_publishable 오류를 준다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(422, { error: { code: 'not_publishable', message: '공개할 수 없음' } }),
+        ),
+    )
+    const err = await httpApi.setPublic('01J', true).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 422, code: 'not_publishable' })
+  })
+})
