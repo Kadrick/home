@@ -6,11 +6,86 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 SELECT * FROM media WHERE id = ?;
 
 -- name: ListMedia :many
+-- Newest upload first.
 SELECT * FROM media
 WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+  AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
+  AND (sort_at >= sqlc.narg('range_from') OR sqlc.narg('range_from') IS NULL)
+  AND (sort_at < sqlc.narg('range_until') OR sqlc.narg('range_until') IS NULL)
   AND (id < sqlc.narg('cursor') OR sqlc.narg('cursor') IS NULL)
 ORDER BY id DESC
 LIMIT sqlc.arg('limit');
 
+-- name: ListMediaByTaken :many
+-- Newest capture first (sort_at falls back to upload time).
+SELECT * FROM media
+WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+  AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
+  AND (sort_at >= sqlc.narg('range_from') OR sqlc.narg('range_from') IS NULL)
+  AND (sort_at < sqlc.narg('range_until') OR sqlc.narg('range_until') IS NULL)
+  AND (sqlc.narg('cursor_sort') IS NULL
+       OR sort_at < sqlc.narg('cursor_sort')
+       OR (sort_at = sqlc.narg('cursor_sort') AND id < sqlc.narg('cursor_id')))
+ORDER BY sort_at DESC, id DESC
+LIMIT sqlc.arg('limit');
+
 -- name: DeleteMedia :execrows
 DELETE FROM media WHERE id = ?;
+
+-- name: UpdateMediaMetadata :exec
+UPDATE media
+SET taken_at = ?, taken_offset = ?, camera_make = ?, camera_model = ?, device_key = ?,
+    lens_model = ?, width = ?, height = ?, orientation = ?, iso = ?, exposure_time = ?,
+    f_number = ?, focal_length = ?, gps_lat = ?, gps_lon = ?, sort_at = ?, meta_version = ?
+WHERE id = ?;
+
+-- name: ListMediaNeedingMetadata :many
+SELECT * FROM media
+WHERE meta_version < sqlc.arg('version') AND id > sqlc.arg('after')
+ORDER BY id
+LIMIT sqlc.arg('limit');
+
+-- name: ListDevices :many
+-- One row per device; device_key NULL = unknown device.
+SELECT device_key,
+       MAX(camera_make)  AS camera_make,
+       MAX(camera_model) AS camera_model,
+       COUNT(*)          AS count,
+       CAST(MIN(sort_at) AS TEXT) AS first_at,
+       CAST(MAX(sort_at) AS TEXT) AS last_at
+FROM media
+WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+GROUP BY device_key
+ORDER BY last_at DESC;
+
+-- name: ListPeriods :many
+-- prefix_len 4 = year, 7 = month, 10 = day.
+SELECT CAST(substr(sort_at, 1, sqlc.arg('prefix_len')) AS TEXT) AS period,
+       COUNT(*)     AS count,
+       CAST(MAX(sort_at) AS TEXT) AS last_at
+FROM media
+WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+  AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
+  AND (substr(sort_at, 1, sqlc.arg('prefix_len')) < sqlc.narg('cursor') OR sqlc.narg('cursor') IS NULL)
+GROUP BY period
+ORDER BY period DESC
+LIMIT sqlc.arg('limit');
+
+-- name: CoverMedia :one
+-- Latest image in range, else latest media.
+SELECT id FROM media
+WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+  AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
+  AND (sort_at >= sqlc.narg('range_from') OR sqlc.narg('range_from') IS NULL)
+  AND (sort_at < sqlc.narg('range_until') OR sqlc.narg('range_until') IS NULL)
+ORDER BY (type = 'image') DESC, sort_at DESC, id DESC
+LIMIT 1;
+
+-- name: ListOnThisDay :many
+-- Same month-day ('MM-DD') in earlier years.
+SELECT * FROM media
+WHERE substr(sort_at, 6, 5) = sqlc.arg('month_day')
+  AND sort_at < sqlc.arg('before')
+  AND (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
+ORDER BY sort_at DESC, id DESC
+LIMIT sqlc.arg('limit');

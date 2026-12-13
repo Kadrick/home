@@ -48,6 +48,9 @@ func New(opt Options) http.Handler {
 		})
 		r.Route("/media", func(r chi.Router) {
 			r.Get("/", s.listMedia)
+			r.Get("/devices", s.listDevices)
+			r.Get("/dates", s.listDates)
+			r.Get("/on-this-day", s.onThisDay)
 			r.Post("/", s.uploadMedia)
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
