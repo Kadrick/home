@@ -5,7 +5,7 @@ import { api, ApiError, type Media, type MediaPage as MediaPageData } from '../a
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '../components/Icon'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
-import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
+import { displayTitle, formatBytes, formatDateTime, splitName, TYPE_LABEL } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 
@@ -140,7 +140,7 @@ export function MediaPage() {
 
   return (
     <div className={p.page}>
-      <title>{`${media.name} - 홈 미디어`}</title>
+      <title>{`${media.name} - home`}</title>
       {top}
       <div className={s.layout}>
         <MediaViewer key={media.id} media={media} />
@@ -154,6 +154,8 @@ export function MediaPage() {
           <dl className={s.facts}>
             <dt>종류</dt>
             <dd>{TYPE_LABEL[media.type]}</dd>
+            <dt>확장자</dt>
+            <dd>{splitName(media.name).ext.toLowerCase() || '없음'}</dd>
             <dt>크기</dt>
             <dd>{formatBytes(media.size)}</dd>
             <dt>형식</dt>

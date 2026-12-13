@@ -39,7 +39,7 @@ describe('올리기', () => {
     expect(within(row('트리.jpg')).getByRole('link', { name: '보기' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: '보관함' }))
-    expect(await screen.findByText('트리.jpg')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '트리.jpg' })).toBeInTheDocument()
   })
 
   it('한도보다 큰 파일은 이유를 보여주고 다시 올릴 수 있다', async () => {
