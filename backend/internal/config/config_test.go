@@ -27,10 +27,54 @@ func TestFromEnv(t *testing.T) {
 		t.Errorf("cfg = %+v", cfg)
 	}
 
-	for k, v := range map[string]string{"SERVER_PORT": "abc", "MAX_UPLOAD_MB": "0"} {
+	for k, v := range map[string]string{
+		"SERVER_PORT": "abc", "MAX_UPLOAD_MB": "0",
+		"BIND_ADDR": "localhost:80", "GALLERY_BIND_ADDR": "example.com",
+		"GALLERY_PORT": "70000",
+	} {
 		env := map[string]string{k: v}
 		if _, err := FromEnv(func(k string) string { return env[k] }); err == nil {
 			t.Errorf("%s=%s: want error", k, v)
 		}
+	}
+}
+
+func TestListenAddrs(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+
+	cfg, err := FromEnv(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr() != "0.0.0.0:8080" {
+		t.Errorf("Addr() = %q", cfg.Addr())
+	}
+	if cfg.GalleryListenAddr() != "" {
+		t.Errorf("공개 갤러리는 기본으로 꺼져 있어야 합니다: %q", cfg.GalleryListenAddr())
+	}
+
+	env["BIND_ADDR"] = "127.0.0.1"
+	env["GALLERY_PORT"] = "8090"
+	cfg, err = FromEnv(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr() != "127.0.0.1:8080" || cfg.GalleryListenAddr() != "127.0.0.1:8090" {
+		t.Errorf("Addr() = %q, GalleryListenAddr() = %q", cfg.Addr(), cfg.GalleryListenAddr())
+	}
+
+	env["GALLERY_BIND_ADDR"] = "::"
+	cfg, err = FromEnv(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GalleryListenAddr() != "[::]:8090" {
+		t.Errorf("IPv6: GalleryListenAddr() = %q", cfg.GalleryListenAddr())
+	}
+
+	env["GALLERY_PORT"] = "8080"
+	if _, err := FromEnv(getenv); err == nil {
+		t.Error("GALLERY_PORT 와 SERVER_PORT 가 같으면 오류여야 합니다")
 	}
 }

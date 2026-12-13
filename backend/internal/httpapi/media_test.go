@@ -17,6 +17,7 @@ import (
 	"testing/fstest"
 
 	"github.com/Kadrick/home/backend/internal/db"
+	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/webui"
@@ -25,6 +26,8 @@ import (
 type testServer struct {
 	*httptest.Server
 	mediaDir string
+	// public 은 같은 DB·파일을 쓰는 공개 갤러리 서버다 (GALLERY_PORT).
+	public *httptest.Server
 }
 
 func newTestServer(t *testing.T, maxUpload int64) *testServer {
@@ -45,11 +48,17 @@ func newTestServer(t *testing.T, maxUpload int64) *testServer {
 		"index.html":    {Data: []byte("<!doctype html><title>app</title>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	})
+	gal, err := gallery.New(conn, svc, mediaDir, log)
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(httpapi.New(httpapi.Options{
-		Media: svc, MaxUploadBytes: maxUpload, Logger: log, WebUI: web,
+		Media: svc, Gallery: gal, MaxUploadBytes: maxUpload, Logger: log, WebUI: web,
 	}))
 	t.Cleanup(srv.Close)
-	return &testServer{Server: srv, mediaDir: mediaDir}
+	pub := httptest.NewServer(httpapi.NewPublic(httpapi.PublicOptions{Gallery: gal, Logger: log, WebUI: web}))
+	t.Cleanup(pub.Close)
+	return &testServer{Server: srv, mediaDir: mediaDir, public: pub}
 }
 
 type file struct {

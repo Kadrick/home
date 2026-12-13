@@ -145,6 +145,10 @@ func (s *server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	// 공개 목록은 DB 가 함께 지운다. 남은 파생본 파일만 정리한다.
+	if err := s.gallery.Forget(chi.URLParam(r, "id")); err != nil {
+		s.log.Warn("remove previews", "id", chi.URLParam(r, "id"), "err", err)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

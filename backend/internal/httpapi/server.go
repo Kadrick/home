@@ -9,12 +9,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
 )
 
 // Options 는 라우터 설정이다.
 type Options struct {
 	Media          *media.Service
+	Gallery        *gallery.Service
 	MaxUploadBytes int64
 	Logger         *slog.Logger
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
@@ -22,13 +24,15 @@ type Options struct {
 
 type server struct {
 	media     *media.Service
+	gallery   *gallery.Service
 	maxUpload int64
 	log       *slog.Logger
 }
 
-// New 는 전체 HTTP 핸들러를 만든다.
+// New 는 관리용 서버(업로드·삭제·편집 포함)의 HTTP 핸들러를 만든다.
+// 인증이 없으므로 이 서버는 집 내부망·Tailscale 에만 열고 인터넷에는 NewPublic 을 연다.
 func New(opt Options) http.Handler {
-	s := &server{media: opt.Media, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
+	s := &server{media: opt.Media, gallery: opt.Gallery, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -45,7 +49,15 @@ func New(opt Options) http.Handler {
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
 			r.Get("/{id}/content", s.mediaContent)
+			r.Get("/{id}/thumb.jpg", s.mediaPreview(gallery.SizeThumb))
+			r.Get("/{id}/display.jpg", s.mediaPreview(gallery.SizeDisplay))
+			r.Get("/{id}/public", s.getPublic)
+			r.Put("/{id}/public", s.publish)
+			r.Delete("/{id}/public", s.unpublish)
 		})
+		// 공개 갤러리에 보이는 그대로 (관리 화면에서 미리 보기용)
+		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, log: opt.Logger}).routes)
+		r.Get("/site", siteInfo("admin"))
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")
 		})

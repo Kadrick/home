@@ -14,3 +14,10 @@ type Media struct {
 	Path      string
 	CreatedAt string
 }
+
+type PublicMedia struct {
+	MediaID     string
+	PublishedAt string
+	Width       int64
+	Height      int64
+}
