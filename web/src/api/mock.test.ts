@@ -24,12 +24,12 @@ describe('mock api', () => {
 describe('mock api 공개 설정', () => {
   it('사진은 공개하고 취소할 수 있다', async () => {
     const api = createMockApi({ latency: 0 })
-    // mock-001 은 처음엔 비공개인 사진
-    await expect(api.getPublic('mock-001')).resolves.toEqual({ public: false })
-    const on = await api.setPublic('mock-001', true)
-    expect(on).toMatchObject({ public: true, item: { id: 'mock-001' } })
-    await expect(api.getPublic('mock-001')).resolves.toMatchObject({ public: true })
-    await expect(api.setPublic('mock-001', false)).resolves.toEqual({ public: false })
+    // mock-002 는 처음엔 비공개인 사진
+    await expect(api.getPublic('mock-002')).resolves.toEqual({ public: false })
+    const on = await api.setPublic('mock-002', true)
+    expect(on).toMatchObject({ public: true, item: { id: 'mock-002' } })
+    await expect(api.getPublic('mock-002')).resolves.toMatchObject({ public: true })
+    await expect(api.setPublic('mock-002', false)).resolves.toEqual({ public: false })
   })
 
   it('사진이 아니면 422 not_publishable', async () => {

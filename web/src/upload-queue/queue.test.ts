@@ -22,6 +22,9 @@ function fakeApi() {
     thumbUrl: () => '',
     getPublic: vi.fn(),
     setPublic: vi.fn(),
+    site: vi.fn(),
+    galleryList: vi.fn(),
+    galleryItem: vi.fn(),
     upload: (file, options = {}) =>
       new Promise<Media>((resolve, reject) => {
         pending.push({ file, options, resolve, reject })
