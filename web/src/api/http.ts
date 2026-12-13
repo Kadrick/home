@@ -1,6 +1,8 @@
 import {
   ApiError,
   UploadCanceledError,
+  type AutoAdjustResult,
+  type EditRecipe,
   type ListParams,
   type Media,
   type MediaApi,
@@ -96,6 +98,14 @@ export const httpApi: MediaApi = {
   get: (id, signal) => request<Media>(`/media/${encodeURIComponent(id)}`, { signal }),
   upload,
   remove: (id) => request<void>(`/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  autoAdjust: (id, signal) =>
+    request<AutoAdjustResult>(`/media/${encodeURIComponent(id)}/auto-adjust`, { signal }),
+  saveEdit: (id, recipe: EditRecipe) =>
+    request<Media>(`/media/${encodeURIComponent(id)}/edits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(recipe),
+    }),
   contentUrl: (media) => `${BASE}/media/${encodeURIComponent(media.id)}/content`,
   health: async (signal) => {
     try {

@@ -1,6 +1,9 @@
 // 서버 없이 화면을 확인하기 위한 브라우저 안 목업 API.
 // npm run dev:mock 또는 미리보기 빌드에서만 쓰입니다. 새로고침하면 처음 상태로 돌아갑니다.
 
+import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
+import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
+import { drawEdited, loadImage } from '../lib/edit/render'
 import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
@@ -8,6 +11,7 @@ import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
   UploadCanceledError,
+  type EditRecipe,
   type ListParams,
   type Media,
   type MediaApi,
@@ -158,11 +162,42 @@ function seed(now: number): Entry[] {
         mimeType,
         size: Math.round(size),
         createdAt: new Date(now - daysAgo * DAY).toISOString(),
+        ...MOCK_PHOTO_INFO[name],
       },
       url: PHOTO_DIMS[name] ? resizeScene(url, PHOTO_DIMS[name]) : url,
       dims,
     }
   })
+}
+
+const SONY = { deviceId: 'sony-ilce-7m4', label: 'Sony ILCE-7M4', make: 'SONY', model: 'ILCE-7M4' }
+const IPHONE = {
+  deviceId: 'apple-iphone-15-pro',
+  label: 'Apple iPhone 15 Pro',
+  make: 'Apple',
+  model: 'iPhone 15 Pro',
+}
+
+/** 목업 사진의 카메라·촬영 설정 (EXIF 프레임 미리보기용) */
+const MOCK_PHOTO_INFO: Record<string, Pick<Media, 'camera' | 'exif'>> = {
+  '서울_야경_남산.jpg': {
+    camera: SONY,
+    exif: {
+      lens: 'FE 24-70mm F2.8 GM II',
+      iso: 3200,
+      exposureTime: '1/60',
+      fNumber: 2.8,
+      focalLength: 35,
+    },
+  },
+  '제주_협재해변.jpg': {
+    camera: SONY,
+    exif: { lens: 'FE 20mm F1.8 G', iso: 100, exposureTime: '1/1000', fNumber: 8, focalLength: 20 },
+  },
+  '겨울_첫눈_아파트_놀이터.jpg': {
+    camera: IPHONE,
+    exif: { iso: 50, exposureTime: '1/2700', fNumber: 1.78, focalLength: 6.86 },
+  },
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -331,9 +366,85 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       return true
     },
 
+    async autoAdjust(id, signal) {
+      await delay(latency * 2, signal)
+      const entry = find(id)
+      if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+      if (entry.media.type !== 'image') {
+        throw new ApiError(415, 'unsupported_image', '이 형식은 아직 편집할 수 없습니다.')
+      }
+      // 목업은 실제 분석 대신 id 에 따라 조금씩 다른 그럴듯한 값을 돌려줍니다.
+      let h = 0
+      for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+      const jitter = (h % 100) / 1000
+      return {
+        adjust: {
+          brightness: 0.08 + jitter,
+          contrast: 0.16,
+          saturation: 0.12,
+          warmth: h % 2 ? 0.06 : -0.04,
+        },
+        method: 'auto-levels-v1',
+      }
+    },
+
+    async saveEdit(id, recipe) {
+      await delay(latency * 2)
+      const entry = find(id)
+      if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+      const url = (await renderMockEdit(entry.url, recipe)) ?? entry.url
+      counter += 1
+      const base = entry.media.name.replace(/\.[^.]*$/, '').replace(/ 편집본$/, '')
+      const media: Media = {
+        id: `mock-${String(counter).padStart(3, '0')}`,
+        name: `${base} 편집본.jpg`,
+        mimeType: 'image/jpeg',
+        type: 'image',
+        size: Math.round(entry.media.size * 0.9),
+        createdAt: new Date().toISOString(),
+        sourceId: entry.media.id,
+      }
+      entries = [{ media, url }, ...entries]
+      return media
+    },
+
     contentUrl(media) {
       // 목업 영상/오디오는 실제 파일이 없어서 빈 주소를 돌려줍니다. 화면은 "미리보기 없음"으로 처리합니다.
       return find(media.id)?.url ?? ''
     },
+  }
+}
+
+/** 목업 저장: 서버 대신 브라우저에서 편집을 적용한 이미지를 만듭니다. canvas 가 없으면 null. */
+async function renderMockEdit(src: string, recipe: EditRecipe): Promise<string | null> {
+  if (!src || typeof document === 'undefined') return null
+  try {
+    const img = await loadImage(src)
+    const canvas = document.createElement('canvas')
+    const ok = drawEdited(canvas, img, {
+      rotate: recipe.rotate,
+      flipH: recipe.flipH,
+      crop: recipe.crop,
+      maxSize: 2400,
+    })
+    if (!ok) return null
+    if (!isZeroAdjust(recipe.adjust)) {
+      const ctx = canvas.getContext('2d')!
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      applyToPixels(data.data, recipe.adjust)
+      ctx.putImageData(data, 0, 0)
+    }
+    let out = canvas
+    if (recipe.frame) {
+      await loadFrameFonts()
+      out = document.createElement('canvas')
+      if (!drawFrame(out, canvas.width, canvas.height, recipe.frame, 1, canvas)) return null
+    }
+    const blob = await new Promise<Blob | null>((resolve) =>
+      out.toBlob(resolve, 'image/jpeg', 0.92),
+    )
+    return blob ? URL.createObjectURL(blob) : null
+  } catch {
+    return null
   }
 }

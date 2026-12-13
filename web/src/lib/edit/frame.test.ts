@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import type { EditFrame, Media } from '../../api/types'
+import { defaultFrameText, frameText, layoutFrame } from './frame'
+
+// 서버(frame_test.go)와 같은 가짜 너비: 글자 수 x 크기 x 0.5
+const fakeMeasure = (text: string, _bold: boolean, size: number) => [...text].length * size * 0.5
+
+describe('EXIF 프레임', () => {
+  it('글꼴에 있는 글자만 남긴다 (서버와 같은 규칙)', () => {
+    expect(frameText('  Sony ILCE-7M4 ')).toBe('Sony ILCE-7M4')
+    expect(frameText('35mm  f/2.8   1/250s\tISO 200')).toBe('35mm  f/2.8  1/250s ISO 200')
+    expect(frameText('소니 A7M4')).toBe('A7M4')
+    expect(frameText('Ø · × ƒ')).toBe('Ø · ×')
+  })
+
+  it('아래 두 줄: 서버와 같은 배치', () => {
+    const f: EditFrame = {
+      style: 'classic',
+      background: 'white',
+      camera: 'Sony ILCE-7M4',
+      lens: '',
+      settings: '35mm  f/2.8  1/250s  ISO 200',
+    }
+    const l = layoutFrame(3000, 2000, f, fakeMeasure)
+    expect(l).toMatchObject({ outW: 3180, outH: 2450, photoX: 90, photoY: 90 })
+    expect(l.texts[0]).toMatchObject({
+      text: 'Sony ILCE-7M4',
+      bold: true,
+      size: 72,
+      x: 1590,
+      y: 2252,
+      align: 'center',
+    })
+    expect(l.texts[1].size).toBeCloseTo(57.6, 9)
+    expect(l.texts[1].y).toBeCloseTo(2356.4, 9)
+    expect(l.texts[1].secondary).toBe(true)
+
+    const long = layoutFrame(3000, 2000, { ...f, lens: 'L'.repeat(200) }, fakeMeasure)
+    expect(fakeMeasure(long.texts[0].text, true, long.texts[0].size)).toBeCloseTo(3000 * 0.92, 6)
+  })
+
+  it('양쪽 정렬: 왼쪽 카메라·렌즈, 오른쪽 촬영 값', () => {
+    const l = layoutFrame(
+      2000,
+      3000,
+      {
+        style: 'split',
+        background: 'black',
+        camera: 'Sony ILCE-7M4',
+        lens: 'FE 35mm F1.4 GM',
+        settings: '35mm f/1.4 1/500s ISO 100',
+      },
+      fakeMeasure,
+    )
+    expect(l).toMatchObject({ outW: 2180, outH: 3360 })
+    expect(l.texts).toHaveLength(3)
+    expect(l.texts[0]).toMatchObject({ align: 'left', x: 90 })
+    expect(l.texts[2]).toMatchObject({ align: 'right', x: 2090 })
+    expect(l.texts[1].secondary).toBe(true)
+  })
+
+  it('EXIF 로 기본 글자를 만든다', () => {
+    const media = {
+      camera: { deviceId: 'x', label: 'Sony ILCE-7M4', make: 'SONY', model: 'ILCE-7M4' },
+      exif: {
+        lens: 'FE 24-70mm F2.8 GM II',
+        iso: 200,
+        exposureTime: '1/250',
+        fNumber: 2.8,
+        focalLength: 35,
+      },
+    } as Media
+    expect(defaultFrameText(media)).toEqual({
+      camera: 'Sony ILCE-7M4',
+      lens: 'FE 24-70mm F2.8 GM II',
+      settings: '35mm  f/2.8  1/250s  ISO 200',
+    })
+    expect(
+      defaultFrameText({ exif: { fNumber: 1.78, focalLength: 6.86, iso: 50 } } as Media),
+    ).toEqual({ camera: '', lens: '', settings: '6.9mm  f/1.8  ISO 50' })
+    expect(defaultFrameText({} as Media)).toEqual({ camera: '', lens: '', settings: '' })
+  })
+})

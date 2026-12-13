@@ -29,6 +29,8 @@ type server struct {
 	picker    *recommend.Picker
 	maxUpload int64
 	log       *slog.Logger
+	// editSlots 는 동시에 돌릴 사진 편집 수를 제한한다 (큰 사진 한 장이 수백 MB 메모리를 쓴다).
+	editSlots chan struct{}
 }
 
 // New 는 관리용 서버(업로드·삭제·편집 포함)의 HTTP 핸들러를 만든다.
@@ -40,6 +42,7 @@ func New(opt Options) http.Handler {
 		picker:    recommend.NewPicker(opt.Media, recommend.DefaultRecent),
 		maxUpload: opt.MaxUploadBytes,
 		log:       opt.Logger,
+		editSlots: make(chan struct{}, maxConcurrentEdits),
 	}
 
 	r := chi.NewRouter()
@@ -65,6 +68,8 @@ func New(opt Options) http.Handler {
 			r.Get("/{id}/public", s.getPublic)
 			r.Put("/{id}/public", s.publish)
 			r.Delete("/{id}/public", s.unpublish)
+			r.Get("/{id}/auto-adjust", s.autoAdjust)
+			r.Post("/{id}/edits", s.createEdit)
 		})
 		// 공개 갤러리에 보이는 그대로 (관리 화면에서 미리 보기용)
 		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, log: opt.Logger}).routes)

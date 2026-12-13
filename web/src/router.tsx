@@ -1,5 +1,6 @@
 import { createBrowserRouter, createHashRouter, type RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
+import { EditPage } from './pages/EditPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -15,6 +16,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <LibraryPage /> },
       { path: 'upload', element: <UploadPage /> },
       { path: 'media/:id', element: <MediaPage /> },
+      { path: 'media/:id/edit', element: <EditPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

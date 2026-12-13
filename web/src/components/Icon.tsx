@@ -138,6 +138,71 @@ export const DownloadIcon = ({ size = 18, className }: IconProps) =>
     </>,
   )
 
+export const WandIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="m4 20 11-11M13 7l2 2" />
+      <path d="M17 3v3M15.5 4.5h3M20 9v2M19 10h2M10 3v2M9 4h2" />
+    </>,
+  )
+
+export const SlidersIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>,
+  )
+
+export const RotateLeftIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M4 4v5h5" />
+      <path d="M4.6 13a8 8 0 1 0 1.9-6.9L4 9" />
+    </>,
+  )
+
+export const RotateRightIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M20 4v5h-5" />
+      <path d="M19.4 13a8 8 0 1 1-1.9-6.9L20 9" />
+    </>,
+  )
+
+export const FlipIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M12 3v18" strokeDasharray="2 2.5" />
+      <path d="M9 7 4 17h5zM15 7l5 10h-5z" />
+    </>,
+  )
+
+export const CropIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />)
+
+export const FrameIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="1.5" />
+      <rect x="6" y="6" width="12" height="9" />
+      <path d="M8 18h8" />
+    </>,
+  )
+
 export const CameraIcon = ({ size = 18, className }: IconProps) =>
   base(
     size,

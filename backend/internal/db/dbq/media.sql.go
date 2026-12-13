@@ -83,7 +83,7 @@ func (q *Queries) DeleteMedia(ctx context.Context, id string) (int64, error) {
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media WHERE id = ?
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media WHERE id = ?
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
@@ -98,6 +98,8 @@ func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
 		&i.Sha256,
 		&i.Path,
 		&i.CreatedAt,
+		&i.SourceID,
+		&i.EditRecipe,
 		&i.TakenAt,
 		&i.TakenOffset,
 		&i.CameraMake,
@@ -173,7 +175,7 @@ func (q *Queries) ListDevices(ctx context.Context, type_ sql.NullString) ([]List
 }
 
 const listMedia = `-- name: ListMedia :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
 WHERE (type = ?1 OR ?1 IS NULL)
   AND (?2 IS NULL OR device_key = ?2 OR (?2 = '' AND device_key IS NULL))
   AND (sort_at >= ?3 OR ?3 IS NULL)
@@ -218,6 +220,8 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.Sha256,
 			&i.Path,
 			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
 			&i.TakenAt,
 			&i.TakenOffset,
 			&i.CameraMake,
@@ -250,7 +254,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 }
 
 const listMediaByTaken = `-- name: ListMediaByTaken :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
 WHERE (type = ?1 OR ?1 IS NULL)
   AND (?2 IS NULL OR device_key = ?2 OR (?2 = '' AND device_key IS NULL))
   AND (sort_at >= ?3 OR ?3 IS NULL)
@@ -299,6 +303,8 @@ func (q *Queries) ListMediaByTaken(ctx context.Context, arg ListMediaByTakenPara
 			&i.Sha256,
 			&i.Path,
 			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
 			&i.TakenAt,
 			&i.TakenOffset,
 			&i.CameraMake,
@@ -331,7 +337,7 @@ func (q *Queries) ListMediaByTaken(ctx context.Context, arg ListMediaByTakenPara
 }
 
 const listMediaNeedingMetadata = `-- name: ListMediaNeedingMetadata :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
 WHERE meta_version < ?1 AND id > ?2
 ORDER BY id
 LIMIT ?3
@@ -361,6 +367,8 @@ func (q *Queries) ListMediaNeedingMetadata(ctx context.Context, arg ListMediaNee
 			&i.Sha256,
 			&i.Path,
 			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
 			&i.TakenAt,
 			&i.TakenOffset,
 			&i.CameraMake,
@@ -393,7 +401,7 @@ func (q *Queries) ListMediaNeedingMetadata(ctx context.Context, arg ListMediaNee
 }
 
 const listOnThisDay = `-- name: ListOnThisDay :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
 WHERE substr(sort_at, 6, 5) = ?1
   AND sort_at < ?2
   AND (type = ?3 OR ?3 IS NULL)
@@ -432,6 +440,8 @@ func (q *Queries) ListOnThisDay(ctx context.Context, arg ListOnThisDayParams) ([
 			&i.Sha256,
 			&i.Path,
 			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
 			&i.TakenAt,
 			&i.TakenOffset,
 			&i.CameraMake,
@@ -518,6 +528,21 @@ func (q *Queries) ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMediaSource = `-- name: SetMediaSource :exec
+UPDATE media SET source_id = ?, edit_recipe = ? WHERE id = ?
+`
+
+type SetMediaSourceParams struct {
+	SourceID   sql.NullString
+	EditRecipe sql.NullString
+	ID         string
+}
+
+func (q *Queries) SetMediaSource(ctx context.Context, arg SetMediaSourceParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaSource, arg.SourceID, arg.EditRecipe, arg.ID)
+	return err
 }
 
 const updateMediaMetadata = `-- name: UpdateMediaMetadata :exec

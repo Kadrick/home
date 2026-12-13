@@ -17,6 +17,8 @@ type Media struct {
 	Sha256       string
 	Path         string
 	CreatedAt    string
+	SourceID     sql.NullString
+	EditRecipe   sql.NullString
 	TakenAt      sql.NullString
 	TakenOffset  sql.NullString
 	CameraMake   sql.NullString

@@ -1,0 +1,115 @@
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  touch-action: none;
+}
+
+/* 틀 바깥은 어둡게 */
+.box {
+  position: absolute;
+  box-shadow: 0 0 0 200vmax rgb(19 16 25 / 0.62);
+  outline: 1.5px solid var(--light);
+  cursor: move;
+  touch-action: none;
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+/* 삼등분 안내선 */
+.thirds {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to right,
+      transparent calc(33.33% - 0.5px),
+      rgb(243 240 247 / 0.45) 0,
+      rgb(243 240 247 / 0.45) calc(33.33% + 0.5px),
+      transparent 0,
+      transparent calc(66.66% - 0.5px),
+      rgb(243 240 247 / 0.45) 0,
+      rgb(243 240 247 / 0.45) calc(66.66% + 0.5px),
+      transparent 0
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(33.33% - 0.5px),
+      rgb(243 240 247 / 0.45) 0,
+      rgb(243 240 247 / 0.45) calc(33.33% + 0.5px),
+      transparent 0,
+      transparent calc(66.66% - 0.5px),
+      rgb(243 240 247 / 0.45) 0,
+      rgb(243 240 247 / 0.45) calc(66.66% + 0.5px),
+      transparent 0
+    );
+  pointer-events: none;
+}
+
+/* 손가락으로도 잡기 쉬운 모서리 */
+.handle {
+  position: absolute;
+  width: 1.75rem;
+  height: 1.75rem;
+  touch-action: none;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 0 solid var(--light);
+}
+
+.nw {
+  top: -0.45rem;
+  left: -0.45rem;
+  cursor: nwse-resize;
+}
+
+.nw::after {
+  top: 0.3rem;
+  left: 0.3rem;
+  border-width: 3px 0 0 3px;
+}
+
+.ne {
+  top: -0.45rem;
+  right: -0.45rem;
+  cursor: nesw-resize;
+}
+
+.ne::after {
+  top: 0.3rem;
+  right: 0.3rem;
+  border-width: 3px 3px 0 0;
+}
+
+.sw {
+  bottom: -0.45rem;
+  left: -0.45rem;
+  cursor: nesw-resize;
+}
+
+.sw::after {
+  bottom: 0.3rem;
+  left: 0.3rem;
+  border-width: 0 0 3px 3px;
+}
+
+.se {
+  right: -0.45rem;
+  bottom: -0.45rem;
+  cursor: nwse-resize;
+}
+
+.se::after {
+  right: 0.3rem;
+  bottom: 0.3rem;
+  border-width: 0 3px 3px 0;
+}

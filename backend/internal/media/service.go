@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,6 +50,8 @@ type Media struct {
 	Type      string    `json:"type"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
+	// SourceID 는 편집본일 때 원본(편집에 쓴 미디어)의 id 다. 원본이 지워지면 비어 있다.
+	SourceID string `json:"sourceId,omitempty"`
 
 	// 사진에서 읽은 정보 (photos.go). 모르면 null 이다.
 	PhotoInfo
@@ -175,6 +178,38 @@ func (s *Service) Save(ctx context.Context, name string, r io.Reader) (Media, er
 	return m, nil
 }
 
+// SaveEdit 은 편집 결과를 원본과 연결된 새 미디어로 저장한다. 원본 파일은 건드리지 않는다.
+// name 은 편집본 파일명, recipe 는 편집 내용 JSON 이다.
+func (s *Service) SaveEdit(ctx context.Context, source Media, name string, r io.Reader, recipe string) (Media, error) {
+	m, err := s.Save(ctx, name, r)
+	if err != nil {
+		return Media{}, err
+	}
+	err = s.q.SetMediaSource(ctx, dbq.SetMediaSourceParams{
+		SourceID:   sql.NullString{String: source.ID, Valid: true},
+		EditRecipe: sql.NullString{String: recipe, Valid: recipe != ""},
+		ID:         m.ID,
+	})
+	if err != nil {
+		if derr := s.Delete(context.WithoutCancel(ctx), m.ID); derr != nil {
+			s.log.Warn("rollback edit", "id", m.ID, "err", derr)
+		}
+		return Media{}, fmt.Errorf("link edit to source: %w", err)
+	}
+	m.SourceID = source.ID
+	return m, nil
+}
+
+// EditName 은 편집본 파일명을 만든다: "IMG_0001.JPG" → "IMG_0001 편집본.jpg"
+func EditName(sourceName, ext string) string {
+	base := strings.TrimSuffix(sourceName, path.Ext(sourceName))
+	base = strings.TrimSuffix(base, " 편집본") // 편집본을 다시 편집해도 이름이 길어지지 않게
+	if base == "" {
+		base = "사진"
+	}
+	return base + " 편집본" + ext
+}
+
 // Get 은 id 의 미디어 정보를 돌려준다.
 func (s *Service) Get(ctx context.Context, id string) (Media, error) {
 	row, err := s.q.GetMedia(ctx, id)
@@ -287,6 +322,7 @@ func fromRow(row dbq.Media) (Media, error) {
 		Type:      row.Type,
 		Size:      row.Size,
 		CreatedAt: createdAt,
+		SourceID:  row.SourceID.String,
 		PhotoInfo: photoInfoFromRow(row),
 		SHA256:    row.Sha256,
 		Path:      row.Path,
