@@ -41,14 +41,46 @@
 }
 
 .name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
   margin-top: 0.45rem;
-  overflow: hidden;
   color: var(--text-soft);
   font-size: var(--step--1);
+}
+
+.base {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 이름이 잘려도 확장자는 늘 보이게 따로 둔다 */
+.ext {
+  flex: none;
+  padding: 0 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
 .tile:hover .name {
   color: var(--text);
+}
+
+/* 휴대폰 격자: 사진만 빽빽하게. 이름은 링크의 접근 이름(aria-label)으로만 남깁니다. */
+@media (max-width: 39.99rem) {
+  .thumb {
+    border-radius: 0;
+  }
+
+  .name {
+    display: none;
+  }
+
+  .tile:hover .thumb {
+    outline: none;
+  }
 }

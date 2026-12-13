@@ -85,7 +85,8 @@ Tailscale은 내 기기들끼리만 연결되는 VPN입니다. 공유기 포트�
 2. 서버 PC 트레이 메뉴에서 **Run unattended**를 켭니다.
 3. 관리 콘솔에서 서버 PC의 **Key expiry를 끕니다** (꺼두지 않으면 몇 달 뒤 인증이 만료되어 접속이 끊깁니다).
 4. 다른 기기에서 `http://<서버 PC 이름>:8080` 으로 접속합니다 (MagicDNS). 안 되면 Tailscale IP(`100.x.y.z`)로 접속합니다.
-5. 속도 확인: 서버 PC에서 `tailscale status` 를 실행해 상대 기기가 `direct`인지 봅니다. `relay`로 나오면 중계 서버를 거치는 것이라 느릴 수 있습니다.
+5. 휴대폰에 앱처럼 설치하고 공유 메뉴로 올리려면 HTTPS 주소가 필요합니다. 서버 PC에서 `tailscale serve --bg 8080` 으로 켭니다 ([mobile-app.md](mobile-app.md)).
+6. 속도 확인: 서버 PC에서 `tailscale status` 를 실행해 상대 기기가 `direct`인지 봅니다. `relay`로 나오면 중계 서버를 거치는 것이라 느릴 수 있습니다.
 
 서버 코드는 Tailscale 전용 기능을 쓰지 않습니다. 그래서 나중에 Tailscale을 빼도 서버는 그대로이고,
 접속 경로(아래 공개 방식)만 바꾸면 됩니다.
