@@ -1,5 +1,15 @@
 # deploy
 
-Windows/Linux에서 서버를 한 번에 실행하고 유지하기 위한 배포 설정 자리입니다. (아직 설정 없음)
+Windows/Linux에서 서버를 한 번에 실행하고 유지하기 위한 배포 설정 자리입니다.
 
 - 후보: `docker-compose.yml`, 또는 단일 설치 파일(서비스 등록 포함)
+
+## windows/
+
+홈 서버 PC 설정용 PowerShell 스크립트입니다. 관리자 PowerShell에서 실행합니다.
+사용법은 [docs/server-setup.md](../docs/server-setup.md)를 참고하세요.
+
+| 스크립트 | 하는 일 |
+| --- | --- |
+| `setup-power.ps1` | 절전·최대 절전·디스크 절전 끄기 (`-Revert`로 되돌리기) |
+| `setup-firewall.ps1` | 서버 포트를 집 내부망 + Tailscale에서만 허용 (`-Remove`로 제거) |
