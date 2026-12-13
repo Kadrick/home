@@ -36,8 +36,8 @@
   width: 1.6rem;
   height: 1.6rem;
   border-radius: 50%;
-  background: rgb(19 16 25 / 0.72);
-  color: var(--text);
+  background: var(--scrim);
+  color: #fff;
 }
 
 .name {

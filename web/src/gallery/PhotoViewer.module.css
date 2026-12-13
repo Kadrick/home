@@ -3,7 +3,8 @@
   position: fixed;
   z-index: 50;
   inset: 0;
-  background: rgb(19 16 25 / 0.97);
+  background: rgb(8 8 8 / 0.97);
+  color: var(--text);
   animation: fade-in 140ms ease-out;
 }
 
@@ -21,7 +22,7 @@
   max-height: 100%;
   background-position: center;
   background-size: cover;
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+  box-shadow: var(--shadow);
   user-select: none;
 }
 
@@ -37,7 +38,10 @@
   place-items: center;
   border: 0;
   border-radius: 999px;
-  background: rgb(48 42 62 / 0.75);
+  background: rgb(255 255 255 / 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease;
   color: var(--text);
   cursor: pointer;
 }

@@ -1,4 +1,4 @@
-/* 상영관: 미디어 뒤로 그 색이 은은하게 번집니다. */
+/* 미디어 뒤로 그 색이 아주 옅게 번집니다. 사진 색을 판단하는 데 방해되지 않게 채도는 올리지 않습니다. */
 .stage {
   position: relative;
   display: flex;
@@ -14,8 +14,8 @@
   z-index: -1;
   overflow: hidden;
   border-radius: 2rem;
-  opacity: 0.35;
-  filter: blur(64px) saturate(1.4);
+  opacity: 0.18;
+  filter: blur(64px);
   pointer-events: none;
 }
 
@@ -26,7 +26,7 @@
 }
 
 .ambientPlain {
-  background: radial-gradient(ellipse at center, rgb(169 184 255 / 0.35), transparent 70%);
+  background: radial-gradient(ellipse at center, rgb(var(--ink-rgb) / 0.08), transparent 70%);
 }
 
 .video,
@@ -35,7 +35,7 @@
   max-height: 76vh;
   border-radius: var(--radius);
   background: var(--room-deep);
-  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+  box-shadow: var(--shadow);
 }
 
 .video {

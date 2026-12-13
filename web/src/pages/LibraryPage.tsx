@@ -6,7 +6,8 @@ import { DropScreen } from '../components/DropScreen'
 import { GridIcon, ListIcon, PlusIcon } from '../components/Icon'
 import { MediaRow, MediaRowHeader } from '../components/MediaRow'
 import { MediaTile } from '../components/MediaTile'
-import { groupByDay, isMediaType, TYPE_LABEL } from '../lib/format'
+import { useT } from '../i18n'
+import { groupByDay, isMediaType, typeLabel } from '../lib/format'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploadQueue } from '../upload-queue/context'
 import s from './LibraryPage.module.css'
@@ -21,6 +22,7 @@ function hasFiles(e: DragEvent) {
 }
 
 export function LibraryPage() {
+  const t = useT()
   const [params] = useSearchParams()
   const raw = params.get('type')
   const type = isMediaType(raw) ? raw : undefined
@@ -73,7 +75,7 @@ export function LibraryPage() {
   let content
   if (query.isPending) {
     content = (
-      <ul className={`${s.grid} ${s.day}`} aria-busy="true" aria-label="불러오는 중">
+      <ul className={`${s.grid} ${s.day}`} aria-busy="true" aria-label={t('common.loading')}>
         {Array.from({ length: 12 }, (_, i) => (
           <li key={i} className={s.skeleton} />
         ))}
@@ -82,25 +84,25 @@ export function LibraryPage() {
   } else if (query.isError) {
     content = (
       <div className={`${p.notice} ${s.day}`} role="alert">
-        <p>보관함을 불러오지 못했어요. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요.</p>
+        <p>{t('library.loadFailed')}</p>
         <button type="button" className="btn" onClick={() => void query.refetch()}>
-          다시 시도
+          {t('common.retry')}
         </button>
       </div>
     )
   } else if (items.length === 0 && type) {
     content = (
       <div className={`${p.notice} ${s.day}`}>
-        <p>{TYPE_LABEL[type]} 항목이 아직 없어요.</p>
+        <p>{t('library.emptyType', { type: typeLabel(type) })}</p>
         <Link to="/" className="btn btn-small">
-          전체 보기
+          {t('library.showAll')}
         </Link>
       </div>
     )
   } else if (items.length === 0) {
     content = (
       <div className={s.empty}>
-        <DropScreen lead="첫 파일을 올려서 보관함을 채워 보세요" onFiles={startUpload} />
+        <DropScreen lead={t('library.firstLead')} onFiles={startUpload} />
       </div>
     )
   } else {
@@ -119,11 +121,11 @@ export function LibraryPage() {
                 <h2 id={`d-${group.key}`} className={s.dayTitle}>
                   {group.label}
                 </h2>
-                <span className={s.dayCount}>{group.items.length}개</span>
+                <span className={s.dayCount}>{t('library.items', { n: group.items.length })}</span>
               </div>
               <ul className={view === 'grid' ? s.grid : s.list}>
-                {group.items.map((m) => (
-                  <li key={m.id}>
+                {group.items.map((m, i) => (
+                  <li key={m.id} style={{ '--i': i } as CSSProperties}>
                     {view === 'grid' ? (
                       <MediaTile media={m} from={listKey} />
                     ) : (
@@ -143,7 +145,7 @@ export function LibraryPage() {
               disabled={query.isFetchingNextPage}
               onClick={() => void query.fetchNextPage()}
             >
-              {query.isFetchingNextPage ? '불러오는 중' : '더 보기'}
+              {query.isFetchingNextPage ? t('common.loading') : t('common.more')}
             </button>
           </div>
         )}
@@ -153,22 +155,25 @@ export function LibraryPage() {
 
   return (
     <div className={p.page} {...dropHandlers}>
-      <title>보관함 - home</title>
+      <title>{`${t('library.title')} - home`}</title>
       <div className={s.head}>
         <div>
-          <h1 className={p.title}>보관함</h1>
+          <h1 className={p.title}>{t('library.title')}</h1>
           {query.isSuccess && items.length > 0 && !query.hasNextPage && (
             <p className={s.count}>
-              {type ? TYPE_LABEL[type] : '모두'} {items.length}개
+              {t('library.count', {
+                label: type ? typeLabel(type) : t('library.countAll'),
+                n: items.length,
+              })}
             </p>
           )}
         </div>
         <div className={s.tools}>
-          <div className={s.toggle} role="group" aria-label="보기 방식">
+          <div className={s.toggle} role="group" aria-label={t('library.views')}>
             <button
               type="button"
               aria-pressed={view === 'grid'}
-              aria-label="격자로 보기"
+              aria-label={t('library.grid')}
               onClick={() => setView('grid')}
             >
               <GridIcon />
@@ -176,7 +181,7 @@ export function LibraryPage() {
             <button
               type="button"
               aria-pressed={view === 'list'}
-              aria-label="목록으로 보기"
+              aria-label={t('library.list')}
               onClick={() => setView('list')}
             >
               <ListIcon />
@@ -184,12 +189,12 @@ export function LibraryPage() {
           </div>
           <Link to="/upload" className={`btn btn-primary ${s.uploadButton}`}>
             <PlusIcon />
-            올리기
+            {t('nav.upload')}
           </Link>
         </div>
       </div>
 
-      <nav aria-label="종류별 보기">
+      <nav aria-label={t('library.filters')}>
         <ul className={s.filters}>
           {FILTERS.map((f) => (
             <li key={f ?? 'all'}>
@@ -198,7 +203,7 @@ export function LibraryPage() {
                 className={s.filter}
                 aria-current={f === type ? 'page' : undefined}
               >
-                {f ? TYPE_LABEL[f] : '전체'}
+                {f ? typeLabel(f) : t('library.all')}
               </Link>
             </li>
           ))}
@@ -209,7 +214,7 @@ export function LibraryPage() {
 
       {dragging && (
         <div className={s.dropOverlay} aria-hidden="true">
-          놓으면 바로 올라가요
+          {t('library.dropHint')}
         </div>
       )}
     </div>

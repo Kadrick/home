@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { api, ApiError } from './api'
 import { getRouter } from './router'
+import { useT } from './i18n'
 import s from './App.module.css'
 
 /**
@@ -9,6 +10,7 @@ import s from './App.module.css'
  * 공개 서버면 보기 전용 갤러리, 관리용 서버면 보관함·올리기 화면입니다.
  */
 export function App() {
+  const t = useT()
   const site = useQuery({
     queryKey: ['site'],
     queryFn: ({ signal }) => api.site(signal),
@@ -22,9 +24,9 @@ export function App() {
   if (site.isError && !oldServer) {
     return (
       <div className={s.offline} role="alert">
-        <p>서버에 연결하지 못했어요.</p>
+        <p>{t('app.offline')}</p>
         <button type="button" className="btn" onClick={() => void site.refetch()}>
-          다시 시도
+          {t('common.retry')}
         </button>
       </div>
     )

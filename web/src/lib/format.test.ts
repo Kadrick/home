@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { setLang } from '../i18n'
 import {
   displayTitle,
   fileExtension,
@@ -29,6 +30,16 @@ describe('formatRelativeDay', () => {
     expect(formatRelativeDay(new Date(2026, 11, 12, 1).toISOString(), now)).toBe('오늘')
     expect(formatRelativeDay(new Date(2026, 11, 11, 23).toISOString(), now)).toBe('어제')
     expect(formatRelativeDay(new Date(2026, 11, 9).toISOString(), now)).toBe('3일 전')
+  })
+
+  it('영어로 바꾸면 영어로 표시한다', () => {
+    setLang('en')
+    expect(formatRelativeDay(new Date(2026, 11, 12, 1).toISOString(), now)).toBe('Today')
+    expect(formatRelativeDay(new Date(2026, 11, 9).toISOString(), now)).toBe('3 days ago')
+    expect(formatRelativeDay(new Date(2026, 10, 1).toISOString(), now)).toBe('November 1, 2026')
+    expect(groupByDay([{ createdAt: new Date(2026, 11, 11).toISOString() }], now)[0].label).toBe(
+      'Yesterday',
+    )
   })
 })
 

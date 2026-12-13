@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import { ApiError, UploadCanceledError, type Media, type MediaApi } from '../api/types'
 
 export type UploadStatus = 'queued' | 'uploading' | 'done' | 'failed' | 'canceled'
@@ -165,9 +166,9 @@ export class UploadQueue {
 
 export function describeUploadError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 413) return '서버 업로드 한도보다 큰 파일이에요.'
-    if (err.status === 0) return '서버에 연결하지 못했어요.'
+    if (err.status === 413) return translate('upload.tooLarge')
+    if (err.status === 0) return translate('upload.network')
     return err.message
   }
-  return '알 수 없는 오류로 올리지 못했어요.'
+  return translate('upload.unknownError')
 }

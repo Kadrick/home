@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
+import { useT } from '../i18n'
 import s from './GalleryPage.module.css'
 
 export function GalleryNotFound() {
+  const t = useT()
   return (
     <div className={s.page}>
-      <title>찾을 수 없음 - home</title>
+      <title>{`${t('common.notFoundTab')} - home`}</title>
       <header className={s.head}>
         <p className={s.brand}>
           <span className={s.mark} aria-hidden="true" />
@@ -13,9 +15,9 @@ export function GalleryNotFound() {
       </header>
       <main className={s.wall}>
         <div className={s.notice}>
-          <h1>없는 화면이에요</h1>
+          <h1>{t('notFound.title')}</h1>
           <Link to="/" className="btn">
-            사진 보러 가기
+            {t('gallery.goPhotos')}
           </Link>
         </div>
       </main>

@@ -10,7 +10,8 @@
   border: 1.5px dashed var(--line);
   border-radius: 1rem;
   background:
-    radial-gradient(ellipse 70% 60% at 50% 0%, rgb(169 184 255 / 0.1), transparent), var(--surface);
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgb(var(--glow-rgb) / 0.08), transparent),
+    var(--surface);
   text-align: center;
   transition:
     border-color 160ms ease-out,
@@ -21,8 +22,9 @@
 .over {
   border-color: var(--glow);
   background:
-    radial-gradient(ellipse 80% 80% at 50% 30%, rgb(169 184 255 / 0.22), transparent), var(--raised);
-  box-shadow: 0 0 3.5rem rgb(169 184 255 / 0.22);
+    radial-gradient(ellipse 80% 80% at 50% 30%, rgb(var(--glow-rgb) / 0.18), transparent),
+    var(--raised);
+  box-shadow: 0 0 3.5rem rgb(var(--glow-rgb) / 0.2);
 }
 
 .icon {
