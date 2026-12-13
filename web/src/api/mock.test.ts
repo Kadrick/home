@@ -20,3 +20,29 @@ describe('mock api', () => {
     await expect(api.get('nope')).rejects.toMatchObject({ status: 404 })
   })
 })
+
+describe('mock api 공개 설정', () => {
+  it('사진은 공개하고 취소할 수 있다', async () => {
+    const api = createMockApi({ latency: 0 })
+    // mock-001 은 처음엔 비공개인 사진
+    await expect(api.getPublic('mock-001')).resolves.toEqual({ public: false })
+    const on = await api.setPublic('mock-001', true)
+    expect(on).toMatchObject({ public: true, item: { id: 'mock-001' } })
+    await expect(api.getPublic('mock-001')).resolves.toMatchObject({ public: true })
+    await expect(api.setPublic('mock-001', false)).resolves.toEqual({ public: false })
+  })
+
+  it('사진이 아니면 422 not_publishable', async () => {
+    const api = createMockApi({ latency: 0 })
+    const { items } = await api.list({ type: 'video' })
+    await expect(api.setPublic(items[0].id, true)).rejects.toMatchObject({
+      status: 422,
+      code: 'not_publishable',
+    })
+  })
+
+  it('몇 장은 처음부터 공개돼 있다', async () => {
+    const api = createMockApi({ latency: 0 })
+    await expect(api.getPublic('mock-005')).resolves.toMatchObject({ public: true })
+  })
+})

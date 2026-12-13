@@ -1,0 +1,57 @@
+name: dev-scripts
+
+# git clone 직후 dev.sh / dev.cmd 한 번으로 테스트 → 빌드 → 실행 확인이 되는지
+# 개발 PC(macOS), 서버(Windows), Linux 에서 모두 본다.
+on:
+  pull_request:
+    paths:
+      - "dev.sh"
+      - "dev.cmd"
+      - "backend/**"
+      - "web/**"
+      - ".github/workflows/dev-scripts.yml"
+  push:
+    branches: [main]
+    paths:
+      - "dev.sh"
+      - "dev.cmd"
+      - "backend/**"
+      - "web/**"
+      - ".github/workflows/dev-scripts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: doctor
+        if: runner.os != 'Windows'
+        run: ./dev.sh doctor
+      - name: check (test + build + smoke)
+        if: runner.os != 'Windows'
+        run: ./dev.sh check
+      - name: doctor (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: dev.cmd doctor
+      - name: check (Windows, test + build + smoke)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: dev.cmd check

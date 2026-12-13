@@ -12,8 +12,8 @@
 | 꺼지지 않게 | 절전·최대 절전·디스크 절전 끄기 | [setup-power.ps1](../deploy/windows/setup-power.ps1) |
 | 방화벽 | 집 내부망 + Tailscale에서만 허용 | [setup-firewall.ps1](../deploy/windows/setup-firewall.ps1) |
 | 재부팅 후 자동 실행 | 서비스 등록 (로그인 없이 실행) | deploy 설치 과정 |
-| 외부 접속 (지금) | Tailscale | 아래 참고 |
-| 외부 접속 (나중) | 리버스 프록시 + 도메인 + HTTPS | 아래 "공개 전 체크리스트" |
+| 관리 화면 접속 | Tailscale (나만) | 6장 |
+| 사진 갤러리 공개 | 읽기 전용 갤러리 서버 + Cloudflare Tunnel | 7장 |
 
 ## 1. 설정값 (.env)
 
@@ -24,7 +24,9 @@ cp .env.example .env
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `BIND_ADDR` | `0.0.0.0` | 서버가 받을 주소. 리버스 프록시 뒤에 둘 때는 `127.0.0.1` |
-| `SERVER_PORT` | `8080` | 서버 포트 |
+| `SERVER_PORT` | `8080` | 관리용 서버 포트 (업로드·삭제 포함) |
+| `GALLERY_PORT` | `0` (끔) | 공개 갤러리 서버 포트 (읽기 전용) |
+| `GALLERY_BIND_ADDR` | `127.0.0.1` | 공개 갤러리 서버가 받을 주소 |
 | `PUBLIC_URL` | (비움) | 외부에 보이는 주소. 공유 링크 등에 사용 |
 | `TRUSTED_PROXIES` | (비움) | 리버스 프록시 IP. 비워두면 `X-Forwarded-*` 헤더 무시 |
 | `MEDIA_DIR` | `./media` | 업로드된 미디어 저장 위치 |
@@ -91,31 +93,66 @@ Tailscale은 내 기기들끼리만 연결되는 VPN입니다. 공유기 포트�
 서버 코드는 Tailscale 전용 기능을 쓰지 않습니다. 그래서 나중에 Tailscale을 빼도 서버는 그대로이고,
 접속 경로(아래 공개 방식)만 바꾸면 됩니다.
 
-## 7. 나중에: 일반 공개로 전환
+## 7. 사진 갤러리 공개하기
 
-구성: `인터넷 → 공유기(80/443 포트포워딩) → Caddy(HTTPS) → 미디어 서버(127.0.0.1:8080)`
+로그인 없이 공개하므로 서버를 둘로 나눠 씁니다.
 
-바꾸는 것:
+```
+나 (Tailscale) ──────────────▶ 관리용 서버 :8080   업로드·삭제·공개 설정 (인터넷에 열지 않음)
+인터넷 ─▶ Cloudflare ─▶ cloudflared ─▶ 갤러리 서버 127.0.0.1:8090   공개한 사진만, 보기만
+```
 
-- `.env`: `BIND_ADDR=127.0.0.1`, `PUBLIC_URL=https://<내 도메인>`, `TRUSTED_PROXIES=127.0.0.1`
-- 리버스 프록시(Caddy 등) 설치: 도메인만 지정하면 HTTPS 인증서를 자동으로 받습니다.
-- 방화벽: 80/443만 인터넷에 열고, 8080 규칙은 지금처럼 둡니다.
-- 공유기: 80/443을 서버 PC로 포트포워딩합니다. 서버 PC는 공유기에서 고정 IP(DHCP 예약)로 둡니다.
-- 집 IP가 바뀌는 회선이면 DDNS를 씁니다.
+- 갤러리 서버에는 업로드·삭제·원본 파일 경로가 **아예 없습니다**. 관리 화면은 지금처럼 Tailscale로만 씁니다.
+- 공개한 사진도 원본 대신 위치 정보(EXIF GPS)를 지운 작은 사본(긴 변 2048px)만 나갑니다.
+- 사진마다 공개를 켜야 보입니다 (`PUT /api/media/{id}/public`). 기본은 비공개입니다.
 
-Tailscale과 공개 접속을 함께 써도 됩니다 (관리 화면은 Tailscale로만 등).
+### 7-1. 갤러리 서버 켜기
+
+`.env`:
+
+```
+GALLERY_PORT=8090
+GALLERY_BIND_ADDR=127.0.0.1
+```
+
+`127.0.0.1`이면 이 PC 안에서만 받으므로 방화벽에 8090 규칙을 만들 필요가 없습니다.
+서버를 다시 시작하면 로그에 `public gallery server started addr=127.0.0.1:8090`이 찍힙니다.
+
+### 7-2. Cloudflare Tunnel 연결 (추천)
+
+공유기 포트를 열지 않고, 집 IP도 드러나지 않는 방법입니다. 서버 PC의 `cloudflared`가 Cloudflare에 먼저 연결해 두고, 방문자의 요청을 받아 `127.0.0.1:8090`으로 넘깁니다.
+
+준비: Cloudflare 계정(무료)과 Cloudflare에 연결한 도메인 하나.
+
+1. Cloudflare 대시보드 → **Networking → Tunnels → Create Tunnel**, 이름을 정합니다 (예: `home-gallery`).
+2. 설치 환경으로 Windows를 고르면 명령이 나옵니다. `cloudflared`를 설치하고, 관리자 명령 프롬프트에서 `cloudflared.exe service install <토큰>`을 실행합니다. Windows 서비스로 등록되어 재부팅 후에도 자동으로 켜집니다.
+3. 터널의 **Routes → Add route → Published application**에서 Hostname(예: `photos.<내 도메인>`)을 정하고, Service URL에 `http://localhost:8090`을 넣습니다.
+4. `https://photos.<내 도메인>/api/gallery`가 열리면 끝입니다. HTTPS 인증서는 Cloudflare가 처리합니다.
+
+시험만 해 볼 때는 계정 없이 `cloudflared tunnel --url http://localhost:8090`으로 임시 주소(`*.trycloudflare.com`)를 받을 수 있습니다 (개발용, 주소가 매번 바뀜).
+
+주의:
+
+- Cloudflare 무료 플랜 약관은 **영상**이나 큰 파일 위주의 전송을 금지합니다. 갤러리 서버는 작은 JPEG만 보내므로 괜찮지만, 영상 공개는 이 경로로 하지 않습니다.
+- Cloudflare 대시보드의 보안(WAF) 설정에 있는 **Rate limiting rules**로 IP당 요청 수를 제한할 수 있습니다 (무료 플랜도 규칙 1개).
+- 공개를 취소해도 브라우저·Cloudflare 캐시에는 최대 하루 남을 수 있습니다. 바로 지워야 하면 대시보드의 **Caching → Purge Cache**를 씁니다.
+
+### 7-3. 포트포워딩으로 직접 열 때
+
+`인터넷 → 공유기(443) → Caddy(HTTPS) → 갤러리 서버(127.0.0.1:8090)` 구성입니다.
+Caddy 설정은 `photos.<내 도메인> { reverse_proxy 127.0.0.1:8090 }` 한 줄이면 인증서도 자동입니다.
+공유기에서 80/443만 서버 PC로 넘기고, 관리용 8080은 절대 포트포워딩하지 않습니다. 집 IP가 바뀌는 회선이면 DDNS가 필요하고 집 IP가 방문자에게 보입니다.
 
 ### 공개 전 체크리스트
 
-공개하기 전에 아래가 모두 갖춰져 있어야 합니다.
-
-- [ ] 로그인 기능 (관리자 계정, 비밀번호 해시 저장)
-- [ ] HTTPS (리버스 프록시)
-- [ ] 업로드는 로그인한 사용자만, 크기 제한(`MAX_UPLOAD_MB`) 적용
-- [ ] 로그인 시도 횟수 제한
-- [ ] 공유 링크는 추측할 수 없는 값 + 만료 시간
+- [x] 인터넷에는 읽기 전용 갤러리 서버만 (관리용 8080은 Tailscale·내부망 전용)
+- [x] 원본 대신 위치 정보를 지운 파생본만 공개
+- [x] 사진마다 공개 여부 선택 (기본 비공개)
+- [ ] HTTPS (Cloudflare Tunnel 또는 Caddy)
+- [ ] 요청 수 제한 (Cloudflare Rate limiting rules)
 - [ ] 서버가 관리자 권한이 아닌 일반 계정으로 실행
-- [ ] `DATA_DIR` 백업
+- [ ] `DATA_DIR`, `MEDIA_DIR/originals` 백업 (`MEDIA_DIR/derived`는 다시 만들어지므로 제외해도 됨)
+- [ ] 나중에 관리 화면까지 인터넷에 열게 되면 그때는 로그인 기능이 필수
 
 ## 8. Linux에서
 

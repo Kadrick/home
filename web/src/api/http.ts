@@ -7,6 +7,7 @@ import {
   type Media,
   type MediaApi,
   type MediaPage,
+  type PublicStatus,
   type UploadOptions,
 } from './types'
 
@@ -109,4 +110,11 @@ export const httpApi: MediaApi = {
       return false
     }
   },
+  thumbUrl: (media) => `${BASE}/media/${encodeURIComponent(media.id)}/thumb.jpg`,
+  getPublic: (id, signal) =>
+    request<PublicStatus>(`/media/${encodeURIComponent(id)}/public`, { signal }),
+  setPublic: (id, value) =>
+    request<PublicStatus>(`/media/${encodeURIComponent(id)}/public`, {
+      method: value ? 'PUT' : 'DELETE',
+    }),
 }

@@ -109,6 +109,15 @@ export interface MediaApi {
   contentUrl(media: Pick<Media, 'id'>): string
   /** 서버가 응답하면 true (GET /api/health) */
   health(signal?: AbortSignal): Promise<boolean>
+  /**
+   * 목록용 썸네일 주소 (긴 변 640px JPEG). 서버가 만들 수 없는 형식이면 404(no_preview)라서
+   * 화면은 원본으로 대신 그립니다.
+   */
+  thumbUrl(media: Pick<Media, 'id'>): string
+  /** 공개 갤러리에 올렸는지 (GET /api/media/{id}/public) */
+  getPublic(id: string, signal?: AbortSignal): Promise<PublicStatus>
+  /** true 면 공개(PUT), false 면 공개 취소(DELETE). 사진이 아니면 422 not_publishable */
+  setPublic(id: string, value: boolean): Promise<PublicStatus>
 }
 
 export class ApiError extends Error {
@@ -128,4 +137,22 @@ export class UploadCanceledError extends Error {
     super('upload canceled')
     this.name = 'UploadCanceledError'
   }
+}
+
+/** 공개 갤러리의 사진 하나. 파일명과 촬영 위치는 들어 있지 않습니다. */
+export interface GalleryItem {
+  id: string
+  /** 크게 보기용 이미지의 크기 (방향을 바로 세운 뒤) */
+  width: number
+  height: number
+  /** RFC 3339 */
+  publishedAt: string
+  thumbUrl: string
+  imageUrl: string
+}
+
+export interface PublicStatus {
+  public: boolean
+  /** 공개 중일 때만 있습니다 */
+  item?: GalleryItem
 }

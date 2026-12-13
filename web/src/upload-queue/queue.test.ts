@@ -19,6 +19,9 @@ function fakeApi() {
     saveEdit: vi.fn(),
     contentUrl: () => '',
     health: async () => true,
+    thumbUrl: () => '',
+    getPublic: vi.fn(),
+    setPublic: vi.fn(),
     upload: (file, options = {}) =>
       new Promise<Media>((resolve, reject) => {
         pending.push({ file, options, resolve, reject })

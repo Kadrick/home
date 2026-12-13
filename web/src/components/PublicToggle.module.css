@@ -1,0 +1,88 @@
+.box {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title {
+  font-size: var(--step-0);
+  font-weight: 600;
+}
+
+.note {
+  margin-top: 0.2rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--step--1);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 켜면 밝게 차오르는 스위치 */
+.switch {
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.knob {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--text-soft);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+
+.switch[aria-checked='true'] {
+  border-color: var(--glow);
+  background: var(--glow);
+}
+
+.switch[aria-checked='true'] .knob {
+  background: var(--room-deep);
+  transform: translateX(1.25rem);
+}
+
+.switch:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .knob {
+    transition: none;
+  }
+}
