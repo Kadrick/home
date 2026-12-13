@@ -46,7 +46,8 @@ export function Layout() {
       <div className={s.shell}>
         <header className={s.side}>
           <Link to="/" className={s.brand}>
-            <span className={s.mark} aria-hidden="true" />홈 미디어
+            <span className={s.mark} aria-hidden="true" />
+            home
           </Link>
           <nav className={s.nav} aria-label="주요 메뉴">
             <NavLink to="/" end className={s.navLink}>

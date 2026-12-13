@@ -11,7 +11,7 @@ export function UploadPage() {
 
   return (
     <div className={`${p.page} ${p.narrow}`}>
-      <title>올리기 - 홈 미디어</title>
+      <title>올리기 - home</title>
       <div className={p.head}>
         <h1 className={p.title}>올리기</h1>
         <p className={p.lede}>올린 파일은 원본 그대로 집 서버에 보관돼요.</p>
