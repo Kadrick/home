@@ -24,11 +24,16 @@ type server struct {
 	media     *media.Service
 	maxUpload int64
 	log       *slog.Logger
+	// editSlots 는 동시에 돌릴 사진 편집 수를 제한한다 (큰 사진 한 장이 수백 MB 메모리를 쓴다).
+	editSlots chan struct{}
 }
 
 // New 는 전체 HTTP 핸들러를 만든다.
 func New(opt Options) http.Handler {
-	s := &server{media: opt.Media, maxUpload: opt.MaxUploadBytes, log: opt.Logger}
+	s := &server{
+		media: opt.Media, maxUpload: opt.MaxUploadBytes, log: opt.Logger,
+		editSlots: make(chan struct{}, maxConcurrentEdits),
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -45,6 +50,8 @@ func New(opt Options) http.Handler {
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
 			r.Get("/{id}/content", s.mediaContent)
+			r.Get("/{id}/auto-adjust", s.autoAdjust)
+			r.Post("/{id}/edits", s.createEdit)
 		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")

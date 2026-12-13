@@ -53,7 +53,7 @@ func (q *Queries) DeleteMedia(ctx context.Context, id string) (int64, error) {
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, name, mime_type, type, size, sha256, path, created_at FROM media WHERE id = ?
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe FROM media WHERE id = ?
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
@@ -68,12 +68,14 @@ func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
 		&i.Sha256,
 		&i.Path,
 		&i.CreatedAt,
+		&i.SourceID,
+		&i.EditRecipe,
 	)
 	return i, err
 }
 
 const listMedia = `-- name: ListMedia :many
-SELECT id, name, mime_type, type, size, sha256, path, created_at FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe FROM media
 WHERE (type = ?1 OR ?1 IS NULL)
   AND (id < ?2 OR ?2 IS NULL)
 ORDER BY id DESC
@@ -104,6 +106,8 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.Sha256,
 			&i.Path,
 			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
 		); err != nil {
 			return nil, err
 		}
@@ -116,4 +120,19 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMediaSource = `-- name: SetMediaSource :exec
+UPDATE media SET source_id = ?, edit_recipe = ? WHERE id = ?
+`
+
+type SetMediaSourceParams struct {
+	SourceID   sql.NullString
+	EditRecipe sql.NullString
+	ID         string
+}
+
+func (q *Queries) SetMediaSource(ctx context.Context, arg SetMediaSourceParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaSource, arg.SourceID, arg.EditRecipe, arg.ID)
+	return err
 }

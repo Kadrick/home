@@ -14,3 +14,6 @@ LIMIT sqlc.arg('limit');
 
 -- name: DeleteMedia :execrows
 DELETE FROM media WHERE id = ?;
+
+-- name: SetMediaSource :exec
+UPDATE media SET source_id = ?, edit_recipe = ? WHERE id = ?;

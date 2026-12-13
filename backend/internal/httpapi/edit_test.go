@@ -1,0 +1,170 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type editedJSON struct {
+	mediaJSON
+	SourceID string `json:"sourceId"`
+}
+
+// testJPEG 는 가로 60 x 세로 40, 왼쪽은 어둡고 오른쪽은 밝은 JPEG 이다.
+func testJPEG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 60, 40))
+	for y := range 40 {
+		for x := range 60 {
+			v := uint8(60 + x*2)
+			img.SetNRGBA(x, y, color.NRGBA{v, v, uint8(min(255, int(v)+30)), 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func postJSON(t *testing.T, url, body string) *http.Response {
+	t.Helper()
+	resp, err := http.Post(url, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func sha(t *testing.T, url string) [32]byte {
+	t.Helper()
+	resp := get(t, url)
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return sha256.Sum256(b)
+}
+
+func TestAutoAdjustAndCreateEdit(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	up := decode[struct{ Items []mediaJSON }](t, s.upload(t, file{"DSC01234.JPG", testJPEG(t)}))
+	src := up.Items[0]
+	before := sha(t, s.URL+"/api/media/"+src.ID+"/content")
+
+	// 자동 보정 값
+	resp := get(t, s.URL+"/api/media/"+src.ID+"/auto-adjust")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("auto-adjust status = %d", resp.StatusCode)
+	}
+	auto := decode[struct {
+		Adjust map[string]float64 `json:"adjust"`
+		Method string             `json:"method"`
+	}](t, resp)
+	if auto.Method != "auto-levels-v1" || len(auto.Adjust) != 4 {
+		t.Fatalf("auto = %+v", auto)
+	}
+	if auto.Adjust["warmth"] <= 0 { // 푸른 기가 있는 사진
+		t.Errorf("warmth = %v", auto.Adjust["warmth"])
+	}
+
+	// 편집본 저장: 90° 회전 + 왼쪽 절반 자르기 + 밝기
+	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
+		`{"rotate":90,"flipH":false,"crop":{"x":0,"y":0,"width":0.5,"height":1},"adjust":{"brightness":0.2,"contrast":0,"saturation":0,"warmth":0}}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("edit status = %d", resp.StatusCode)
+	}
+	ed := decode[editedJSON](t, resp)
+	if ed.SourceID != src.ID || ed.ID == src.ID || ed.Name != "DSC01234 편집본.jpg" ||
+		ed.MimeType != "image/jpeg" || ed.Type != "image" {
+		t.Fatalf("edited = %+v", ed)
+	}
+
+	// 편집본 내용: 회전 후 40 x 60 의 왼쪽 절반 → 20 x 60
+	resp = get(t, s.URL+"/api/media/"+ed.ID+"/content")
+	img, err := jpeg.Decode(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 20 || b.Dy() != 60 {
+		t.Fatalf("edited size = %v", b)
+	}
+
+	// 원본은 그대로, 단건 조회에도 sourceId 가 나온다. 원본에는 sourceId 가 없다.
+	if sha(t, s.URL+"/api/media/"+src.ID+"/content") != before {
+		t.Fatal("original changed")
+	}
+	if got := decode[editedJSON](t, get(t, s.URL+"/api/media/"+ed.ID)); got.SourceID != src.ID {
+		t.Errorf("get edited = %+v", got)
+	}
+	if got := decode[editedJSON](t, get(t, s.URL+"/api/media/"+src.ID)); got.SourceID != "" {
+		t.Errorf("get source = %+v", got)
+	}
+
+	// 편집본을 다시 편집해도 이름이 "편집본 편집본"이 되지 않는다.
+	resp = postJSON(t, s.URL+"/api/media/"+ed.ID+"/edits", `{"rotate":180}`)
+	ed2 := decode[editedJSON](t, resp)
+	if ed2.Name != "DSC01234 편집본.jpg" || ed2.SourceID != ed.ID {
+		t.Errorf("edit of edit = %+v", ed2)
+	}
+
+	// 원본을 지우면 편집본은 남고 연결만 끊긴다.
+	req, _ := http.NewRequest("DELETE", s.URL+"/api/media/"+src.ID, nil)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got := decode[editedJSON](t, get(t, s.URL+"/api/media/"+ed.ID)); got.ID != ed.ID || got.SourceID != "" {
+		t.Errorf("after source delete = %+v", got)
+	}
+}
+
+func TestEditErrors(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	up := decode[struct{ Items []mediaJSON }](t, s.upload(t,
+		file{"photo.jpg", testJPEG(t)},
+		file{"clip.mp4", []byte("not really a video")},
+		file{"broken.png", pngHeader},
+	))
+	photo, clip, broken := up.Items[0], up.Items[1], up.Items[2]
+
+	cases := []struct {
+		name, url, body string
+		status          int
+		code            string
+	}{
+		{"not json", "/api/media/" + photo.ID + "/edits", `{`, 400, "invalid_edit"},
+		{"unknown field", "/api/media/" + photo.ID + "/edits", `{"rotate":90,"blur":3}`, 400, "invalid_edit"},
+		{"bad rotate", "/api/media/" + photo.ID + "/edits", `{"rotate":45}`, 400, "invalid_edit"},
+		{"bad crop", "/api/media/" + photo.ID + "/edits", `{"crop":{"x":0.8,"y":0,"width":0.5,"height":1}}`, 400, "invalid_edit"},
+		{"no changes", "/api/media/" + photo.ID + "/edits", `{"rotate":0,"adjust":{}}`, 400, "no_changes"},
+		{"video", "/api/media/" + clip.ID + "/edits", `{"rotate":90}`, 415, "unsupported_image"},
+		{"broken image", "/api/media/" + broken.ID + "/edits", `{"rotate":90}`, 415, "unsupported_image"},
+		{"missing", "/api/media/nope/edits", `{"rotate":90}`, 404, "not_found"},
+	}
+	for _, c := range cases {
+		resp := postJSON(t, s.URL+c.url, c.body)
+		e := decode[errJSON](t, resp)
+		if resp.StatusCode != c.status || e.Error.Code != c.code {
+			t.Errorf("%s: %d %q, want %d %q", c.name, resp.StatusCode, e.Error.Code, c.status, c.code)
+		}
+	}
+
+	resp := get(t, s.URL+"/api/media/"+clip.ID+"/auto-adjust")
+	if e := decode[errJSON](t, resp); resp.StatusCode != 415 || e.Error.Code != "unsupported_image" {
+		t.Errorf("auto-adjust video: %d %+v", resp.StatusCode, e)
+	}
+
+	// 실패한 요청은 아무것도 만들지 않는다.
+	list := decode[listJSON](t, get(t, s.URL+"/api/media"))
+	if len(list.Items) != 3 {
+		t.Errorf("items = %d, want 3", len(list.Items))
+	}
+}

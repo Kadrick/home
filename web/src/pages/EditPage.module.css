@@ -1,0 +1,219 @@
+.top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 2.5rem;
+  color: var(--text-soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.layout {
+  display: grid;
+  gap: 1.75rem;
+}
+
+@media (min-width: 64rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: min(56vh, 32rem);
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse at center, rgb(169 184 255 / 0.1), transparent 70%), var(--room-deep);
+}
+
+.frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.picture {
+  display: block;
+  max-width: 100%;
+  max-height: 72vh;
+  border-radius: var(--radius);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+  object-fit: contain;
+}
+
+.stageMessage {
+  color: var(--text-soft);
+}
+
+.badge {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(19 16 25 / 0.8);
+  color: var(--glow);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.panel {
+  display: grid;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.name {
+  font-family: var(--font-title);
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.file {
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.group {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.note {
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.slider {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sliderHead {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.sliderValue {
+  min-width: 2.5rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.slider input {
+  width: 100%;
+  height: 1.75rem;
+  margin: 0;
+  accent-color: var(--glow);
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--text);
+}
+
+.chip[aria-checked='true'] {
+  border-color: var(--glow);
+  background: rgb(169 184 255 / 0.14);
+  color: var(--text);
+}
+
+.footer {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--step--1);
+}
+
+/* 작은 화면: 사진을 먼저, 도구는 아래로 */
+@media (max-width: 40rem) {
+  .stage {
+    min-height: 12rem;
+    padding: 0.5rem;
+  }
+
+  .picture {
+    max-height: 60vh;
+  }
+
+  .panel {
+    padding: 1.25rem;
+  }
+}

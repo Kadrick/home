@@ -4,13 +4,19 @@
 
 package dbq
 
+import (
+	"database/sql"
+)
+
 type Media struct {
-	ID        string
-	Name      string
-	MimeType  string
-	Type      string
-	Size      int64
-	Sha256    string
-	Path      string
-	CreatedAt string
+	ID         string
+	Name       string
+	MimeType   string
+	Type       string
+	Size       int64
+	Sha256     string
+	Path       string
+	CreatedAt  string
+	SourceID   sql.NullString
+	EditRecipe sql.NullString
 }

@@ -15,6 +15,8 @@ function fakeApi() {
     list: vi.fn(),
     get: vi.fn(),
     remove: vi.fn(),
+    autoAdjust: vi.fn(),
+    saveEdit: vi.fn(),
     contentUrl: () => '',
     health: async () => true,
     upload: (file, options = {}) =>

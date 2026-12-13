@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanst
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type Media, type MediaPage as MediaPageData } from '../api'
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '../components/Icon'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  SlidersIcon,
+  WandIcon,
+} from '../components/Icon'
+import { isEditable } from '../lib/edit/editable'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
 import { displayTitle, formatBytes, formatDateTime, TYPE_LABEL } from '../lib/format'
@@ -162,7 +169,30 @@ export function MediaPage() {
             <dd>
               <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
             </dd>
+            {media.sourceId && (
+              <>
+                <dt>편집본</dt>
+                <dd>
+                  <Link to={mediaHref({ id: media.sourceId })} className={s.sourceLink}>
+                    원본 보기
+                  </Link>
+                </dd>
+              </>
+            )}
           </dl>
+
+          {isEditable(media) && (
+            <div className={s.edit} role="group" aria-label="사진 편집">
+              <Link className="btn" to={`${mediaHref(media)}/edit?auto=1`}>
+                <WandIcon />
+                자동 보정
+              </Link>
+              <Link className="btn" to={`${mediaHref(media)}/edit`}>
+                <SlidersIcon />
+                편집
+              </Link>
+            </div>
+          )}
 
           {confirming ? (
             <div className={s.confirm} role="group" aria-label="삭제 확인">
