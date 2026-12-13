@@ -48,6 +48,12 @@ export interface MediaApi {
   getPublic(id: string, signal?: AbortSignal): Promise<PublicStatus>
   /** true 면 공개(PUT), false 면 공개 취소(DELETE). 사진이 아니면 422 not_publishable */
   setPublic(id: string, value: boolean): Promise<PublicStatus>
+  /** 이 화면이 붙은 서버 종류 (GET /api/site). 공개 서버면 보기 전용 갤러리만 보여줍니다. */
+  site(signal?: AbortSignal): Promise<SiteInfo>
+  /** 공개한 사진 목록, 최근 공개 순 (GET /api/gallery) */
+  galleryList(params: GalleryListParams, signal?: AbortSignal): Promise<GalleryPage>
+  /** 공개한 사진 하나 (GET /api/gallery/{id}). 공개하지 않았으면 404 */
+  galleryItem(id: string, signal?: AbortSignal): Promise<GalleryItem>
 }
 
 export class ApiError extends Error {
@@ -85,4 +91,19 @@ export interface PublicStatus {
   public: boolean
   /** 공개 중일 때만 있습니다 */
   item?: GalleryItem
+}
+
+export interface SiteInfo {
+  /** admin: 관리용 서버(Tailscale), public: 인터넷에 연 읽기 전용 갤러리 서버 */
+  mode: 'admin' | 'public'
+}
+
+export interface GalleryListParams {
+  cursor?: string
+  limit?: number
+}
+
+export interface GalleryPage {
+  items: GalleryItem[]
+  nextCursor: string | null
 }

@@ -28,6 +28,13 @@
   font-size: var(--step--1);
 }
 
+.link {
+  justify-self: start;
+  color: var(--glow);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
 .retry {
   padding: 0;
   border: 0;

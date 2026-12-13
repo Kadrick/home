@@ -4,7 +4,7 @@
 import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
-import { sceneImage } from './mockScenes'
+import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
   UploadCanceledError,
@@ -18,6 +18,8 @@ import type { GalleryItem } from './types'
 interface Entry {
   media: Media
   url: string
+  /** 사진의 가로·세로 픽셀 (공개 갤러리 목업용) */
+  dims?: readonly [number, number]
 }
 
 const MB = 1024 * 1024
@@ -25,7 +27,20 @@ const DAY = 24 * 60 * 60 * 1000
 
 /** 서버가 파생본을 만들 수 있는(=공개할 수 있는) 형식 */
 const PUBLISHABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-const INITIALLY_PUBLIC = ['제주_협재해변.jpg', '여의도_벚꽃길.jpg', '강릉_안목해변_일출.jpg']
+const INITIALLY_PUBLIC = [
+  '서울_야경_남산.jpg',
+  '제주_협재해변.jpg',
+  '여의도_벚꽃길.jpg',
+  '할머니댁_뒷산.jpg',
+  '강릉_안목해변_일출.jpg',
+]
+/** 목업 사진 크기. 갤러리의 줄 맞춤을 확인하려고 세로·파노라마를 섞었습니다. 없으면 4:3 */
+const PHOTO_DIMS: Record<string, readonly [number, number]> = {
+  '서울_야경_남산.jpg': [1200, 1600],
+  '여의도_벚꽃길.jpg': [1200, 1800],
+  '할머니댁_뒷산.jpg': [1800, 1200],
+  '강릉_안목해변_일출.jpg': [2400, 1000],
+}
 
 function seed(now: number): Entry[] {
   const rows: Array<[string, MediaType, string, number, number, string]> = [
@@ -133,17 +148,21 @@ function seed(now: number): Entry[] {
       }),
     ],
   ]
-  return rows.map(([name, type, mimeType, size, daysAgo, url], i) => ({
-    media: {
-      id: `mock-${String(i + 1).padStart(3, '0')}`,
-      name,
-      type,
-      mimeType,
-      size: Math.round(size),
-      createdAt: new Date(now - daysAgo * DAY).toISOString(),
-    },
-    url,
-  }))
+  return rows.map(([name, type, mimeType, size, daysAgo, url], i) => {
+    const dims = type === 'image' ? (PHOTO_DIMS[name] ?? ([1600, 1200] as const)) : undefined
+    return {
+      media: {
+        id: `mock-${String(i + 1).padStart(3, '0')}`,
+        name,
+        type,
+        mimeType,
+        size: Math.round(size),
+        createdAt: new Date(now - daysAgo * DAY).toISOString(),
+      },
+      url: PHOTO_DIMS[name] ? resizeScene(url, PHOTO_DIMS[name]) : url,
+      dims,
+    }
+  })
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -173,8 +192,8 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
   const publish = (entry: Entry, at: number): GalleryItem => {
     const item: GalleryItem = {
       id: entry.media.id,
-      width: 2048,
-      height: 1365,
+      width: entry.dims?.[0] ?? 2048,
+      height: entry.dims?.[1] ?? 1536,
       publishedAt: new Date(at).toISOString(),
       thumbUrl: entry.url,
       imageUrl: entry.url,
@@ -282,6 +301,30 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         )
       }
       return { public: true, item: published.get(id) ?? publish(entry, Date.now()) }
+    },
+
+    async site() {
+      // 목업은 주소에 ?site=public 을 붙이면 공개 서버처럼 보기 전용 갤러리를 띄웁니다.
+      const isPublic =
+        typeof location !== 'undefined' &&
+        new URLSearchParams(location.search).get('site') === 'public'
+      return { mode: isPublic ? 'public' : 'admin' }
+    },
+
+    async galleryList(params, signal) {
+      await delay(latency, signal)
+      const all = [...published.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+      const limit = params.limit ?? 30
+      const start = params.cursor ? Number(params.cursor) : 0
+      const next = start + limit < all.length ? String(start + limit) : null
+      return { items: all.slice(start, start + limit), nextCursor: next }
+    },
+
+    async galleryItem(id, signal) {
+      await delay(latency, signal)
+      const item = published.get(id)
+      if (!item) throw new ApiError(404, 'not_found', '사진을 찾을 수 없어요.')
+      return item
     },
 
     async health() {
