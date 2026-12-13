@@ -543,6 +543,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                     <span>{label}</span>
                     <input
                       className={s.input}
+                      size={1}
                       value={frameTexts[key]}
                       placeholder={placeholder}
                       disabled={busy}
