@@ -3,9 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,14 +14,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
-
-	"github.com/Kadrick/home/backend/internal/db"
-	"github.com/Kadrick/home/backend/internal/httpapi"
-	"github.com/Kadrick/home/backend/internal/media"
-	"github.com/Kadrick/home/backend/internal/webui"
 )
 
 // fakeExec 는 실행할 명령을 기록만 하고, fail 에 든 명령은 실패시킨다.
@@ -323,41 +319,112 @@ func TestParallelStopsOthersWhenOneFails(t *testing.T) {
 	}
 }
 
-// TestSmokeChecksAgainstRealServer 는 smoke 가 확인하는 흐름을 실제 API 핸들러에 대고 돌린다.
-// API 가 바뀌어 smoke 가 깨지면 여기서 먼저 알 수 있다.
-func TestSmokeChecksAgainstRealServer(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	conn, err := db.Open(ctx, filepath.Join(dir, "media.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc, err := media.NewService(conn, filepath.Join(dir, "media"), log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ui := fstest.MapFS{"index.html": {Data: []byte(`<!doctype html><div id="root"></div>`)}}
-	srv := httptest.NewServer(httpapi.New(httpapi.Options{
-		Media: svc, MaxUploadBytes: 1 << 20, Logger: log, WebUI: webui.Handler(ui),
-	}))
-	t.Cleanup(srv.Close)
-
-	var passed []string
-	err = smokeChecks(ctx, srv.Client(), srv.URL, func(format string, a ...any) {
-		passed = append(passed, format)
+// fakeAPI 는 smoke 가 부르는 API 계약(backend/README.md)만 흉내 내는 서버다.
+// 실제 서버와의 확인은 CI 의 dev.sh check(빌드한 실행 파일에 smoke)가 맡는다.
+func fakeAPI(t *testing.T, uiBuilt bool) *httptest.Server {
+	t.Helper()
+	var mu sync.Mutex
+	files := map[string][]byte{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"status":"ok"}`))
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(passed) != 7 {
-		t.Errorf("통과한 단계 %d개: %q", len(passed), passed)
-	}
+	mux.HandleFunc("POST /api/media", func(w http.ResponseWriter, r *http.Request) {
+		f, h, err := r.FormFile("files")
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		b, _ := io.ReadAll(f)
+		mu.Lock()
+		id := "id" + strconv.Itoa(len(files)+1)
+		files[id] = b
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"items": []mediaItem{{ID: id, Name: h.Filename, Type: "other", Size: int64(len(b))}}})
+	})
+	mux.HandleFunc("GET /api/media", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		items := []mediaItem{}
+		for id, b := range files {
+			items = append(items, mediaItem{ID: id, Size: int64(len(b))})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"items": items, "nextCursor": nil})
+	})
+	mux.HandleFunc("/api/media/{id}/content", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		b, ok := files[r.PathValue("id")]
+		mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(b)
+	})
+	mux.HandleFunc("/api/media/{id}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		id := r.PathValue("id")
+		if _, ok := files[id]; !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			delete(files, id)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if uiBuilt {
+			w.Write([]byte(`<!doctype html><div id="root"></div>`))
+		} else {
+			w.Write([]byte(`<h1>웹 화면이 아직 빌드되지 않았습니다</h1>`))
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
 
-	exited := make(chan error)
-	if err := waitHealthy(ctx, srv.Client(), srv.URL, time.Second, exited); err != nil {
-		t.Fatal(err)
+func TestSmokeChecks(t *testing.T) {
+	for _, built := range []bool{true, false} {
+		srv := fakeAPI(t, built)
+		var passed []string
+		err := smokeChecks(context.Background(), srv.Client(), srv.URL, func(format string, a ...any) {
+			passed = append(passed, fmt.Sprintf(format, a...))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(passed) != 7 {
+			t.Errorf("통과한 단계 %d개: %q", len(passed), passed)
+		}
+		if got := strings.Contains(passed[1], "내장되지 않은"); got == built {
+			t.Errorf("built=%v: %q", built, passed[1])
+		}
+		if err := waitHealthy(context.Background(), srv.Client(), srv.URL, time.Second, make(chan error)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSmokeChecksCatchesBrokenUpload(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			http.Error(w, "nope", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	err := smokeChecks(context.Background(), srv.Client(), srv.URL, func(string, ...any) {})
+	if err == nil || !strings.Contains(err.Error(), "POST") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
