@@ -66,11 +66,6 @@ export function setThemePref(next: ThemePref) {
   apply()
 }
 
-/** 다음 설정으로 돌립니다: 시스템 → 밝게 → 어둡게 → 시스템 */
-export function nextThemePref(current: ThemePref): ThemePref {
-  return THEME_PREFS[(THEME_PREFS.indexOf(current) + 1) % THEME_PREFS.length]
-}
-
 function subscribe(fn: () => void) {
   listeners.add(fn)
   return () => listeners.delete(fn)

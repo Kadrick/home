@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { Switch } from '@ark-ui/react/switch'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type Media } from '../api'
 import { useT } from '../i18n'
+import { toaster } from './ui/toaster'
 import s from './PublicToggle.module.css'
 
 /**
@@ -11,7 +13,6 @@ import s from './PublicToggle.module.css'
  */
 export function PublicToggle({ media }: { media: Media }) {
   const t = useT()
-  const labelId = useId()
   const queryClient = useQueryClient()
   const queryKey = ['media', 'public', media.id]
   // 공개를 취소한 직후에만 캐시 안내를 보여 줍니다.
@@ -27,6 +28,7 @@ export function PublicToggle({ media }: { media: Media }) {
       queryClient.setQueryData(queryKey, data)
       void queryClient.invalidateQueries({ queryKey: ['gallery'] })
       setJustHidden(!value)
+      toaster.create({ type: 'success', title: t(value ? 'toast.published' : 'toast.unpublished') })
     },
   })
 
@@ -44,28 +46,24 @@ export function PublicToggle({ media }: { media: Media }) {
   else note = t('public.off')
 
   return (
-    <section className={s.box} aria-labelledby={labelId}>
-      <div className={s.row}>
+    <section className={s.box} aria-label={t('public.title')}>
+      <Switch.Root
+        className={s.row}
+        checked={isPublic}
+        disabled={busy || status.isError}
+        onCheckedChange={(d) => change.mutate(d.checked)}
+      >
         <div>
-          <h2 id={labelId} className={s.title}>
-            {t('public.title')}
-          </h2>
+          <Switch.Label className={s.title}>{t('public.title')}</Switch.Label>
           <p className={s.note} aria-live="polite">
             {note}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          className={s.switch}
-          aria-checked={isPublic}
-          aria-labelledby={labelId}
-          disabled={busy || status.isError}
-          onClick={() => change.mutate(!isPublic)}
-        >
-          <span className={s.knob} />
-        </button>
-      </div>
+        <Switch.Control className={s.switch}>
+          <Switch.Thumb className={s.knob} />
+        </Switch.Control>
+        <Switch.HiddenInput role="switch" />
+      </Switch.Root>
 
       {status.isError && (
         <p className={s.error}>

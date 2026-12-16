@@ -17,5 +17,7 @@ export function useMediaQuery(query: string): boolean {
   )
 }
 
-/** Layout.module.css 의 넓은 화면 기준(56rem)과 같습니다. */
-export const WIDE_QUERY = '(min-width: 56rem)'
+/** 왼쪽 막대가 생기는 폭 (태블릿 이상). Layout.module.css 와 같은 값. */
+export const SIDEBAR_QUERY = '(min-width: 48rem)'
+/** 사이드바를 펼칠 수 있는 폭 (데스크톱). */
+export const DESKTOP_QUERY = '(min-width: 80rem)'

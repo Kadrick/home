@@ -14,6 +14,7 @@ export const ko = {
   'common.view': '보기',
   'common.none': '없음',
   'common.notFoundTab': '찾을 수 없음',
+  'common.close': '닫기',
 
   'app.offline': '서버에 연결하지 못했어요.',
 
@@ -35,13 +36,12 @@ export const ko = {
   'status.offline': '서버에 연결할 수 없어요',
   'status.checking': '서버 확인 중',
 
+  'settings.title': '설정',
   'settings.theme': '화면 테마',
   'settings.language': '언어',
   'theme.system': '시스템',
   'theme.light': '밝게',
   'theme.dark': '어둡게',
-  'theme.cycle': '화면 테마: {name} (눌러서 바꾸기)',
-  'lang.cycle': '언어: {name} (눌러서 바꾸기)',
 
   'type.video': '영상',
   'type.image': '사진',
@@ -53,6 +53,13 @@ export const ko = {
   'date.daysAgo': '{n}일 전',
   'date.unknown': '날짜 없음',
 
+  'toast.uploaded': '{n}개를 올렸어요',
+  'toast.uploadFailed': '올리지 못했어요: {name}',
+  'toast.viewLibrary': '보관함 보기',
+  'toast.deleted': '삭제했어요',
+  'toast.published': '갤러리에 공개했어요',
+  'toast.unpublished': '공개를 취소했어요',
+
   'library.title': '보관함',
   'library.loadFailed': '보관함을 불러오지 못했어요. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요.',
   'library.emptyType': '{type} 항목이 아직 없어요.',
@@ -62,6 +69,7 @@ export const ko = {
   'library.countAll': '모두',
   'library.count': '{label} {n}개',
   'library.views': '보기 방식',
+  'library.zoom': '썸네일 크기',
   'library.grid': '격자로 보기',
   'library.list': '목록으로 보기',
   'library.filters': '종류별 보기',
@@ -121,7 +129,7 @@ export const ko = {
   'media.editGroup': '사진 편집',
   'media.autoFix': '자동 보정',
   'media.edit': '편집',
-  'media.confirmGroup': '삭제 확인',
+  'media.confirmTitle': '이 파일을 삭제할까요?',
   'media.confirmText': '삭제하면 서버에서 원본까지 지워지고 되돌릴 수 없어요.',
   'media.deleteFailed': '삭제하지 못했어요. 다시 시도하세요.',
   'media.deleting': '삭제하는 중',

@@ -23,3 +23,12 @@ if (typeof URL.createObjectURL !== 'function') {
   URL.createObjectURL = () => `blob:test/${++n}`
   URL.revokeObjectURL = () => {}
 }
+
+// jsdom 에는 ResizeObserver 가 없습니다. Ark UI(팝오버·툴팁 위치 계산)가 열릴 때 부르므로 빈 구현을 둡니다.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}

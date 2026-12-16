@@ -1,0 +1,414 @@
+/*
+ * Ark UI 부품의 모양. Ark 는 모양 없이 동작만 주고 data-part / data-state 같은 속성을 붙여 줍니다.
+ * 열리고 닫힐 때는 data-state 에 맞춘 짧은 애니메이션을 씁니다 (닫힘이 열림보다 빠르게).
+ */
+
+/* ---------- 아이콘 버튼 ---------- */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: none;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.iconButton:hover,
+.iconButton[data-state='open'] {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+.iconButtonWide {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0 0.85rem;
+}
+
+/* ---------- 말풍선 ---------- */
+.tip {
+  z-index: 70;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--raised);
+  color: var(--text);
+  font-size: var(--step--1);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+.tip[data-state='open'] {
+  animation: pop-in 0.14s var(--ease-out);
+}
+
+.tip[data-state='closed'] {
+  animation: pop-out 0.08s ease-in forwards;
+}
+
+/* ---------- 고르기 버튼 묶음 ---------- */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+
+.segIndicator {
+  z-index: 0;
+  width: var(--width);
+  height: var(--height);
+  border-radius: 0.45rem;
+  background: var(--raised);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    inset 0 0 0 1px var(--overlay);
+  transition-duration: 0.28s;
+  transition-timing-function: var(--ease-out);
+}
+
+.segItem {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2.1rem;
+  padding: 0 0.75rem;
+  border-radius: 0.45rem;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s ease;
+}
+
+.segmented[data-size='sm'] .segItem {
+  height: 1.85rem;
+  padding: 0 0.55rem;
+}
+
+.segItem:hover,
+.segItem[data-state='checked'] {
+  color: var(--text);
+}
+
+.segItem[data-focus-visible] {
+  outline: 2px solid var(--glow);
+  outline-offset: 1px;
+}
+
+.segText,
+.segContent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* ---------- 설정 팝오버 ---------- */
+.popover {
+  z-index: 60;
+  display: grid;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform-origin: var(--transform-origin);
+}
+
+.popover[data-state='open'] {
+  animation: pop-in 0.18s var(--ease-out);
+}
+
+.popover[data-state='closed'] {
+  animation: pop-out 0.1s ease-in forwards;
+}
+
+.popoverTitle {
+  font-size: var(--step-0);
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.fieldLabel {
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+/* ---------- 확인 창 ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.backdrop[data-state='open'] {
+  animation: fade-in 0.2s ease-out;
+}
+
+.backdrop[data-state='closed'] {
+  animation: fade-out 0.12s ease-in forwards;
+}
+
+.positioner {
+  position: fixed;
+  inset: 0;
+  z-index: 81;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.dialog {
+  width: min(26rem, 100%);
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.dialog[data-state='open'] {
+  animation: dialog-in 0.24s var(--ease-out);
+}
+
+.dialog[data-state='closed'] {
+  animation: pop-out 0.12s ease-in forwards;
+}
+
+.dialogTitle {
+  font-size: var(--step-1);
+  font-weight: 700;
+}
+
+.dialogDesc {
+  margin-top: 0.5rem;
+  color: var(--text-soft);
+}
+
+.dialogError {
+  margin-top: 0.75rem;
+  color: var(--danger);
+  font-size: var(--step--1);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+/* ---------- 알림 ---------- */
+.toaster {
+  z-index: 90;
+}
+
+/* 휴대폰: 아래 탭 막대 위로 띄웁니다. */
+@media (max-width: 47.99rem) {
+  .toaster {
+    margin-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 0.85rem 0.85rem 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  /* Ark 가 겹침·순서에 맞춰 넣어 주는 값 */
+  translate: var(--x) var(--y);
+  scale: var(--scale);
+  z-index: var(--z-index);
+  height: var(--height);
+  opacity: var(--opacity);
+  will-change: translate, opacity, scale;
+  transition:
+    translate 0.4s var(--ease-out),
+    scale 0.4s var(--ease-out),
+    opacity 0.4s var(--ease-out),
+    height 0.4s var(--ease-out);
+}
+
+.toastIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: rgb(95 208 143 / 0.16);
+  color: var(--success);
+}
+
+.toast[data-type='error'] .toastIcon {
+  background: rgb(255 138 128 / 0.16);
+  color: var(--danger);
+}
+
+.toastBody {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.15rem;
+}
+
+.toastTitle {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.toastDesc {
+  margin-top: 0.15rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.toastAction {
+  flex: none;
+  align-self: center;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--step--1);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toastClose {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.toastClose:hover {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+/* ---------- 슬라이더 ---------- */
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text-soft);
+}
+
+.sliderControl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 7.5rem;
+  height: 1.5rem;
+}
+
+.sliderTrack {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.sliderRange {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-soft);
+}
+
+.sliderThumb {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--room);
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: grab;
+  transition: scale 0.12s ease;
+}
+
+.sliderThumb:hover,
+.sliderThumb[data-dragging] {
+  scale: 1.15;
+}
+
+.sliderThumb:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    translate: 0 8px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}

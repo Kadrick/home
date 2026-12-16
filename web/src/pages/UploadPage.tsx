@@ -5,6 +5,7 @@ import { parseShareParam, takeSharedFiles } from '../pwa/sharedFiles'
 import { UploadList } from '../components/UploadList'
 import { useUploadQueue, useUploads } from '../upload-queue/context'
 import { translate, useT } from '../i18n'
+import { PageToolbar } from '../components/PageToolbar'
 import p from './Page.module.css'
 
 /**
@@ -61,10 +62,15 @@ export function UploadPage() {
   return (
     <div className={`${p.page} ${p.narrow}`}>
       <title>{`${t('upload.title')} - home`}</title>
-      <div className={p.head}>
-        <h1 className={p.title}>{t('upload.title')}</h1>
-        <p className={p.lede}>{t('upload.lede')}</p>
-      </div>
+      <PageToolbar
+        start={
+          <div>
+            <h1 className={p.title}>{t('upload.title')}</h1>
+            <p className={p.subtitle}>{t('upload.lede')}</p>
+          </div>
+        }
+      />
+      <div style={{ height: '0.75rem' }} />
 
       {shareNote && (
         <p className={p.notice} role="status" style={{ marginBottom: '1.25rem' }}>

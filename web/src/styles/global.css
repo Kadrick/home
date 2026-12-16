@@ -43,8 +43,15 @@
   --step-3: 2.4414rem;
   --step-4: clamp(2.2rem, 4.6vw, 3.6rem);
 
-  --gutter: clamp(1rem, 4vw, 3.5rem);
+  /* 화면 가장자리 여백: 휴대폰 1rem → 4K 3rem */
+  --gutter: clamp(1rem, 2.4vw, 3rem);
   --radius: 0.625rem;
+  --radius-sm: 0.375rem;
+  --radius-lg: 0.875rem;
+  /* 위쪽 도구 막대 높이 (상세·편집 화면이 남은 높이를 계산할 때 씀) */
+  --toolbar-h: 4rem;
+  --overlay: rgb(var(--ink-rgb) / 0.06);
+  --overlay-strong: rgb(var(--ink-rgb) / 0.1);
 
   color-scheme: dark;
 }
@@ -80,6 +87,25 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+}
+
+/*
+ * 화면 폭 기준 (Layout.module.css 등에서 같은 값을 씁니다)
+ *   휴대폰  ~47.99rem : 위 막대 + 아래 탭 막대
+ *   태블릿  48rem~    : 왼쪽 아이콘 막대
+ *   데스크톱 80rem~   : 왼쪽 사이드바(접을 수 있음)
+ *   4K      150rem~   : 글자·간격을 조금 키워 큰 화면에서도 작아 보이지 않게
+ */
+@media (min-width: 150rem) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 200rem) {
+  html {
+    font-size: 125%;
+  }
 }
 
 body {

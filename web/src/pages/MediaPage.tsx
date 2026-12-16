@@ -7,6 +7,7 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   SlidersIcon,
+  TrashIcon,
   WandIcon,
 } from '../components/Icon'
 import { isEditable } from '../lib/edit/editable'
@@ -17,6 +18,10 @@ import { displayTitle, formatBytes, formatDateTime, splitName, typeLabel } from 
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 import { PublicToggle } from '../components/PublicToggle'
+import { PageToolbar } from '../components/PageToolbar'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Tip } from '../components/ui/Tip'
+import { toaster } from '../components/ui/toaster'
 
 /** 보관함에서 불러 둔 목록을 기준으로 앞뒤 항목을 찾습니다. 바로 들어온 경우에는 없습니다. */
 function useNeighbors(id: string, from: string) {
@@ -85,8 +90,10 @@ export function MediaPage() {
   const remove = useMutation({
     mutationFn: () => api.remove(id),
     onSuccess: async () => {
+      setConfirming(false)
       queryClient.removeQueries({ queryKey: ['media', 'item', id] })
       await queryClient.invalidateQueries({ queryKey: ['media', 'list'] })
+      toaster.create({ type: 'success', title: t('toast.deleted') })
       void navigate('/', { replace: true })
     },
   })
@@ -114,38 +121,44 @@ export function MediaPage() {
   })
 
   const top = (
-    <div className={s.top}>
-      <Link to={from === 'all' ? '/' : `/?type=${from}`} className={s.back}>
-        <ChevronLeftIcon />
-        {t('media.back')}
-      </Link>
-      {(prev || next) && (
-        <div className={s.steps}>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={!prev}
-            onClick={() => go(prev)}
-            aria-label={t('media.prevItem')}
-            title={`${t('media.prevItem')} (←)`}
-          >
-            <ChevronLeftIcon size={16} />
-            <span className={s.stepLabel}>{t('media.prev')}</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={!next}
-            onClick={() => go(next)}
-            aria-label={t('media.nextItem')}
-            title={`${t('media.nextItem')} (→)`}
-          >
-            <span className={s.stepLabel}>{t('media.next')}</span>
-            <ChevronRightIcon size={16} />
-          </button>
-        </div>
-      )}
-    </div>
+    <PageToolbar
+      start={
+        <Link to={from === 'all' ? '/' : `/?type=${from}`} className={s.back}>
+          <ChevronLeftIcon />
+          {t('media.back')}
+        </Link>
+      }
+      end={
+        (prev || next) && (
+          <div className={s.steps}>
+            <Tip label={`${t('media.prevItem')} (←)`}>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={!prev}
+                onClick={() => go(prev)}
+                aria-label={t('media.prevItem')}
+              >
+                <ChevronLeftIcon size={16} />
+                <span className={s.stepLabel}>{t('media.prev')}</span>
+              </button>
+            </Tip>
+            <Tip label={`${t('media.nextItem')} (→)`}>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={!next}
+                onClick={() => go(next)}
+                aria-label={t('media.nextItem')}
+              >
+                <span className={s.stepLabel}>{t('media.next')}</span>
+                <ChevronRightIcon size={16} />
+              </button>
+            </Tip>
+          </div>
+        )
+      }
+    />
   )
 
   if (query.isPending) {
@@ -234,42 +247,36 @@ export function MediaPage() {
             </div>
           )}
 
-          {confirming ? (
-            <div className={s.confirm} role="group" aria-label={t('media.confirmGroup')}>
-              <p>{t('media.confirmText')}</p>
-              {remove.isError && <p className={s.error}>{t('media.deleteFailed')}</p>}
-              <div className={s.confirmActions}>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-small"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate()}
-                >
-                  {remove.isPending ? t('media.deleting') : t('common.delete')}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-small"
-                  disabled={remove.isPending}
-                  onClick={() => setConfirming(false)}
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className={s.actions}>
-              {src && (
-                <a className="btn btn-primary" href={src} download={media.name}>
-                  <DownloadIcon />
-                  {t('media.download')}
-                </a>
-              )}
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>
-                {t('common.delete')}
-              </button>
-            </div>
-          )}
+          <div className={s.actions}>
+            {src && (
+              <a className="btn btn-primary" href={src} download={media.name}>
+                <DownloadIcon />
+                {t('media.download')}
+              </a>
+            )}
+            <button
+              type="button"
+              className={`btn btn-quiet ${s.deleteButton}`}
+              onClick={() => {
+                remove.reset()
+                setConfirming(true)
+              }}
+            >
+              <TrashIcon size={17} />
+              {t('common.delete')}
+            </button>
+          </div>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={(open) => !remove.isPending && setConfirming(open)}
+            title={t('media.confirmTitle')}
+            description={t('media.confirmText')}
+            confirmLabel={remove.isPending ? t('media.deleting') : t('common.delete')}
+            cancelLabel={t('common.cancel')}
+            busy={remove.isPending}
+            error={remove.isError ? t('media.deleteFailed') : null}
+            onConfirm={() => remove.mutate()}
+          />
           {media.type === 'image' && <PublicToggle media={media} />}
 
           {(prev || next) && (

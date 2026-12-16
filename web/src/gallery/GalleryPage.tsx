@@ -3,7 +3,7 @@ import { Link, useOutlet } from 'react-router'
 import { itemWidth, justify, targetRowHeight } from './justify'
 import { useElementWidth, useGalleryList } from './useGallery'
 import { useT } from '../i18n'
-import { SettingsControls } from '../components/SettingsControls'
+import { SettingsMenu } from '../components/SettingsMenu'
 import s from './GalleryPage.module.css'
 
 export interface GalleryLinkState {
@@ -111,7 +111,7 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
           <p className={s.count}>{t('gallery.count', { n: items.length })}</p>
         )}
         <div className={s.headTools}>
-          <SettingsControls variant="compact" />
+          <SettingsMenu />
         </div>
       </header>
       <main className={s.wall}>

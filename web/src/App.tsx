@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router'
 import { api, ApiError } from './api'
 import { getRouter } from './router'
 import { useT } from './i18n'
+import { AppToaster } from './components/ui/AppToaster'
 import s from './App.module.css'
 
 /**
@@ -32,5 +33,10 @@ export function App() {
     )
   }
 
-  return <RouterProvider router={getRouter(site.data?.mode ?? 'admin')} />
+  return (
+    <>
+      <RouterProvider router={getRouter(site.data?.mode ?? 'admin')} />
+      <AppToaster />
+    </>
+  )
 }

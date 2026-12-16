@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
@@ -78,25 +78,35 @@ describe('사이드바 접기', () => {
     const first = renderApp(api, '/')
     const collapse = screen.getByRole('button', { name: '사이드바 접기' })
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
-    // 펼친 사이드바는 테마·언어를 고르기 버튼으로 보여줍니다.
-    expect(screen.getByRole('radio', { name: '어둡게' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '보관함' })).toHaveTextContent('보관함')
 
     await user.click(collapse)
     const expand = screen.getByRole('button', { name: '사이드바 펼치기' })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     const library = screen.getByRole('link', { name: '보관함' })
     expect(library).toHaveAttribute('aria-label', '보관함')
-    expect(library).not.toHaveTextContent('보관함')
+    await vi.waitFor(() => expect(library).not.toHaveTextContent('보관함'))
     expect(localStorage.getItem('home-sidebar')).toBe('closed')
-    // 접힌 사이드바는 눌러서 돌리는 작은 버튼
-    expect(screen.queryByRole('radio', { name: '어둡게' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^화면 테마:/ })).toBeInTheDocument()
+    // 아이콘만 남은 설정 버튼
+    expect(screen.getByRole('button', { name: '설정' })).not.toHaveTextContent('설정')
 
     first.unmount()
     renderApp(api, '/')
     await user.click(screen.getByRole('button', { name: '사이드바 펼치기' }))
     expect(screen.getByRole('link', { name: '보관함' })).toHaveTextContent('보관함')
     expect(localStorage.getItem('home-sidebar')).toBe('open')
+  })
+
+  it('태블릿 폭에서는 늘 아이콘 막대이고, 마우스를 올리면 이름 말풍선이 뜬다', async () => {
+    pretendScreen('tablet')
+    const user = userEvent.setup()
+    renderApp(api, '/')
+    expect(screen.queryByRole('button', { name: /사이드바/ })).not.toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' })
+    const upload = within(nav).getByRole('link', { name: '올리기' })
+    expect(upload).not.toHaveTextContent('올리기')
+    await user.hover(upload)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('올리기')
   })
 
   it('휴대폰 폭에서는 접어 둔 설정이 있어도 메뉴 이름이 늘 보인다', () => {

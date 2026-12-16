@@ -1,22 +1,21 @@
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
 .back {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
   min-height: 2.5rem;
+  margin-left: -0.4rem;
+  padding: 0 0.6rem 0 0.4rem;
+  border-radius: 0.5rem;
   color: var(--text-soft);
   font-weight: 600;
   text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .back:hover {
+  background: var(--overlay);
   color: var(--text);
 }
 
@@ -25,15 +24,42 @@
   gap: 0.5rem;
 }
 
+/*
+ * 사진과 정보 패널.
+ * 넓은 화면(64rem~)에서는 사진이 남은 화면 높이를 꽉 채우고, 패널은 오른쪽에 붙어 안쪽만 스크롤합니다.
+ * 그보다 좁으면 사진 아래에 패널이 옵니다.
+ */
 .layout {
+  --stage-h: min(70vh, 70dvh);
   display: grid;
-  gap: 1.75rem;
+  gap: 1.5rem;
+  padding-top: 0.5rem;
 }
 
 @media (min-width: 64rem) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 19rem;
+    --stage-h: calc(100dvh - var(--toolbar-h) - 6rem);
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 22vw, 27rem);
     align-items: start;
+    gap: clamp(1.25rem, 2vw, 2.5rem);
+  }
+
+  /* 사진 둘레는 색 없는 어두운 판. 사진 색을 판단하기 쉽게 합니다. */
+  .viewer {
+    --stage-min: var(--stage-h);
+    position: sticky;
+    top: var(--toolbar-h);
+    padding: clamp(0.75rem, 1.5vw, 1.5rem);
+    border-radius: var(--radius-lg);
+    background: var(--room-deep);
+  }
+
+  .panel {
+    position: sticky;
+    top: var(--toolbar-h);
+    max-height: var(--stage-h);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 
@@ -41,15 +67,16 @@
   display: grid;
   gap: 1.5rem;
   padding: 1.5rem;
-  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+  scrollbar-width: thin;
 }
 
 .name {
-  font-family: var(--font-title);
   font-size: var(--step-2);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
@@ -94,17 +121,8 @@
   gap: 0.6rem;
 }
 
-.confirm {
-  display: grid;
-  gap: 0.85rem;
-  padding: 1rem;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-}
-
-.confirmActions {
-  display: flex;
-  gap: 0.6rem;
+.deleteButton:hover {
+  color: var(--danger);
 }
 
 .error {
@@ -138,10 +156,6 @@
 
 /* 휴대폰: 미디어를 화면 폭 끝까지, 이전/다음은 아이콘 버튼으로 */
 @media (max-width: 39.99rem) {
-  .top {
-    margin-bottom: 0.75rem;
-  }
-
   .stepLabel {
     position: absolute;
     width: 1px;

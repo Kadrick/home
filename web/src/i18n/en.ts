@@ -12,6 +12,7 @@ export const en: Messages = {
   'common.view': 'View',
   'common.none': 'None',
   'common.notFoundTab': 'Not found',
+  'common.close': 'Close',
 
   'app.offline': 'Could not reach the server.',
 
@@ -33,13 +34,12 @@ export const en: Messages = {
   'status.offline': 'Cannot reach the server',
   'status.checking': 'Checking server',
 
+  'settings.title': 'Settings',
   'settings.theme': 'Theme',
   'settings.language': 'Language',
   'theme.system': 'System',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
-  'theme.cycle': 'Theme: {name} (click to change)',
-  'lang.cycle': 'Language: {name} (click to change)',
 
   'type.video': 'Video',
   'type.image': 'Photo',
@@ -51,6 +51,13 @@ export const en: Messages = {
   'date.daysAgo': (p: Params) => `${plural(p.n, 'day', 'days')} ago`,
   'date.unknown': 'No date',
 
+  'toast.uploaded': (p: Params) => `Uploaded ${plural(p.n, 'file', 'files')}`,
+  'toast.uploadFailed': 'Could not upload {name}',
+  'toast.viewLibrary': 'View library',
+  'toast.deleted': 'Deleted',
+  'toast.published': 'Published to gallery',
+  'toast.unpublished': 'Removed from gallery',
+
   'library.title': 'Library',
   'library.loadFailed':
     'Could not load the library. Check that the server is running and try again.',
@@ -61,6 +68,7 @@ export const en: Messages = {
   'library.countAll': 'All',
   'library.count': '{label} · {n}',
   'library.views': 'View mode',
+  'library.zoom': 'Thumbnail size',
   'library.grid': 'Grid view',
   'library.list': 'List view',
   'library.filters': 'Filter by type',
@@ -119,7 +127,7 @@ export const en: Messages = {
   'media.editGroup': 'Photo editing',
   'media.autoFix': 'Auto enhance',
   'media.edit': 'Edit',
-  'media.confirmGroup': 'Confirm delete',
+  'media.confirmTitle': 'Delete this file?',
   'media.confirmText': 'Deleting removes the original from the server. This cannot be undone.',
   'media.deleteFailed': 'Could not delete. Please try again.',
   'media.deleting': 'Deleting',
