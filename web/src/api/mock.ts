@@ -436,7 +436,7 @@ async function renderMockEdit(src: string, recipe: EditRecipe): Promise<string |
     }
     let out = canvas
     if (recipe.frame) {
-      await loadFrameFonts()
+      await loadFrameFonts(recipe.frame.font)
       out = document.createElement('canvas')
       if (!drawFrame(out, canvas.width, canvas.height, recipe.frame, 1, canvas)) return null
     }

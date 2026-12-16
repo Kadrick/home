@@ -161,12 +161,18 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   "flipH": false,
   "crop": { "x": 0.1, "y": 0, "width": 0.8, "height": 1 },
   "adjust": { "brightness": 0.1, "contrast": 0.2, "saturation": 0.1, "warmth": -0.05 },
-  "frame": { "style": "classic", "background": "white", "camera": "Sony ILCE-7M4", "lens": "FE 24-70mm F2.8 GM II", "settings": "35mm  f/2.8  1/250s  ISO 200" }
+  "frame": { "background": "white", "position": "bottom", "align": "center", "padding": 1, "camera": "Sony ILCE-7M4", "lens": "FE 24-70mm F2.8 GM II", "settings": "35mm  f/2.8  1/250s  ISO 200", "font": "barlow", "textScale": 1 }
 }
 ```
 
 - 적용 순서: EXIF 방향 바로잡기 → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 색 보정 → EXIF 프레임.
-- `frame`(선택): 사진 둘레에 여백을 두고 촬영 정보를 적습니다. `style`은 `classic`(아래 가운데 두 줄) 또는 `split`(아래 띠 왼쪽 카메라·렌즈, 오른쪽 촬영 값), `background`는 `white`/`black`. 글자는 웹이 사진의 EXIF로 채워 보내고 사용자가 고칠 수 있습니다. 글꼴은 Go 글꼴(웹 미리보기도 같은 파일)이라 영문·숫자·기호만 찍히고 한글 등은 빠집니다. 배치 계산은 `web/src/lib/edit/frame.ts`와 같습니다.
+- `frame`(선택): 사진 둘레에 테두리를 두고 촬영 정보를 적습니다.
+  - `background`(프레임 종류): `white`, `black`, `none`. `none`은 테두리 없이 사진 가장자리를 살짝 어둡게 하고 그 위에 흰 글자를 얹습니다.
+  - `position`(정보 위치): `bottom`(기본, 사진 아래 띠), `top`(사진 위 띠), `none`(글자 없이 테두리만). 테두리도 글자도 없는 조합은 `invalid_edit`입니다.
+  - `align`(정렬): `center`(기본), `left`, `right`, `split`(왼쪽 카메라·렌즈, 오른쪽 촬영 값). 예전 `style`(`classic`=center, `split`)도 `align`이 없을 때 읽습니다.
+  - `padding`(테두리 두께 배율): `0~3`, 기본 1(사진 긴 변의 3%). 0이면 테두리 없이 글자 띠만 붙습니다.
+  - `font`는 `barlow`(기본)·`serif`(Crimson Text)·`mono`(IBM Plex Mono)·`go`, `textScale`은 글자 크기 배율 `0.5~2`(기본 1, 글자는 사진 긴 변의 1.6%·1.25%이고 띠 높이도 같이 바뀜).
+  - 글자는 웹이 사진의 EXIF로 채워 보내고 사용자가 고칠 수 있습니다. 글꼴 파일은 `internal/imageedit/fonts/`와 `web/src/assets/fonts/`에 같은 파일이 있고(테스트로 확인), 영문·숫자·기호만 찍히고 한글 등은 빠집니다. 배치 계산은 `web/src/lib/edit/frame.ts`와 같습니다.
 - `adjust` 값은 모두 `-1~1`, `0`이면 그대로. 색 계산식은 웹 미리보기(`web/src/lib/edit/colorMatrix.ts`)와 같아서 미리보기와 저장 결과의 색이 같습니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
