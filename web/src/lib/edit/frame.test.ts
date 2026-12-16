@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EditFrame, Media } from '../../api/types'
-import { defaultFrameText, frameText, layoutFrame } from './frame'
+import { defaultFrameText, frameHasEffect, frameText, layoutFrame } from './frame'
 
 // 서버(frame_test.go)와 같은 가짜 너비: 글자 수 x 크기 x 0.5
 const fakeMeasure = (text: string, _bold: boolean, size: number) => [...text].length * size * 0.5
@@ -62,6 +62,63 @@ describe('EXIF 프레임', () => {
     expect(l.texts[0]).toMatchObject({ align: 'left', x: 90 })
     expect(l.texts[2]).toMatchObject({ align: 'right', x: 2090 })
     expect(l.texts[1].secondary).toBe(true)
+  })
+
+  it('위치·정렬·테두리 옵션 (서버 TestLayoutFrameOptions 와 같은 값)', () => {
+    const base: EditFrame = {
+      background: 'white',
+      camera: 'Sony ILCE-7M4',
+      lens: '',
+      settings: '35mm  f/2.8  1/250s  ISO 200',
+    }
+    const at = (edit: Partial<EditFrame>) =>
+      layoutFrame(3000, 2000, { ...base, ...edit }, fakeMeasure)
+
+    const legacy = at({ style: 'split' })
+    expect(legacy.outH).toBe(at({ align: 'split' }).outH)
+    expect(legacy.texts[1].align).toBe('right')
+
+    const top = at({ position: 'top' })
+    expect(top).toMatchObject({ outW: 3180, outH: 2312, photoX: 90, photoY: 222 })
+    expect(top.texts[0].y).toBeCloseTo(2183.525 - 2090, 9)
+    expect(top.texts[1].y).toBeCloseTo(2249.375 - 2090, 9)
+
+    expect(at({ align: 'left' }).texts[0]).toMatchObject({ x: 90, align: 'left' })
+    expect(at({ align: 'right' }).texts[0]).toMatchObject({ x: 3090, align: 'right' })
+
+    // 테두리 없음: 사진 크기 그대로, 글자 띠를 사진 안쪽에 얹고 그 자리를 어둡게
+    const over = at({ background: 'none' })
+    expect(over).toMatchObject({ outW: 3000, outH: 2000, photoX: 0, photoY: 0 })
+    expect(over.texts[0].x).toBe(1500)
+    expect(over.texts[0].y).toBeCloseTo(1778 + 93.525, 9)
+    expect(over.scrim?.from).toBeCloseTo(2000 - 222 * 1.6, 9)
+    expect(over.scrim?.to).toBe(2000)
+    const overTop = at({ background: 'none', position: 'top', align: 'left' })
+    expect(overTop.texts[0].y).toBeCloseTo(93.525, 9)
+    expect(overTop.texts[0].x).toBe(90)
+    expect(overTop.scrim?.from).toBeCloseTo(222 * 1.6, 9)
+    expect(overTop.scrim?.to).toBe(0)
+
+    const thin = at({ padding: 0 })
+    expect(thin).toMatchObject({ outW: 3000, outH: 2222, photoY: 0 })
+    expect(thin.texts[0].x).toBe(1500)
+    expect(thin.texts[0].y).toBeCloseTo(2000 + 93.525, 9)
+    expect(at({ padding: 0, align: 'left' }).texts[0].x).toBe(90)
+    const wide = at({ padding: 2, align: 'right' })
+    expect(wide).toMatchObject({ outW: 3360, outH: 2000 + 180 + 222, photoX: 180 })
+    expect(wide.texts[0].x).toBe(3180)
+
+    const plain = at({ position: 'none' })
+    expect(plain).toMatchObject({ outW: 3180, outH: 2180, photoY: 90, texts: [] })
+    expect(plain.scrim).toBeUndefined()
+  })
+
+  it('테두리도 글자도 없으면 효과 없음', () => {
+    const f: EditFrame = { background: 'none', camera: '', lens: '', settings: '' }
+    expect(frameHasEffect(f)).toBe(true)
+    expect(frameHasEffect({ ...f, position: 'none' })).toBe(false)
+    expect(frameHasEffect({ ...f, background: 'white', position: 'none' })).toBe(true)
+    expect(frameHasEffect({ ...f, background: 'white', position: 'none', padding: 0 })).toBe(false)
   })
 
   it('EXIF 로 기본 글자를 만든다', () => {

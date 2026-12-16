@@ -40,9 +40,14 @@ export interface MediaExif {
 
 /** 사진 둘레에 촬영 정보를 적는 프레임. 글자는 영문·숫자·기호만 (서버 글꼴에 있는 글자) */
 export interface EditFrame {
-  /** classic: 사진 아래 가운데 두 줄, split: 아래 띠 왼쪽 카메라·렌즈 / 오른쪽 촬영 값 */
-  style: 'classic' | 'split'
-  background: 'white' | 'black'
+  /** 프레임 종류. none 은 테두리 없이 사진 위에 글자를 얹습니다 */
+  background: FrameBackground
+  /** 촬영 정보 위치. 없으면 bottom, none 은 글자 없이 테두리만 */
+  position?: FramePosition
+  /** 글자 정렬. 없으면 center. split 은 왼쪽 카메라·렌즈 / 오른쪽 촬영 값 */
+  align?: FrameAlign
+  /** 예전 값(classic=center, split=split). align 이 없을 때만 씁니다 */
+  style?: 'classic' | 'split'
   camera: string
   lens: string
   settings: string
@@ -50,7 +55,13 @@ export interface EditFrame {
   font?: FrameFont
   /** 글자 크기 배율 0.5~2. 없으면 1 */
   textScale?: number
+  /** 테두리 두께 배율 0~3. 없으면 1(긴 변의 3%) */
+  padding?: number
 }
+
+export type FrameBackground = 'white' | 'black' | 'none'
+export type FramePosition = 'bottom' | 'top' | 'none'
+export type FrameAlign = 'center' | 'left' | 'right' | 'split'
 
 export type FrameFont = 'barlow' | 'go' | 'serif' | 'mono'
 

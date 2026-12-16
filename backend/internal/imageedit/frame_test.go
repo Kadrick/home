@@ -41,6 +41,24 @@ func TestFrameValidate(t *testing.T) {
 		{Style: FrameSplit, Background: "black", Font: "comic"},
 		{Style: FrameSplit, Background: "black", TextScale: 3},
 		{Style: FrameSplit, Background: "black", TextScale: 0.2},
+		{Background: "red"},
+		{Background: "white", Position: "left"},
+		{Background: "white", Align: "justify"},
+		{Background: "white", Padding: ptr(-1)},
+		{Background: "white", Padding: ptr(3.5)},
+		{Background: "white", Padding: ptr(math.NaN())},
+		{Background: "none", Position: "none"},                   // 아무것도 없음
+		{Background: "black", Position: "none", Padding: ptr(0)}, // 테두리 0 에 글자 없음
+	}
+	good := []Frame{
+		{Background: "none", Position: "top", Align: "left"},
+		{Background: "black", Position: "none"},
+		{Background: "white", Position: "bottom", Align: "split", Padding: ptr(0)},
+	}
+	for i, f := range good {
+		if err := (Recipe{Frame: &f}).Validate(); err != nil {
+			t.Errorf("good[%d]: %v", i, err)
+		}
 	}
 	for i, f := range bad {
 		if err := (Recipe{Frame: &f}).Validate(); !errors.Is(err, ErrInvalidRecipe) {
@@ -48,6 +66,8 @@ func TestFrameValidate(t *testing.T) {
 		}
 	}
 }
+
+func ptr(v float64) *float64 { return &v }
 
 // 웹(frame.test.ts)과 같은 배치 값을 확인한다. 글자 너비는 "글자 수 x 크기 x 0.5" 로 단순화.
 func fakeMeasure(text string, bold bool, size float64) float64 {
@@ -92,6 +112,71 @@ func TestLayoutFrameShared(t *testing.T) {
 	}
 	if !s.Texts[1].Secondary || s.Texts[1].Size >= s.Texts[0].Size {
 		t.Errorf("lens = %+v", s.Texts[1])
+	}
+}
+
+// 위치·정렬·테두리 옵션. 기준 값은 TestLayoutFrameShared 의 classic 3000x2000 (띠 222, 테두리 90).
+func TestLayoutFrameOptions(t *testing.T) {
+	base := Frame{Background: "white", Camera: "Sony ILCE-7M4", Settings: "35mm  f/2.8  1/250s  ISO 200"}
+	with := func(edit func(*Frame)) frameLayout {
+		f := base
+		edit(&f)
+		return layoutFrame(3000, 2000, f, fakeMeasure)
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+	// 예전 style 값은 align 으로 읽는다.
+	legacy := with(func(f *Frame) { f.Style = FrameSplit })
+	split := with(func(f *Frame) { f.Align = FrameAlignSplit })
+	if legacy.OutH != split.OutH || legacy.Texts[1].Align != "right" {
+		t.Errorf("legacy split = %+v", legacy)
+	}
+
+	top := with(func(f *Frame) { f.Position = FramePosTop })
+	if top.OutW != 3180 || top.OutH != 2312 || top.PhotoX != 90 || top.PhotoY != 222 {
+		t.Fatalf("top = %+v", top)
+	}
+	if !near(top.Texts[0].Y, 2183.525-2090) || !near(top.Texts[1].Y, 2249.375-2090) {
+		t.Errorf("top texts = %+v", top.Texts)
+	}
+
+	left := with(func(f *Frame) { f.Align = FrameAlignLeft })
+	right := with(func(f *Frame) { f.Align = FrameAlignRight })
+	if left.Texts[0].X != 90 || left.Texts[1].Align != "left" || right.Texts[0].X != 3090 || right.Texts[0].Align != "right" {
+		t.Errorf("left/right = %+v / %+v", left.Texts, right.Texts)
+	}
+
+	// 테두리 없음: 사진 크기 그대로, 글자 띠는 사진 안쪽 아래(위)에 얹고 그 자리를 어둡게 한다.
+	over := with(func(f *Frame) { f.Background = FrameNone })
+	if over.OutW != 3000 || over.OutH != 2000 || over.PhotoX != 0 || over.PhotoY != 0 || over.Texts[0].X != 1500 {
+		t.Fatalf("overlay = %+v", over)
+	}
+	if !near(over.Texts[0].Y, 1778+93.525) || !over.HasScrim || !near(over.ScrimFrom, 2000-222*1.6) || over.ScrimTo != 2000 {
+		t.Errorf("overlay = %+v", over)
+	}
+	overTop := with(func(f *Frame) { f.Background = FrameNone; f.Position = FramePosTop; f.Align = FrameAlignLeft })
+	if !near(overTop.Texts[0].Y, 93.525) || overTop.Texts[0].X != 90 || !near(overTop.ScrimFrom, 222*1.6) || overTop.ScrimTo != 0 {
+		t.Errorf("overlay top = %+v", overTop)
+	}
+
+	// 테두리 두께: 0 이면 글자 띠만(글자는 긴 변 3% 만큼 띄움), 2 면 두 배.
+	thin := with(func(f *Frame) { f.Padding = ptr(0) })
+	if thin.OutW != 3000 || thin.OutH != 2222 || thin.PhotoY != 0 || thin.Texts[0].X != 1500 || !near(thin.Texts[0].Y, 2000+93.525) {
+		t.Errorf("padding 0 = %+v", thin)
+	}
+	thinLeft := with(func(f *Frame) { f.Padding = ptr(0); f.Align = FrameAlignLeft })
+	if thinLeft.Texts[0].X != 90 {
+		t.Errorf("padding 0 left = %+v", thinLeft.Texts)
+	}
+	wide := with(func(f *Frame) { f.Padding = ptr(2); f.Align = FrameAlignRight })
+	if wide.OutW != 3360 || wide.OutH != 2000+180+222 || wide.PhotoX != 180 || wide.Texts[0].X != 3180 {
+		t.Errorf("padding 2 = %+v", wide)
+	}
+
+	// 글자 없이 테두리만
+	plain := with(func(f *Frame) { f.Position = FrameNone })
+	if plain.OutW != 3180 || plain.OutH != 2180 || plain.PhotoY != 90 || len(plain.Texts) != 0 || plain.HasScrim {
+		t.Errorf("border only = %+v", plain)
 	}
 }
 
@@ -156,5 +241,41 @@ func TestRenderWithFrame(t *testing.T) {
 		if inked < 50 {
 			t.Errorf("%s: only %d text pixels", bg, inked)
 		}
+	}
+}
+
+func TestRenderOverlayFrame(t *testing.T) {
+	data := encodeJPEG(t, solid(300, 200, color.NRGBA{120, 120, 120, 255}))
+	out, err := Render(data, "image/jpeg", Recipe{Frame: &Frame{
+		Background: FrameNone, Align: FrameAlignLeft, Camera: "Sony ILCE-7M4", Settings: "35mm  f/2.8  1/250s  ISO 200", TextScale: 2,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Width != 300 || out.Height != 200 {
+		t.Fatalf("size %dx%d", out.Width, out.Height)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(out.Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gray := func(x, y int) int { return int(color.GrayModel.Convert(img.At(x, y)).(color.Gray).Y) }
+	// 위쪽은 그대로, 아래 가장자리는 어둡게(120 x 0.5 = 60 근처), 글자는 밝게
+	if g := gray(150, 20); g < 110 || g > 130 {
+		t.Errorf("top = %d", g)
+	}
+	if g := gray(295, 199); g > 75 {
+		t.Errorf("bottom edge = %d", g)
+	}
+	bright := 0
+	for y := 150; y < 200; y++ {
+		for x := 0; x < 150; x++ {
+			if gray(x, y) > 200 {
+				bright++
+			}
+		}
+	}
+	if bright < 30 {
+		t.Errorf("only %d bright text pixels", bright)
 	}
 }

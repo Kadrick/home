@@ -102,13 +102,15 @@ describe('사진 편집', () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')
     renderApp(api, '/media/mock-001/edit')
-    const styles = await screen.findByRole('radiogroup', { name: '프레임 모양' })
-    expect(within(styles).getByRole('radio', { name: '없음' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-    await user.click(within(styles).getByRole('radio', { name: '아래 두 줄' }))
+    const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
+    const positions = screen.getByRole('radiogroup', { name: 'EXIF 정보 위치' })
+    expect(within(kinds).getByRole('radio', { name: '없음' })).toBeChecked()
+    expect(within(positions).getByRole('radio', { name: '넣지 않기' })).toBeChecked()
+    expect(screen.queryByRole('textbox', { name: '카메라' })).not.toBeInTheDocument()
 
+    // 흰색을 고르면 기본으로 사진 아래에 촬영 정보를 넣는다
+    await user.click(within(kinds).getByRole('radio', { name: '흰색' }))
+    expect(within(positions).getByRole('radio', { name: '아래' })).toBeChecked()
     expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('Sony ILCE-7M4')
     expect(screen.getByRole('textbox', { name: '렌즈' })).toHaveValue('FE 24-70mm F2.8 GM II')
     const settings = screen.getByRole('textbox', { name: '촬영 정보' })
@@ -117,17 +119,21 @@ describe('사진 편집', () => {
 
     await user.clear(settings)
     await user.type(settings, '35mm f/2.8 1/60s ISO 3200 서울')
-    await user.click(
-      within(screen.getByRole('radiogroup', { name: '프레임 색' })).getByRole('radio', {
-        name: '검은색',
-      }),
+    await user.click(within(kinds).getByRole('radio', { name: '검은색' }))
+    await user.click(within(positions).getByRole('radio', { name: '위' }))
+    const aligns = screen.getByRole('radiogroup', { name: '정렬' })
+    expect(within(aligns).getByRole('radio', { name: '가운데' })).toBeChecked()
+    await user.click(within(aligns).getByRole('radio', { name: '왼쪽' }))
+    fireEvent.change(screen.getByRole('slider', { name: '테두리 두께' }), {
+      target: { value: '0' },
+    })
+    expect(screen.getByRole('slider', { name: '테두리 두께' })).toHaveAttribute(
+      'aria-valuetext',
+      '테두리 없이 글자 띠만',
     )
     // 글꼴과 글자 크기
     const fonts = screen.getByRole('radiogroup', { name: '프레임 글꼴' })
-    expect(within(fonts).getByRole('radio', { name: /산뜻한/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    expect(within(fonts).getByRole('radio', { name: /산뜻한/ })).toBeChecked()
     await user.click(within(fonts).getByRole('radio', { name: /명조/ }))
     fireEvent.change(screen.getByRole('slider', { name: '글자 크기' }), {
       target: { value: '70' },
@@ -141,22 +147,72 @@ describe('사진 편집', () => {
       crop: null,
       adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0 },
       frame: {
-        style: 'classic',
         background: 'black',
+        position: 'top',
+        align: 'left',
         camera: 'Sony ILCE-7M4',
         lens: 'FE 24-70mm F2.8 GM II',
         settings: '35mm f/2.8 1/60s ISO 3200', // 글꼴에 없는 한글은 빠진다
         font: 'serif',
         textScale: 0.7,
+        padding: 0,
       },
     })
+  })
+
+  it('테두리 없이 사진 위에 글자만 얹거나, 글자 없이 테두리만 넣을 수 있다', async () => {
+    const user = userEvent.setup()
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    renderApp(api, '/media/mock-001/edit')
+    const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
+    const positions = screen.getByRole('radiogroup', { name: 'EXIF 정보 위치' })
+    const save = screen.getByRole('button', { name: '사본으로 저장' })
+    expect(save).toBeDisabled()
+
+    // 흰색 + 넣지 않기: 글자 칸은 숨고 테두리만
+    await user.click(within(kinds).getByRole('radio', { name: '흰색' }))
+    await user.click(within(positions).getByRole('radio', { name: '넣지 않기' }))
+    expect(save).toBeEnabled()
+    expect(screen.queryByRole('textbox', { name: '카메라' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: '정렬' })).not.toBeInTheDocument()
+    const padding = screen.getByRole('slider', { name: '테두리 두께' })
+    // 테두리 0 에 글자도 없으면 프레임이 빠지지만, 두께는 다시 올릴 수 있다
+    fireEvent.change(padding, { target: { value: '0' } })
+    expect(save).toBeDisabled()
+    expect(screen.getByText(/테두리 두께가 0이고/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider', { name: '테두리 두께' }), {
+      target: { value: '100' },
+    })
+    expect(save).toBeEnabled()
+
+    // 없음 + 넣지 않기: 프레임을 넣지 않는다
+    await user.click(within(kinds).getByRole('radio', { name: '없음' }))
+    expect(save).toBeDisabled()
+    expect(screen.getByText(/고르면 바로 미리 보여요/)).toBeInTheDocument()
+
+    // 프레임 없음 + 아래: 사진 위에 글자. 테두리 두께는 없다.
+    await user.click(within(positions).getByRole('radio', { name: '아래' }))
+    expect(within(kinds).getByRole('radio', { name: '없음' })).toBeChecked()
+    expect(screen.queryByRole('slider', { name: '테두리 두께' })).not.toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: '정렬' })).getByRole('radio', {
+        name: '양쪽',
+      }),
+    )
+    await user.click(save)
+    expect(saveEdit).toHaveBeenCalledWith(
+      'mock-001',
+      expect.objectContaining({
+        frame: expect.objectContaining({ background: 'none', position: 'bottom', align: 'split' }),
+      }),
+    )
   })
 
   it('EXIF 가 없는 사진은 직접 적으라고 안내한다', async () => {
     const user = userEvent.setup()
     renderApp(api, '/media/mock-009/edit')
-    const styles = await screen.findByRole('radiogroup', { name: '프레임 모양' })
-    await user.click(within(styles).getByRole('radio', { name: '양쪽 정렬' }))
+    const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
+    await user.click(within(kinds).getByRole('radio', { name: '검은색' }))
     expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('')
     expect(screen.getByText(/읽은 촬영 정보가 없어요/)).toBeInTheDocument()
   })
