@@ -1,6 +1,7 @@
 package imageedit
 
 import (
+	"embed"
 	"fmt"
 	"image"
 	"image/color"
@@ -11,8 +12,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gomedium"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -28,6 +27,34 @@ type Frame struct {
 	Camera     string `json:"camera"`   // 예: "Sony ILCE-7M4"
 	Lens       string `json:"lens"`     // 예: "FE 24-70mm F2.8 GM II" (없어도 됨)
 	Settings   string `json:"settings"` // 예: "35mm  f/2.8  1/250s  ISO 200"
+	// Font 는 글꼴: "barlow"(기본), "go", "serif"(Crimson Text), "mono"(IBM Plex Mono). 비우면 barlow.
+	Font string `json:"font,omitempty"`
+	// TextScale 은 글자 크기 배율(0.5~2). 0 이면 1. 여백 띠도 글자에 맞춰 늘고 준다.
+	TextScale float64 `json:"textScale,omitempty"`
+}
+
+// 프레임 글꼴. 글꼴 파일은 fonts/ 에 있고, 웹(web/src/assets/fonts)에도 같은 파일이 있다.
+var frameFontFiles = map[string][2]string{
+	"barlow": {"Barlow-Regular.ttf", "Barlow-Medium.ttf"},
+	"go":     {"Go-Regular.ttf", "Go-Medium.ttf"},
+	"serif":  {"CrimsonText-Regular.ttf", "CrimsonText-SemiBold.ttf"},
+	"mono":   {"IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf"},
+}
+
+const defaultFrameFont = "barlow"
+
+func (f Frame) font() string {
+	if f.Font == "" {
+		return defaultFrameFont
+	}
+	return f.Font
+}
+
+func (f Frame) scale() float64 {
+	if f.TextScale == 0 {
+		return 1
+	}
+	return f.TextScale
 }
 
 // 프레임 모양
@@ -48,6 +75,12 @@ func (f *Frame) validate() error {
 	case "white", "black":
 	default:
 		return fmt.Errorf("%w: frame.background 는 white, black 중 하나여야 합니다", ErrInvalidRecipe)
+	}
+	if _, ok := frameFontFiles[f.font()]; !ok {
+		return fmt.Errorf("%w: frame.font 는 barlow, go, serif, mono 중 하나여야 합니다", ErrInvalidRecipe)
+	}
+	if k := f.TextScale; math.IsNaN(k) || (k != 0 && (k < 0.5 || k > 2)) {
+		return fmt.Errorf("%w: frame.textScale 은 0.5 ~ 2 여야 합니다", ErrInvalidRecipe)
 	}
 	for _, s := range []string{f.Camera, f.Lens, f.Settings} {
 		if utf8.RuneCountInString(s) > maxFrameText {
@@ -103,15 +136,17 @@ type frameLayout struct {
 type measureFunc func(text string, bold bool, size float64) float64
 
 // layoutFrame 은 w x h 사진에 프레임을 둘렀을 때의 크기와 글자 위치를 계산한다.
+// 글자 크기는 사진 긴 변에 비례하고(기본 1.6%·1.25%), 아래 띠 높이는 글자 크기에 맞춘다.
 func layoutFrame(w, h int, f Frame, measure measureFunc) frameLayout {
 	s := float64(max(w, h))
+	k := f.scale()
 	pad := math.Round(s * 0.03)
 	camera, lens, settings := FrameText(f.Camera), FrameText(f.Lens), FrameText(f.Settings)
 
 	var l frameLayout
 	l.PhotoX, l.PhotoY = int(pad), int(pad)
 	fw := float64(w)
-	// fit 은 너비 maxW 를 넘으면 글자를 줄인다.
+	top := float64(h) + pad
 	fit := func(text string, bold bool, size, maxW float64) float64 {
 		if text == "" {
 			return size
@@ -121,33 +156,41 @@ func layoutFrame(w, h int, f Frame, measure measureFunc) frameLayout {
 		}
 		return size
 	}
+	// twoLines 는 크기 a, b 두 줄을 띠 가운데에 놓을 때의 기준선 두 개다.
+	twoLines := func(band, a, b float64) (float64, float64) {
+		gap := b * 0.7
+		blockTop := top + (band-(a+gap+b))/2
+		return blockTop + a*0.8, blockTop + a + gap + b*0.8
+	}
+	oneLine := func(band, a float64) float64 { return top + band/2 + a*0.35 }
 
 	if f.Style == FrameSplit {
-		band := math.Round(s * 0.09)
+		big, small := s*0.016*k, s*0.012*k
+		band := math.Round(max(s*0.05, (big+small)*2.4))
 		l.OutW, l.OutH = w+2*int(pad), h+int(pad)+int(band)
-		top := float64(h) + pad
-		big, small := band*0.24, band*0.17
 		// 왼쪽과 오른쪽 글자가 겹치지 않게, 합이 사진 너비의 90% 를 넘으면 같이 줄인다.
 		left := max(measure(camera, true, big), measure(lens, false, small)*big/small)
 		right := measure(settings, true, big)
 		if total := left + right; total > fw*0.9 && total > 0 {
-			k := fw * 0.9 / total
-			big, small = big*k, small*k
+			r := fw * 0.9 / total
+			big, small = big*r, small*r
 		}
 		x0, x1 := pad, pad+fw
-		if lens != "" {
-			l.add(camera, true, big, x0, top+band*0.46, "left", false)
-			l.add(lens, false, small, x0, top+band*0.76, "left", true)
+		if lens != "" && camera != "" {
+			y1, y2 := twoLines(band, big, small)
+			l.add(camera, true, big, x0, y1, "left", false)
+			l.add(lens, false, small, x0, y2, "left", true)
 		} else {
-			l.add(camera, true, big, x0, top+band*0.6, "left", false)
+			l.add(camera, true, big, x0, oneLine(band, big), "left", false)
+			l.add(lens, false, small, x0, oneLine(band, small), "left", true)
 		}
-		l.add(settings, true, big, x1, top+band*0.6, "right", false)
+		l.add(settings, true, big, x1, oneLine(band, big), "right", false)
 		return l
 	}
 
-	band := math.Round(s * 0.12)
+	big, small := s*0.016*k, s*0.0125*k
+	band := math.Round(max(s*0.05, (big+small)*2.6))
 	l.OutW, l.OutH = w+2*int(pad), h+int(pad)+int(band)
-	top := float64(h) + pad
 	line1 := camera
 	if lens != "" {
 		line1 = strings.TrimSpace(camera + "  ·  " + lens)
@@ -157,8 +200,16 @@ func layoutFrame(w, h int, f Frame, measure measureFunc) frameLayout {
 	}
 	cx := float64(l.OutW) / 2
 	maxW := fw * 0.92
-	l.add(line1, true, fit(line1, true, band*0.2, maxW), cx, top+band*0.45, "center", false)
-	l.add(settings, false, fit(settings, false, band*0.16, maxW), cx, top+band*0.74, "center", true)
+	switch {
+	case line1 != "" && settings != "":
+		y1, y2 := twoLines(band, big, small)
+		l.add(line1, true, fit(line1, true, big, maxW), cx, y1, "center", false)
+		l.add(settings, false, fit(settings, false, small, maxW), cx, y2, "center", true)
+	case line1 != "":
+		l.add(line1, true, fit(line1, true, big, maxW), cx, oneLine(band, big), "center", false)
+	default:
+		l.add(settings, false, fit(settings, false, small, maxW), cx, oneLine(band, small), "center", true)
+	}
 	return l
 }
 
@@ -169,35 +220,61 @@ func (l *frameLayout) add(text string, bold bool, size, x, y float64, align stri
 	l.Texts = append(l.Texts, frameText{text, bold, size, x, y, align, secondary})
 }
 
-var frameFonts = sync.OnceValues(func() ([2]*opentype.Font, error) {
-	reg, err := opentype.Parse(goregular.TTF)
-	if err != nil {
-		return [2]*opentype.Font{}, err
-	}
-	med, err := opentype.Parse(gomedium.TTF)
-	return [2]*opentype.Font{reg, med}, err
-})
+//go:embed fonts/*.ttf
+var fontFS embed.FS
 
-func frameFace(bold bool, size float64) (font.Face, error) {
-	fonts, err := frameFonts()
+var (
+	parsedFontsMu sync.Mutex
+	parsedFonts   = map[string]*opentype.Font{}
+)
+
+func loadFont(file string) (*opentype.Font, error) {
+	parsedFontsMu.Lock()
+	defer parsedFontsMu.Unlock()
+	if f, ok := parsedFonts[file]; ok {
+		return f, nil
+	}
+	data, err := fontFS.ReadFile("fonts/" + file)
 	if err != nil {
 		return nil, err
 	}
-	f := fonts[0]
+	f, err := opentype.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", file, err)
+	}
+	parsedFonts[file] = f
+	return f, nil
+}
+
+func frameFace(family string, bold bool, size float64) (font.Face, error) {
+	files, ok := frameFontFiles[family]
+	if !ok {
+		files = frameFontFiles[defaultFrameFont]
+	}
+	file := files[0]
 	if bold {
-		f = fonts[1]
+		file = files[1]
+	}
+	f, err := loadFont(file)
+	if err != nil {
+		return nil, err
 	}
 	return opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
 }
 
-// measureText 는 100px 로 잰 너비를 크기에 비례해 늘린다 (힌팅 없음이라 선형).
-func measureText(text string, bold bool, size float64) float64 {
-	face, err := frameFace(bold, 100)
-	if err != nil {
-		return 0
+// measurerFor 는 글꼴별로 100px 로 잰 너비를 크기에 비례해 늘린다 (힌팅 없음이라 선형).
+func measurerFor(family string) measureFunc {
+	return func(text string, bold bool, size float64) float64 {
+		if text == "" {
+			return 0
+		}
+		face, err := frameFace(family, bold, 100)
+		if err != nil {
+			return 0
+		}
+		defer face.Close()
+		return float64(font.MeasureString(face, text)) / 64 * size / 100
 	}
-	defer face.Close()
-	return float64(font.MeasureString(face, text)) / 64 * size / 100
 }
 
 var frameColors = map[string][3]color.NRGBA{
@@ -208,14 +285,14 @@ var frameColors = map[string][3]color.NRGBA{
 
 // applyFrame 은 사진에 프레임을 두른 새 이미지를 만든다.
 func applyFrame(photo *image.NRGBA, f Frame) (*image.NRGBA, error) {
-	l := layoutFrame(photo.Rect.Dx(), photo.Rect.Dy(), f, measureText)
+	l := layoutFrame(photo.Rect.Dx(), photo.Rect.Dy(), f, measurerFor(f.font()))
 	colors := frameColors[f.Background]
 	out := image.NewNRGBA(image.Rect(0, 0, l.OutW, l.OutH))
 	draw.Draw(out, out.Rect, image.NewUniform(colors[0]), image.Point{}, draw.Src)
 	draw.Draw(out, photo.Rect.Add(image.Pt(l.PhotoX, l.PhotoY)), photo, photo.Rect.Min, draw.Over)
 
 	for _, t := range l.Texts {
-		face, err := frameFace(t.Bold, t.Size)
+		face, err := frameFace(f.font(), t.Bold, t.Size)
 		if err != nil {
 			return nil, fmt.Errorf("frame font: %w", err)
 		}

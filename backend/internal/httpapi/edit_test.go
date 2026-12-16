@@ -114,7 +114,7 @@ func TestAutoAdjustAndCreateEdit(t *testing.T) {
 		t.Errorf("edit of edit = %+v", ed2)
 	}
 
-	// EXIF 프레임만 둘러도 편집본이 된다 (60x40 → 여백 2, 아래 띠 7)
+	// EXIF 프레임만 둘러도 편집본이 된다 (60x40 → 여백 2, 아래 띠 4)
 	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
 		`{"frame":{"style":"classic","background":"white","camera":"Sony ILCE-7M4","lens":"","settings":"35mm  f/2.8  1/250s  ISO 200"}}`)
 	framed := decode[editedJSON](t, resp)
@@ -124,7 +124,7 @@ func TestAutoAdjustAndCreateEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := img.Bounds(); b.Dx() != 64 || b.Dy() != 49 {
+	if b := img.Bounds(); b.Dx() != 64 || b.Dy() != 46 {
 		t.Fatalf("framed size = %v", b)
 	}
 

@@ -1,11 +1,36 @@
 // EXIF 프레임 배치. 서버(backend/internal/imageedit/frame.go)의 layoutFrame·FrameText 와 같아야
 // 미리보기와 저장 결과가 같아집니다. 글꼴도 서버와 같은 Go 글꼴을 씁니다.
 
-import type { EditFrame, Media } from '../../api/types'
+import type { EditFrame, FrameFont, Media } from '../../api/types'
+import barlowMedium from '../../assets/fonts/Barlow-Medium.ttf'
+import barlowRegular from '../../assets/fonts/Barlow-Regular.ttf'
+import crimsonBold from '../../assets/fonts/CrimsonText-SemiBold.ttf'
+import crimsonRegular from '../../assets/fonts/CrimsonText-Regular.ttf'
 import goMedium from '../../assets/fonts/Go-Medium.ttf'
 import goRegular from '../../assets/fonts/Go-Regular.ttf'
+import plexMedium from '../../assets/fonts/IBMPlexMono-Medium.ttf'
+import plexRegular from '../../assets/fonts/IBMPlexMono-Regular.ttf'
 
-export const FRAME_FONT = { regular: 'HomeFrameGo', bold: 'HomeFrameGoMedium' }
+/** 서버(frame.go frameFontFiles)와 같은 글꼴 파일. [보통, 굵게] */
+const FONT_FILES: Record<FrameFont, [string, string]> = {
+  barlow: [barlowRegular, barlowMedium],
+  go: [goRegular, goMedium],
+  serif: [crimsonRegular, crimsonBold],
+  mono: [plexRegular, plexMedium],
+}
+
+export const FRAME_FONTS: Array<[FrameFont, string]> = [
+  ['barlow', '산뜻한'],
+  ['serif', '명조'],
+  ['mono', '타자기'],
+  ['go', '둥근'],
+]
+
+export const DEFAULT_FRAME_FONT: FrameFont = 'barlow'
+export const MIN_TEXT_SCALE = 0.5
+export const MAX_TEXT_SCALE = 2
+
+const family = (font: FrameFont, bold: boolean) => `HomeFrame-${font}-${bold ? 'bold' : 'regular'}`
 
 export const FRAME_COLORS = {
   white: { background: '#ffffff', text: '#1a1a1a', secondary: '#808080' },
@@ -62,11 +87,13 @@ export type MeasureFn = (text: string, bold: boolean, size: number) => number
 
 export function layoutFrame(w: number, h: number, f: EditFrame, measure: MeasureFn): FrameLayout {
   const s = Math.max(w, h)
+  const k = f.textScale || 1
   const pad = Math.round(s * 0.03)
   const camera = frameText(f.camera)
   const lens = frameText(f.lens)
   const settings = frameText(f.settings)
   const texts: FrameTextItem[] = []
+  const top = h + pad
   const add = (
     text: string,
     bold: boolean,
@@ -83,51 +110,64 @@ export function layoutFrame(w: number, h: number, f: EditFrame, measure: Measure
     const tw = measure(text, bold, size)
     return tw > maxW ? (size * maxW) / tw : size
   }
+  // 크기 a, b 두 줄을 띠 가운데에 놓을 때의 기준선
+  const twoLines = (band: number, a: number, b: number): [number, number] => {
+    const gap = b * 0.7
+    const blockTop = top + (band - (a + gap + b)) / 2
+    return [blockTop + a * 0.8, blockTop + a + gap + b * 0.8]
+  }
+  const oneLine = (band: number, a: number) => top + band / 2 + a * 0.35
 
   if (f.style === 'split') {
-    const band = Math.round(s * 0.09)
-    const outW = w + 2 * pad
-    const outH = h + pad + band
-    const top = h + pad
-    let big = band * 0.24
-    let small = band * 0.17
+    let big = s * 0.016 * k
+    let small = s * 0.012 * k
+    const band = Math.round(Math.max(s * 0.05, (big + small) * 2.4))
     const left = Math.max(measure(camera, true, big), (measure(lens, false, small) * big) / small)
     const right = measure(settings, true, big)
     const total = left + right
     if (total > w * 0.9 && total > 0) {
-      const k = (w * 0.9) / total
-      big *= k
-      small *= k
+      const r = (w * 0.9) / total
+      big *= r
+      small *= r
     }
-    if (lens) {
-      add(camera, true, big, pad, top + band * 0.46, 'left', false)
-      add(lens, false, small, pad, top + band * 0.76, 'left', true)
+    if (lens && camera) {
+      const [y1, y2] = twoLines(band, big, small)
+      add(camera, true, big, pad, y1, 'left', false)
+      add(lens, false, small, pad, y2, 'left', true)
     } else {
-      add(camera, true, big, pad, top + band * 0.6, 'left', false)
+      add(camera, true, big, pad, oneLine(band, big), 'left', false)
+      add(lens, false, small, pad, oneLine(band, small), 'left', true)
     }
-    add(settings, true, big, pad + w, top + band * 0.6, 'right', false)
-    return { outW, outH, photoX: pad, photoY: pad, texts }
+    add(settings, true, big, pad + w, oneLine(band, big), 'right', false)
+    return { outW: w + 2 * pad, outH: h + pad + band, photoX: pad, photoY: pad, texts }
   }
 
-  const band = Math.round(s * 0.12)
+  const big = s * 0.016 * k
+  const small = s * 0.0125 * k
+  const band = Math.round(Math.max(s * 0.05, (big + small) * 2.6))
   const outW = w + 2 * pad
-  const outH = h + pad + band
-  const top = h + pad
   let line1 = camera
   if (lens) line1 = camera ? `${camera}  ·  ${lens}`.trim() : lens
   const cx = outW / 2
   const maxW = w * 0.92
-  add(line1, true, fit(line1, true, band * 0.2, maxW), cx, top + band * 0.45, 'center', false)
-  add(
-    settings,
-    false,
-    fit(settings, false, band * 0.16, maxW),
-    cx,
-    top + band * 0.74,
-    'center',
-    true,
-  )
-  return { outW, outH, photoX: pad, photoY: pad, texts }
+  if (line1 && settings) {
+    const [y1, y2] = twoLines(band, big, small)
+    add(line1, true, fit(line1, true, big, maxW), cx, y1, 'center', false)
+    add(settings, false, fit(settings, false, small, maxW), cx, y2, 'center', true)
+  } else if (line1) {
+    add(line1, true, fit(line1, true, big, maxW), cx, oneLine(band, big), 'center', false)
+  } else {
+    add(
+      settings,
+      false,
+      fit(settings, false, small, maxW),
+      cx,
+      oneLine(band, small),
+      'center',
+      true,
+    )
+  }
+  return { outW, outH: h + pad + band, photoX: pad, photoY: pad, texts }
 }
 
 /** 숫자를 짧게: 35 → "35", 2.8 → "2.8", 4.0 → "4" */
@@ -153,17 +193,19 @@ export function defaultFrameText(media: Media): Pick<EditFrame, 'camera' | 'lens
   }
 }
 
-let fontsReady: Promise<boolean> | null = null
+const fontsReady = new Map<FrameFont, Promise<boolean>>()
 
-/** 서버와 같은 Go 글꼴을 불러옵니다. 실패하면(또는 FontFace 가 없으면) false. */
-export function loadFrameFonts(): Promise<boolean> {
-  if (fontsReady) return fontsReady
-  fontsReady = (async () => {
+/** 서버와 같은 글꼴 파일을 불러옵니다. 실패하면(또는 FontFace 가 없으면) false. */
+export function loadFrameFonts(font: FrameFont = DEFAULT_FRAME_FONT): Promise<boolean> {
+  let ready = fontsReady.get(font)
+  if (ready) return ready
+  ready = (async () => {
     if (typeof FontFace === 'undefined' || typeof document === 'undefined') return false
     try {
+      const [regular, bold] = FONT_FILES[font]
       const faces = [
-        new FontFace(FRAME_FONT.regular, `url(${goRegular})`),
-        new FontFace(FRAME_FONT.bold, `url(${goMedium})`),
+        new FontFace(family(font, false), `url(${regular})`),
+        new FontFace(family(font, true), `url(${bold})`),
       ]
       await Promise.all(faces.map((f) => f.load()))
       faces.forEach((f) => document.fonts.add(f))
@@ -172,18 +214,19 @@ export function loadFrameFonts(): Promise<boolean> {
       return false
     }
   })()
-  return fontsReady
+  fontsReady.set(font, ready)
+  return ready
 }
 
-function fontOf(bold: boolean, size: number) {
-  return `${size}px ${bold ? FRAME_FONT.bold : FRAME_FONT.regular}, sans-serif`
+function fontOf(font: FrameFont, bold: boolean, size: number) {
+  return `${size}px "${family(font, bold)}", sans-serif`
 }
 
 /** canvas 로 재는 measure. 서버처럼 100px 로 재서 크기에 비례해 늘립니다. */
-export function canvasMeasure(ctx: CanvasRenderingContext2D): MeasureFn {
+export function canvasMeasure(ctx: CanvasRenderingContext2D, font: FrameFont): MeasureFn {
   return (text, bold, size) => {
     if (!text) return 0
-    ctx.font = fontOf(bold, 100)
+    ctx.font = fontOf(font, bold, 100)
     return (ctx.measureText(text).width * size) / 100
   }
 }
@@ -208,7 +251,8 @@ export function drawFrame(
     return null
   }
   if (!ctx) return null
-  const layout = layoutFrame(w, h, frame, canvasMeasure(ctx))
+  const font = frame.font ?? DEFAULT_FRAME_FONT
+  const layout = layoutFrame(w, h, frame, canvasMeasure(ctx, font))
   canvas.width = Math.max(1, Math.round(layout.outW * scale))
   canvas.height = Math.max(1, Math.round(layout.outH * scale))
   const colors = FRAME_COLORS[frame.background]
@@ -219,7 +263,7 @@ export function drawFrame(
   if (photo) ctx.drawImage(photo, layout.photoX, layout.photoY, w, h)
   ctx.textBaseline = 'alphabetic'
   for (const t of layout.texts) {
-    ctx.font = fontOf(t.bold, t.size)
+    ctx.font = fontOf(font, t.bold, t.size)
     ctx.fillStyle = t.secondary ? colors.secondary : colors.text
     ctx.textAlign = t.align
     ctx.fillText(t.text, t.x, t.y)
