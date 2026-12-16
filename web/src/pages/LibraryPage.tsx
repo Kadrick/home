@@ -3,10 +3,17 @@ import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, type MediaType } from '../api'
 import { DropScreen } from '../components/DropScreen'
-import { GridIcon, ListIcon, PlusIcon } from '../components/Icon'
+import { Slider } from '@ark-ui/react/slider'
+import { motion } from 'motion/react'
+import { flushSync } from 'react-dom'
+import { GridIcon, ImageLargeIcon, ImageSmallIcon, ListIcon, PlusIcon } from '../components/Icon'
+import { PageToolbar } from '../components/PageToolbar'
+import { Segmented } from '../components/ui/Segmented'
+import ui from '../components/ui/ui.module.css'
 import { MediaRow, MediaRowHeader } from '../components/MediaRow'
 import { MediaTile } from '../components/MediaTile'
-import { groupByDay, isMediaType, TYPE_LABEL } from '../lib/format'
+import { useT } from '../i18n'
+import { groupByDay, isMediaType, typeLabel } from '../lib/format'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploadQueue } from '../upload-queue/context'
 import s from './LibraryPage.module.css'
@@ -15,12 +22,25 @@ import p from './Page.module.css'
 const PAGE_SIZE = 48
 const FILTERS: Array<MediaType | undefined> = [undefined, 'video', 'image', 'audio', 'other']
 const VIEWS = ['grid', 'list'] as const
+/** 썸네일 크기 단계 (rem). 슬라이더 값은 이 배열의 위치입니다. */
+const ZOOMS = ['0', '1', '2', '3', '4'] as const
+type Zoom = (typeof ZOOMS)[number]
+const TILE_REM = [7, 9, 11.5, 14.5, 18]
+
+/** 보기 방식·크기를 바꿀 때 브라우저가 지원하면 칸들이 제자리로 미끄러지듯 바뀝니다 (View Transitions). */
+function withTransition(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    doc.startViewTransition(() => flushSync(update))
+  } else update()
+}
 
 function hasFiles(e: DragEvent) {
   return Array.from(e.dataTransfer.types).includes('Files')
 }
 
 export function LibraryPage() {
+  const t = useT()
   const [params] = useSearchParams()
   const raw = params.get('type')
   const type = isMediaType(raw) ? raw : undefined
@@ -28,6 +48,8 @@ export function LibraryPage() {
   const queue = useUploadQueue()
   const navigate = useNavigate()
   const [view, setView] = useStoredState('library-view', 'grid', VIEWS)
+  const [zoomKey, setZoom] = useStoredState<Zoom>('library-zoom', '2', ZOOMS)
+  const zoom = Number(zoomKey)
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
 
@@ -73,7 +95,7 @@ export function LibraryPage() {
   let content
   if (query.isPending) {
     content = (
-      <ul className={`${s.grid} ${s.day}`} aria-busy="true" aria-label="불러오는 중">
+      <ul className={`${s.grid} ${s.day}`} aria-busy="true" aria-label={t('common.loading')}>
         {Array.from({ length: 12 }, (_, i) => (
           <li key={i} className={s.skeleton} />
         ))}
@@ -82,31 +104,34 @@ export function LibraryPage() {
   } else if (query.isError) {
     content = (
       <div className={`${p.notice} ${s.day}`} role="alert">
-        <p>보관함을 불러오지 못했어요. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요.</p>
+        <p>{t('library.loadFailed')}</p>
         <button type="button" className="btn" onClick={() => void query.refetch()}>
-          다시 시도
+          {t('common.retry')}
         </button>
       </div>
     )
   } else if (items.length === 0 && type) {
     content = (
       <div className={`${p.notice} ${s.day}`}>
-        <p>{TYPE_LABEL[type]} 항목이 아직 없어요.</p>
+        <p>{t('library.emptyType', { type: typeLabel(type) })}</p>
         <Link to="/" className="btn btn-small">
-          전체 보기
+          {t('library.showAll')}
         </Link>
       </div>
     )
   } else if (items.length === 0) {
     content = (
       <div className={s.empty}>
-        <DropScreen lead="첫 파일을 올려서 보관함을 채워 보세요" onFiles={startUpload} />
+        <DropScreen lead={t('library.firstLead')} onFiles={startUpload} />
       </div>
     )
   } else {
     content = (
       <>
-        <div className={view === 'grid' ? s.days : undefined}>
+        <div
+          className={view === 'grid' ? s.days : undefined}
+          style={{ '--tile': `${TILE_REM[zoom]}rem` } as CSSProperties}
+        >
           {view === 'list' && <MediaRowHeader />}
           {groupByDay(items).map((group) => (
             <section
@@ -119,11 +144,20 @@ export function LibraryPage() {
                 <h2 id={`d-${group.key}`} className={s.dayTitle}>
                   {group.label}
                 </h2>
-                <span className={s.dayCount}>{group.items.length}개</span>
+                <span className={s.dayCount}>{t('library.items', { n: group.items.length })}</span>
               </div>
               <ul className={view === 'grid' ? s.grid : s.list}>
-                {group.items.map((m) => (
-                  <li key={m.id}>
+                {group.items.map((m, i) => (
+                  <li
+                    key={m.id}
+                    style={
+                      {
+                        '--i': i,
+                        // 크기·보기 방식을 바꿀 때 칸마다 제자리로 미끄러지게 (View Transitions)
+                        viewTransitionName: `tile-${m.id.replace(/[^\w-]/g, '')}`,
+                      } as CSSProperties
+                    }
+                  >
                     {view === 'grid' ? (
                       <MediaTile media={m} from={listKey} />
                     ) : (
@@ -143,7 +177,7 @@ export function LibraryPage() {
               disabled={query.isFetchingNextPage}
               onClick={() => void query.fetchNextPage()}
             >
-              {query.isFetchingNextPage ? '불러오는 중' : '더 보기'}
+              {query.isFetchingNextPage ? t('common.loading') : t('common.more')}
             </button>
           </div>
         )}
@@ -151,65 +185,98 @@ export function LibraryPage() {
     )
   }
 
+  const countText =
+    query.isSuccess && items.length > 0 && !query.hasNextPage
+      ? t('library.count', {
+          label: type ? typeLabel(type) : t('library.countAll'),
+          n: items.length,
+        })
+      : null
+
   return (
     <div className={p.page} {...dropHandlers}>
-      <title>보관함 - home</title>
-      <div className={s.head}>
-        <div>
-          <h1 className={p.title}>보관함</h1>
-          {query.isSuccess && items.length > 0 && !query.hasNextPage && (
-            <p className={s.count}>
-              {type ? TYPE_LABEL[type] : '모두'} {items.length}개
+      <title>{`${t('library.title')} - home`}</title>
+      <PageToolbar
+        start={
+          <div>
+            <h1 className={p.title}>{t('library.title')}</h1>
+            <p className={p.subtitle} aria-live="polite">
+              {countText ?? '\u00a0'}
             </p>
-          )}
-        </div>
-        <div className={s.tools}>
-          <div className={s.toggle} role="group" aria-label="보기 방식">
-            <button
-              type="button"
-              aria-pressed={view === 'grid'}
-              aria-label="격자로 보기"
-              onClick={() => setView('grid')}
-            >
-              <GridIcon />
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === 'list'}
-              aria-label="목록으로 보기"
-              onClick={() => setView('list')}
-            >
-              <ListIcon />
-            </button>
           </div>
-          <Link to="/upload" className={`btn btn-primary ${s.uploadButton}`}>
-            <PlusIcon />
-            올리기
-          </Link>
-        </div>
-      </div>
-
-      <nav aria-label="종류별 보기">
-        <ul className={s.filters}>
-          {FILTERS.map((f) => (
-            <li key={f ?? 'all'}>
-              <Link
-                to={f ? `/?type=${f}` : '/'}
-                className={s.filter}
-                aria-current={f === type ? 'page' : undefined}
+        }
+        end={
+          <>
+            {view === 'grid' && (
+              <Slider.Root
+                className={`${ui.slider} ${s.zoom}`}
+                min={0}
+                max={ZOOMS.length - 1}
+                step={1}
+                value={[zoom]}
+                onValueChange={(d) => withTransition(() => setZoom(String(d.value[0]) as Zoom))}
+                aria-label={[t('library.zoom')]}
               >
-                {f ? TYPE_LABEL[f] : '전체'}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+                <ImageSmallIcon size={16} />
+                <Slider.Control className={ui.sliderControl}>
+                  <Slider.Track className={ui.sliderTrack}>
+                    <Slider.Range className={ui.sliderRange} />
+                  </Slider.Track>
+                  <Slider.Thumb index={0} className={ui.sliderThumb}>
+                    <Slider.HiddenInput />
+                  </Slider.Thumb>
+                </Slider.Control>
+                <ImageLargeIcon size={16} />
+              </Slider.Root>
+            )}
+            <Segmented
+              label={t('library.views')}
+              value={view}
+              onChange={(v) => withTransition(() => setView(v))}
+              options={[
+                { value: 'grid', label: t('library.grid'), content: <GridIcon /> },
+                { value: 'list', label: t('library.list'), content: <ListIcon /> },
+              ]}
+            />
+            <Link to="/upload" className={`btn btn-primary ${s.uploadButton}`}>
+              <PlusIcon />
+              {t('nav.upload')}
+            </Link>
+          </>
+        }
+      >
+        <nav aria-label={t('library.filters')} className={s.filterNav}>
+          <ul className={s.filters}>
+            {FILTERS.map((f) => {
+              const current = f === type
+              return (
+                <li key={f ?? 'all'}>
+                  <Link
+                    to={f ? `/?type=${f}` : '/'}
+                    className={s.filter}
+                    aria-current={current ? 'page' : undefined}
+                  >
+                    {current && (
+                      <motion.span
+                        layoutId="library-filter"
+                        className={s.filterPill}
+                        transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                      />
+                    )}
+                    <span className={s.filterText}>{f ? typeLabel(f) : t('library.all')}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </nav>
+      </PageToolbar>
 
       {content}
 
       {dragging && (
         <div className={s.dropOverlay} aria-hidden="true">
-          놓으면 바로 올라가요
+          {t('library.dropHint')}
         </div>
       )}
     </div>

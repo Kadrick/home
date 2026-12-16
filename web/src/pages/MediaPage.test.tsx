@@ -52,21 +52,22 @@ describe('상세 보기', () => {
     await screen.findByRole('heading', { name: '겨울 첫눈 아파트 놀이터', level: 1 })
 
     await user.click(screen.getByRole('button', { name: '삭제' }))
-    const confirm = screen.getByRole('group', { name: '삭제 확인' })
+    const confirm = await screen.findByRole('alertdialog', { name: '이 파일을 삭제할까요?' })
     expect(confirm).toHaveTextContent('되돌릴 수 없어요')
+    // 초점은 창 안에 갇힙니다 (실제 브라우저에서는 취소 버튼에 먼저 갑니다. jsdom 은 레이아웃이 없어 창 자체에).
+    expect(confirm.contains(document.activeElement)).toBe(true)
     expect(remove).not.toHaveBeenCalled()
 
     await user.click(within(confirm).getByRole('button', { name: '취소' }))
-    expect(screen.queryByRole('group', { name: '삭제 확인' })).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: '삭제' }))
     await user.click(
-      within(screen.getByRole('group', { name: '삭제 확인' })).getByRole('button', {
-        name: '삭제',
-      }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: '삭제' }),
     )
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(await screen.findByText('삭제했어요')).toBeInTheDocument()
     expect(remove).toHaveBeenCalledWith('mock-002')
     await expect(api.get('mock-002')).rejects.toMatchObject({ status: 404 })
   })

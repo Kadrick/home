@@ -1,3 +1,4 @@
+import { translate } from '../i18n'
 import {
   ApiError,
   UploadCanceledError,
@@ -40,7 +41,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     res = await fetch(BASE + path, init)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError(0, 'network_error', '서버에 연결하지 못했어요.')
+    throw new ApiError(0, 'network_error', translate('upload.network'))
   }
   if (!res.ok) throw await toApiError(res)
   if (res.status === 204) return undefined as T
@@ -80,10 +81,10 @@ function upload(file: File, options: UploadOptions = {}): Promise<Media> {
       const code = body?.error?.code ?? (xhr.status === 413 ? 'too_large' : 'http_error')
       const message =
         body?.error?.message ??
-        (xhr.status === 413 ? '파일이 서버 업로드 한도보다 커요.' : `HTTP ${xhr.status}`)
+        (xhr.status === 413 ? translate('upload.tooLarge') : `HTTP ${xhr.status}`)
       reject(new ApiError(xhr.status, code, message))
     }
-    xhr.onerror = () => reject(new ApiError(0, 'network_error', '서버에 연결하지 못했어요.'))
+    xhr.onerror = () => reject(new ApiError(0, 'network_error', translate('upload.network')))
     xhr.onabort = () => reject(new UploadCanceledError())
     signal?.addEventListener('abort', () => xhr.abort(), { once: true })
 

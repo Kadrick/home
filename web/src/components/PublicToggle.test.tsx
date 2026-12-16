@@ -13,15 +13,16 @@ describe('갤러리에 공개 스위치', () => {
     renderApp(api, '/media/mock-002')
     const toggle = await screen.findByRole('switch', { name: '갤러리에 공개' })
     expect(await screen.findByText('나만 볼 수 있어요.')).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(toggle).not.toBeChecked()
 
     await user.click(toggle)
     expect(await screen.findByText(/누구나 볼 수 있어요/)).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(toggle).toBeChecked()
+    expect(await screen.findByText('갤러리에 공개했어요')).toBeInTheDocument()
 
     await user.click(toggle)
     expect(await screen.findByText('나만 볼 수 있어요.')).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(toggle).not.toBeChecked()
     expect(screen.getByText(/하루 정도 남아 있을 수 있어요/)).toBeInTheDocument()
   })
 
@@ -42,7 +43,7 @@ describe('갤러리에 공개 스위치', () => {
 
     await user.click(toggle)
     expect(await screen.findByText(/이 형식은 아직 공개할 수 없어요/)).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(toggle).not.toBeChecked()
   })
 
   it('공개 기능이 없는 서버면 스위치를 숨긴다', async () => {

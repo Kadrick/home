@@ -1,4 +1,5 @@
 import type { MediaType } from '../api/types'
+import { getLang, locale, translate, type Lang } from '../i18n'
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
@@ -14,14 +15,28 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits)} ${UNITS[unit]}`
 }
 
-const dateFmt = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
-const dateTimeFmt = new Intl.DateTimeFormat('ko-KR', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-})
+/** 언어마다 한 번만 만드는 날짜 형식기 */
+const formatters = new Map<string, Intl.DateTimeFormat>()
+function fmt(name: string, options: Intl.DateTimeFormatOptions, lang: Lang = getLang()) {
+  const key = `${lang}:${name}`
+  let f = formatters.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale(lang), options)
+    formatters.set(key, f)
+  }
+  return f
+}
+
+const DATE: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' }
+const DATE_TIME: Intl.DateTimeFormatOptions = { ...DATE, hour: 'numeric', minute: '2-digit' }
+const DAY: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', weekday: 'long' }
+const DAY_YEAR: Intl.DateTimeFormatOptions = { ...DAY, year: 'numeric' }
+const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+const dateFmt = { format: (d: Date) => fmt('date', DATE).format(d) }
+const dateTimeFmt = { format: (d: Date) => fmt('dateTime', DATE_TIME).format(d) }
+const dayFmt = { format: (d: Date) => fmt('day', DAY).format(d) }
+const dayWithYearFmt = { format: (d: Date) => fmt('dayYear', DAY_YEAR).format(d) }
+const timeFmt = { format: (d: Date) => fmt('time', TIME).format(d) }
 
 export function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -39,17 +54,15 @@ export function formatRelativeDay(iso: string, now: Date = new Date()): string {
   if (Number.isNaN(d.getTime())) return '-'
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((startOf(now) - startOf(d)) / 86_400_000)
-  if (days <= 0) return '오늘'
-  if (days === 1) return '어제'
-  if (days < 7) return `${days}일 전`
+  if (days <= 0) return translate('date.today')
+  if (days === 1) return translate('date.yesterday')
+  if (days < 7) return translate('date.daysAgo', { n: days })
   return dateFmt.format(d)
 }
 
-export const TYPE_LABEL: Record<MediaType, string> = {
-  video: '영상',
-  image: '사진',
-  audio: '오디오',
-  other: '기타',
+/** 미디어 종류 이름 (지금 언어) */
+export function typeLabel(type: MediaType): string {
+  return translate(`type.${type}`)
 }
 
 export function isMediaType(value: string | null): value is MediaType {
@@ -80,15 +93,6 @@ export interface DateGroup<T> {
   items: T[]
 }
 
-const dayFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })
-const dayWithYearFmt = new Intl.DateTimeFormat('ko-KR', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  weekday: 'long',
-})
-const timeFmt = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
-
 export function formatTime(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '-' : timeFmt.format(d)
@@ -104,13 +108,13 @@ export function groupByDay<T extends { createdAt: string }>(
   for (const item of items) {
     const d = new Date(item.createdAt)
     let key = 'unknown'
-    let label = '날짜 없음'
+    let label = translate('date.unknown')
     if (!Number.isNaN(d.getTime())) {
       const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
       const days = Math.round((startOfToday - day) / 86_400_000)
       key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
-      if (days <= 0) label = '오늘'
-      else if (days === 1) label = '어제'
+      if (days <= 0) label = translate('date.today')
+      else if (days === 1) label = translate('date.yesterday')
       else if (d.getFullYear() === now.getFullYear()) label = dayFmt.format(d)
       else label = dayWithYearFmt.format(d)
     }

@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { CameraIcon, PhotoIcon, PlusIcon, UploadIcon } from './Icon'
+import { useT } from '../i18n'
 import s from './DropScreen.module.css'
 
 interface DropScreenProps {
@@ -46,7 +47,8 @@ function hasFiles(e: DragEvent) {
   return Array.from(e.dataTransfer.types).includes('Files')
 }
 
-export function DropScreen({ onFiles, lead = '파일을 여기로 끌어다 놓으세요' }: DropScreenProps) {
+export function DropScreen({ onFiles, lead }: DropScreenProps) {
+  const t = useT()
   const depth = useRef(0)
   const [over, setOver] = useState(false)
 
@@ -83,13 +85,15 @@ export function DropScreen({ onFiles, lead = '파일을 여기로 끌어다 놓�
     >
       <UploadIcon className={s.icon} size={40} />
       {/* 마우스가 있는 화면은 끌어다 놓기, 휴대폰은 사진 고르기를 앞세웁니다. (CSS 로 전환) */}
-      <p className={`${s.lead} ${s.pointerOnly}`}>{over ? '놓으면 바로 올라가요' : lead}</p>
-      <p className={`${s.lead} ${s.touchOnly}`}>사진이나 영상을 골라 올리세요</p>
-      <p className={s.hint}>영상, 사진, 오디오를 여러 개 한 번에 올릴 수 있어요.</p>
+      <p className={`${s.lead} ${s.pointerOnly}`}>
+        {over ? t('library.dropHint') : (lead ?? t('drop.lead'))}
+      </p>
+      <p className={`${s.lead} ${s.touchOnly}`}>{t('drop.touchLead')}</p>
+      <p className={s.hint}>{t('drop.hint')}</p>
       <div className={s.buttons}>
         <Picker onFiles={onFiles} className={`btn btn-primary ${s.pointerOnly}`}>
           <PlusIcon />
-          파일 고르기
+          {t('drop.pickFiles')}
         </Picker>
         <Picker
           onFiles={onFiles}
@@ -97,7 +101,7 @@ export function DropScreen({ onFiles, lead = '파일을 여기로 끌어다 놓�
           className={`btn btn-primary ${s.touchOnly}`}
         >
           <PhotoIcon />
-          사진·영상 고르기
+          {t('drop.pickMedia')}
         </Picker>
         <Picker
           onFiles={onFiles}
@@ -106,13 +110,13 @@ export function DropScreen({ onFiles, lead = '파일을 여기로 끌어다 놓�
           className={`btn ${s.touchOnly}`}
         >
           <CameraIcon />
-          카메라로 찍기
+          {t('drop.camera')}
         </Picker>
       </div>
       <p className={`${s.more} ${s.touchOnly}`}>
-        다른 파일은{' '}
+        {t('drop.otherFiles')}{' '}
         <Picker onFiles={onFiles} className={s.link}>
-          파일 앱에서 고르기
+          {t('drop.fromFiles')}
         </Picker>
       </p>
     </div>

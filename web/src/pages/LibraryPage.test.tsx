@@ -11,7 +11,7 @@ describe('보관함', () => {
   it('올린 날짜별로 묶어서 보여주고 전체 개수를 알려준다', async () => {
     renderApp(api)
     expect(await screen.findByText('모두 12개')).toBeInTheDocument()
-    const days = screen.getAllByRole('region')
+    const days = within(screen.getByRole('main')).getAllByRole('region')
     expect(days.length).toBeGreaterThan(3)
     const tile = within(days[0]).getByRole('link', { name: '서울_야경_남산.jpg' })
     expect(within(tile).getByText('서울_야경_남산')).toBeInTheDocument()
@@ -26,16 +26,10 @@ describe('보관함', () => {
     localStorage.clear()
     const first = renderApp(api)
     await screen.findByText('모두 12개')
-    expect(screen.getByRole('button', { name: '격자로 보기' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(screen.getByRole('radio', { name: '격자로 보기' })).toBeChecked()
 
-    await user.click(screen.getByRole('button', { name: '목록으로 보기' }))
-    expect(screen.getByRole('button', { name: '목록으로 보기' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await user.click(screen.getByRole('radio', { name: '목록으로 보기' }))
+    expect(screen.getByRole('radio', { name: '목록으로 보기' })).toBeChecked()
     for (const heading of ['이름', '확장자', '종류', '크기', '올린 시간']) {
       expect(screen.getByText(heading)).toBeInTheDocument()
     }
@@ -49,10 +43,7 @@ describe('보관함', () => {
     first.unmount()
     renderApp(api)
     await screen.findByText('모두 12개')
-    expect(screen.getByRole('button', { name: '목록으로 보기' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(screen.getByRole('radio', { name: '목록으로 보기' })).toBeChecked()
     localStorage.clear()
   })
 

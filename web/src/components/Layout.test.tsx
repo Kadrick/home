@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { renderApp } from '../test/renderApp'
+import { pretendScreen, restoreScreen } from '../test/screen'
 
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
 
@@ -47,10 +48,71 @@ describe('앱으로 설치', () => {
 })
 
 describe('메뉴', () => {
-  it('보관함과 올리기 메뉴가 하나씩만 있다 (휴대폰 아래 탭 막대도 같은 메뉴)', async () => {
+  it('보관함, 올리기, 갤러리 메뉴가 하나씩만 있다 (휴대폰 아래 탭 막대도 같은 메뉴)', async () => {
     renderApp(api, '/upload')
     const nav = screen.getByRole('navigation', { name: '주요 메뉴' })
-    expect(nav.querySelectorAll('a')).toHaveLength(2)
+    expect(nav.querySelectorAll('a')).toHaveLength(3)
     expect(screen.getByRole('link', { name: '올리기' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('갤러리 메뉴로 방문자에게 보이는 공개 갤러리 화면에 간다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(api, '/')
+    await user.click(screen.getByRole('link', { name: '갤러리' }))
+    expect(router.state.location.pathname).toBe('/gallery')
+    expect(await screen.findByText(/방문자에게 보이는 화면이에요/)).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: '보관함으로' }))
+    expect(router.state.location.pathname).toBe('/')
+  })
+})
+
+describe('사이드바 접기', () => {
+  afterEach(() => {
+    restoreScreen()
+    localStorage.clear()
+  })
+
+  it('넓은 화면에서 접으면 아이콘만 남고, 이름은 읽기 도구용으로 남으며, 다음에도 기억한다', async () => {
+    pretendScreen('wide')
+    const user = userEvent.setup()
+    const first = renderApp(api, '/')
+    const collapse = screen.getByRole('button', { name: '사이드바 접기' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: '보관함' })).toHaveTextContent('보관함')
+
+    await user.click(collapse)
+    const expand = screen.getByRole('button', { name: '사이드바 펼치기' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    const library = screen.getByRole('link', { name: '보관함' })
+    expect(library).toHaveAttribute('aria-label', '보관함')
+    await vi.waitFor(() => expect(library).not.toHaveTextContent('보관함'))
+    expect(localStorage.getItem('home-sidebar')).toBe('closed')
+    // 아이콘만 남은 설정 버튼
+    expect(screen.getByRole('button', { name: '설정' })).not.toHaveTextContent('설정')
+
+    first.unmount()
+    renderApp(api, '/')
+    await user.click(screen.getByRole('button', { name: '사이드바 펼치기' }))
+    expect(screen.getByRole('link', { name: '보관함' })).toHaveTextContent('보관함')
+    expect(localStorage.getItem('home-sidebar')).toBe('open')
+  })
+
+  it('태블릿 폭에서는 늘 아이콘 막대이고, 마우스를 올리면 이름 말풍선이 뜬다', async () => {
+    pretendScreen('tablet')
+    const user = userEvent.setup()
+    renderApp(api, '/')
+    expect(screen.queryByRole('button', { name: /사이드바/ })).not.toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '주요 메뉴' })
+    const upload = within(nav).getByRole('link', { name: '올리기' })
+    expect(upload).not.toHaveTextContent('올리기')
+    await user.hover(upload)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('올리기')
+  })
+
+  it('휴대폰 폭에서는 접어 둔 설정이 있어도 메뉴 이름이 늘 보인다', () => {
+    pretendScreen('narrow')
+    localStorage.setItem('home-sidebar', 'closed')
+    renderApp(api, '/')
+    expect(screen.getByRole('link', { name: '보관함' })).toHaveTextContent('보관함')
   })
 })

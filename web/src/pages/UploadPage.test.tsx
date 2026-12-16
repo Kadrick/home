@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError, UploadCanceledError } from '../api'
 import { takeSharedFiles } from '../pwa/sharedFiles'
 import { renderApp } from '../test/renderApp'
+import { pretendScreen, restoreScreen } from '../test/screen'
 
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
 vi.mock('../pwa/sharedFiles', async (importOriginal) => ({
@@ -24,7 +25,8 @@ function row(name: string) {
 }
 
 describe('올리기', () => {
-  it('고른 파일을 올리고, 끝나면 보관함에 나타난다', async () => {
+  it('고른 파일을 올리고, 끝나면 알림을 띄우고 보관함에 나타난다', async () => {
+    pretendScreen('wide') // 사이드바 메뉴에 올리는 개수가 숫자로 보이는 폭
     const user = userEvent.setup()
     const { container } = renderApp(api, '/upload')
 
@@ -42,6 +44,8 @@ describe('올리기', () => {
       timeout: 4000,
     })
     expect(within(row('트리.jpg')).getByRole('link', { name: '보기' })).toBeInTheDocument()
+    expect(await screen.findByText('2개를 올렸어요')).toBeInTheDocument()
+    restoreScreen()
 
     await user.click(screen.getByRole('link', { name: '보관함' }))
     expect(await screen.findByRole('link', { name: '트리.jpg' })).toBeInTheDocument()
@@ -56,7 +60,11 @@ describe('올리기', () => {
 
     await user.upload(fileInput(container), file('큰영상.mkv', 'video/x-matroska'))
 
-    expect(await screen.findByText('서버 업로드 한도보다 큰 파일이에요.')).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(row('큰영상.mkv')).toHaveTextContent('서버 업로드 한도보다 큰 파일이에요.'),
+    )
+    // 어느 화면에 있든 알 수 있게 알림도 뜹니다.
+    expect(await screen.findByText('올리지 못했어요: 큰영상.mkv')).toBeInTheDocument()
     await user.click(within(row('큰영상.mkv')).getByRole('button', { name: '다시 올리기' }))
     await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
   })

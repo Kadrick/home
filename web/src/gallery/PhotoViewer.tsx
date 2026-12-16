@@ -5,6 +5,7 @@ import { api, ApiError, type GalleryItem } from '../api'
 import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icon'
 import type { GalleryLinkState } from './GalleryPage'
 import { fitInside, useGalleryList, useViewportSize } from './useGallery'
+import { useT } from '../i18n'
 import s from './PhotoViewer.module.css'
 
 function CloseIcon() {
@@ -17,6 +18,7 @@ function CloseIcon() {
 
 /** 사진 하나를 화면 가득 보여줍니다. 격자 위에 겹쳐 뜨고, 닫으면 보던 자리로 돌아갑니다. */
 export function PhotoViewer() {
+  const t = useT()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -95,8 +97,14 @@ export function PhotoViewer() {
   const missing = single.error instanceof ApiError && single.error.status === 404
 
   return (
-    <div className={s.viewer} role="dialog" aria-modal="true" aria-label="사진 크게 보기">
-      <title>사진 - home</title>
+    <div
+      className={s.viewer}
+      data-theme="dark"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('gallery.viewer')}
+    >
+      <title>{`${t('gallery.photoTab')} - home`}</title>
       <div
         className={s.stage}
         onPointerDown={onPointerDown}
@@ -118,23 +126,29 @@ export function PhotoViewer() {
           />
         ) : missing ? (
           <p className={s.message} role="alert">
-            이 사진은 공개되어 있지 않거나 지워졌어요.
+            {t('gallery.notPublic')}
           </p>
         ) : single.isError ? (
           <p className={s.message} role="alert">
-            사진을 불러오지 못했어요.
+            {t('gallery.photoFailed')}
           </p>
         ) : null}
       </div>
 
-      <button ref={closeRef} type="button" className={s.close} aria-label="닫기" onClick={close}>
+      <button
+        ref={closeRef}
+        type="button"
+        className={s.close}
+        aria-label={t('gallery.close')}
+        onClick={close}
+      >
         <CloseIcon />
       </button>
       {prev && (
         <button
           type="button"
           className={`${s.nav} ${s.prev}`}
-          aria-label="이전 사진"
+          aria-label={t('gallery.prevPhoto')}
           onClick={() => go(prev)}
         >
           <ChevronLeftIcon size={28} />
@@ -144,7 +158,7 @@ export function PhotoViewer() {
         <button
           type="button"
           className={`${s.nav} ${s.next}`}
-          aria-label="다음 사진"
+          aria-label={t('gallery.nextPhoto')}
           onClick={() => go(next)}
         >
           <ChevronRightIcon size={28} />

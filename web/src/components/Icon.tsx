@@ -225,3 +225,102 @@ export function TypeIcon({ type, ...props }: IconProps & { type: MediaType }) {
       return <FileIcon {...props} />
   }
 }
+
+export const GalleryIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="3" width="8" height="10" rx="1.5" />
+      <rect x="13" y="3" width="8" height="6" rx="1.5" />
+      <rect x="3" y="15" width="8" height="6" rx="1.5" />
+      <rect x="13" y="11" width="8" height="10" rx="1.5" />
+    </>,
+  )
+
+export const SunIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </>,
+  )
+
+export const MoonIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />)
+
+export const MonitorIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>,
+  )
+
+export const GlobeIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>,
+  )
+
+export const SidebarIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>,
+  )
+
+export const SettingsIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </>,
+  )
+
+export const TrashIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <path d="M4 7h16M10 11v6M14 11v6" />
+      <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </>,
+  )
+
+export const CloseIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M6 6l12 12M18 6 6 18" />)
+
+export const CheckIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="m5 12 5 5 9-10" />)
+
+export const AlertIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5h.01" />
+    </>,
+  )
+
+export const ImageSmallIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <rect x="7" y="7" width="10" height="10" rx="1.5" />)
+
+export const ImageLargeIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <rect x="3" y="3" width="18" height="18" rx="2" />)

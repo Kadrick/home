@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { Switch } from '@ark-ui/react/switch'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, type Media } from '../api'
+import { useT } from '../i18n'
+import { toaster } from './ui/toaster'
 import s from './PublicToggle.module.css'
 
 /**
@@ -9,7 +12,7 @@ import s from './PublicToggle.module.css'
  * 공개 서버에는 원본 대신 위치 정보를 지운 사본만 나갑니다.
  */
 export function PublicToggle({ media }: { media: Media }) {
-  const labelId = useId()
+  const t = useT()
   const queryClient = useQueryClient()
   const queryKey = ['media', 'public', media.id]
   // 공개를 취소한 직후에만 캐시 안내를 보여 줍니다.
@@ -25,6 +28,7 @@ export function PublicToggle({ media }: { media: Media }) {
       queryClient.setQueryData(queryKey, data)
       void queryClient.invalidateQueries({ queryKey: ['gallery'] })
       setJustHidden(!value)
+      toaster.create({ type: 'success', title: t(value ? 'toast.published' : 'toast.unpublished') })
     },
   })
 
@@ -36,59 +40,47 @@ export function PublicToggle({ media }: { media: Media }) {
   const notPublishable = change.error instanceof ApiError && change.error.code === 'not_publishable'
 
   let note: string
-  if (change.isPending) note = change.variables ? '공개하는 중이에요.' : '공개를 취소하는 중이에요.'
-  else if (status.isPending) note = '공개 여부를 확인하는 중이에요.'
-  else if (isPublic) note = '누구나 볼 수 있어요. 위치 정보를 지운 사본만 나가요.'
-  else note = '나만 볼 수 있어요.'
+  if (change.isPending) note = t(change.variables ? 'public.publishing' : 'public.unpublishing')
+  else if (status.isPending) note = t('public.checking')
+  else if (isPublic) note = t('public.on')
+  else note = t('public.off')
 
   return (
-    <section className={s.box} aria-labelledby={labelId}>
-      <div className={s.row}>
+    <section className={s.box} aria-label={t('public.title')}>
+      <Switch.Root
+        className={s.row}
+        checked={isPublic}
+        disabled={busy || status.isError}
+        onCheckedChange={(d) => change.mutate(d.checked)}
+      >
         <div>
-          <h2 id={labelId} className={s.title}>
-            갤러리에 공개
-          </h2>
+          <Switch.Label className={s.title}>{t('public.title')}</Switch.Label>
           <p className={s.note} aria-live="polite">
             {note}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          className={s.switch}
-          aria-checked={isPublic}
-          aria-labelledby={labelId}
-          disabled={busy || status.isError}
-          onClick={() => change.mutate(!isPublic)}
-        >
-          <span className={s.knob} />
-        </button>
-      </div>
+        <Switch.Control className={s.switch}>
+          <Switch.Thumb className={s.knob} />
+        </Switch.Control>
+        <Switch.HiddenInput role="switch" />
+      </Switch.Root>
 
       {status.isError && (
         <p className={s.error}>
-          공개 여부를 불러오지 못했어요.{' '}
+          {t('public.loadFailed')}{' '}
           <button type="button" className={s.retry} onClick={() => void status.refetch()}>
-            다시 시도
+            {t('common.retry')}
           </button>
         </p>
       )}
-      {notPublishable && (
-        <p className={s.error}>
-          이 형식은 아직 공개할 수 없어요. JPEG, PNG, WebP, GIF 사진만 공개할 수 있어요.
-        </p>
-      )}
-      {change.isError && !notPublishable && (
-        <p className={s.error}>바꾸지 못했어요. 다시 시도하세요.</p>
-      )}
+      {notPublishable && <p className={s.error}>{t('public.notPublishable')}</p>}
+      {change.isError && !notPublishable && <p className={s.error}>{t('public.changeFailed')}</p>}
       {isPublic && !change.isPending && (
         <Link to={`/gallery/photo/${encodeURIComponent(media.id)}`} className={s.link}>
-          공개 갤러리에서 보기
+          {t('public.viewInGallery')}
         </Link>
       )}
-      {justHidden && !change.isPending && (
-        <p className={s.note}>이미 본 사람의 브라우저에는 하루 정도 남아 있을 수 있어요.</p>
-      )}
+      {justHidden && !change.isPending && <p className={s.note}>{t('public.cacheNote')}</p>}
     </section>
   )
 }

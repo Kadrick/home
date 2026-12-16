@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import type { MediaApi } from '../api/types'
 import { routes } from '../router'
+import { AppToaster } from '../components/ui/AppToaster'
 import { UploadQueueContext } from '../upload-queue/context'
 import { UploadQueue } from '../upload-queue/queue'
 
@@ -19,6 +20,7 @@ export function renderApp(api: MediaApi, path = '/', routeList: RouteObject[] = 
     <QueryClientProvider client={queryClient}>
       <UploadQueueContext.Provider value={queue}>
         <RouterProvider router={router} />
+        <AppToaster />
       </UploadQueueContext.Provider>
     </QueryClientProvider>,
   )

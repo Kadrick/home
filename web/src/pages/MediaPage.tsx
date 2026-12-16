@@ -7,15 +7,21 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   SlidersIcon,
+  TrashIcon,
   WandIcon,
 } from '../components/Icon'
 import { isEditable } from '../lib/edit/editable'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
-import { displayTitle, formatBytes, formatDateTime, splitName, TYPE_LABEL } from '../lib/format'
+import { useT } from '../i18n'
+import { displayTitle, formatBytes, formatDateTime, splitName, typeLabel } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 import { PublicToggle } from '../components/PublicToggle'
+import { PageToolbar } from '../components/PageToolbar'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Tip } from '../components/ui/Tip'
+import { toaster } from '../components/ui/toaster'
 
 /** 보관함에서 불러 둔 목록을 기준으로 앞뒤 항목을 찾습니다. 바로 들어온 경우에는 없습니다. */
 function useNeighbors(id: string, from: string) {
@@ -66,6 +72,7 @@ function isTyping(target: EventTarget | null) {
 }
 
 export function MediaPage() {
+  const t = useT()
   const { id = '' } = useParams()
   const location = useLocation()
   const from = (location.state as MediaLinkState | null)?.from ?? 'all'
@@ -83,8 +90,10 @@ export function MediaPage() {
   const remove = useMutation({
     mutationFn: () => api.remove(id),
     onSuccess: async () => {
+      setConfirming(false)
       queryClient.removeQueries({ queryKey: ['media', 'item', id] })
       await queryClient.invalidateQueries({ queryKey: ['media', 'list'] })
+      toaster.create({ type: 'success', title: t('toast.deleted') })
       void navigate('/', { replace: true })
     },
   })
@@ -112,45 +121,51 @@ export function MediaPage() {
   })
 
   const top = (
-    <div className={s.top}>
-      <Link to={from === 'all' ? '/' : `/?type=${from}`} className={s.back}>
-        <ChevronLeftIcon />
-        보관함
-      </Link>
-      {(prev || next) && (
-        <div className={s.steps}>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={!prev}
-            onClick={() => go(prev)}
-            aria-label="이전 항목"
-            title="이전 항목 (←)"
-          >
-            <ChevronLeftIcon size={16} />
-            <span className={s.stepLabel}>이전</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={!next}
-            onClick={() => go(next)}
-            aria-label="다음 항목"
-            title="다음 항목 (→)"
-          >
-            <span className={s.stepLabel}>다음</span>
-            <ChevronRightIcon size={16} />
-          </button>
-        </div>
-      )}
-    </div>
+    <PageToolbar
+      start={
+        <Link to={from === 'all' ? '/' : `/?type=${from}`} className={s.back}>
+          <ChevronLeftIcon />
+          {t('media.back')}
+        </Link>
+      }
+      end={
+        (prev || next) && (
+          <div className={s.steps}>
+            <Tip label={`${t('media.prevItem')} (←)`}>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={!prev}
+                onClick={() => go(prev)}
+                aria-label={t('media.prevItem')}
+              >
+                <ChevronLeftIcon size={16} />
+                <span className={s.stepLabel}>{t('media.prev')}</span>
+              </button>
+            </Tip>
+            <Tip label={`${t('media.nextItem')} (→)`}>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={!next}
+                onClick={() => go(next)}
+                aria-label={t('media.nextItem')}
+              >
+                <span className={s.stepLabel}>{t('media.next')}</span>
+                <ChevronRightIcon size={16} />
+              </button>
+            </Tip>
+          </div>
+        )
+      }
+    />
   )
 
   if (query.isPending) {
     return (
       <div className={p.page} aria-busy="true">
         {top}
-        <p className={p.lede}>불러오는 중</p>
+        <p className={p.lede}>{t('common.loading')}</p>
       </div>
     )
   }
@@ -161,14 +176,10 @@ export function MediaPage() {
       <div className={p.page}>
         {top}
         <div className={p.notice} role="alert">
-          <p>
-            {notFound
-              ? '이 미디어를 찾을 수 없어요. 이미 삭제됐을 수 있어요.'
-              : '미디어 정보를 불러오지 못했어요. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요.'}
-          </p>
+          <p>{notFound ? t('media.notFound') : t('media.loadFailed')}</p>
           {!notFound && (
             <button type="button" className="btn" onClick={() => void query.refetch()}>
-              다시 시도
+              {t('common.retry')}
             </button>
           )}
         </div>
@@ -192,31 +203,31 @@ export function MediaPage() {
           <MediaViewer key={media.id} media={media} />
         </div>
 
-        <aside className={s.panel} aria-label="파일 정보">
+        <aside className={s.panel} aria-label={t('media.info')}>
           <div>
             <h1 className={s.name}>{displayTitle(media.name)}</h1>
             <p className={s.file}>{media.name}</p>
           </div>
 
           <dl className={s.facts}>
-            <dt>종류</dt>
-            <dd>{TYPE_LABEL[media.type]}</dd>
-            <dt>확장자</dt>
-            <dd>{splitName(media.name).ext.toLowerCase() || '없음'}</dd>
-            <dt>크기</dt>
+            <dt>{t('media.type')}</dt>
+            <dd>{typeLabel(media.type)}</dd>
+            <dt>{t('media.ext')}</dt>
+            <dd>{splitName(media.name).ext.toLowerCase() || t('common.none')}</dd>
+            <dt>{t('media.size')}</dt>
             <dd>{formatBytes(media.size)}</dd>
-            <dt>형식</dt>
+            <dt>{t('media.format')}</dt>
             <dd>{media.mimeType}</dd>
-            <dt>올린 날</dt>
+            <dt>{t('media.uploaded')}</dt>
             <dd>
               <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
             </dd>
             {media.sourceId && (
               <>
-                <dt>편집본</dt>
+                <dt>{t('media.editedFrom')}</dt>
                 <dd>
                   <Link to={mediaHref({ id: media.sourceId })} className={s.sourceLink}>
-                    원본 보기
+                    {t('media.viewOriginal')}
                   </Link>
                 </dd>
               </>
@@ -224,63 +235,55 @@ export function MediaPage() {
           </dl>
 
           {isEditable(media) && (
-            <div className={s.edit} role="group" aria-label="사진 편집">
+            <div className={s.edit} role="group" aria-label={t('media.editGroup')}>
               <Link className="btn" to={`${mediaHref(media)}/edit?auto=1`}>
                 <WandIcon />
-                자동 보정
+                {t('media.autoFix')}
               </Link>
               <Link className="btn" to={`${mediaHref(media)}/edit`}>
                 <SlidersIcon />
-                편집
+                {t('media.edit')}
               </Link>
             </div>
           )}
 
-          {confirming ? (
-            <div className={s.confirm} role="group" aria-label="삭제 확인">
-              <p>삭제하면 서버에서 원본까지 지워지고 되돌릴 수 없어요.</p>
-              {remove.isError && <p className={s.error}>삭제하지 못했어요. 다시 시도하세요.</p>}
-              <div className={s.confirmActions}>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-small"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate()}
-                >
-                  {remove.isPending ? '삭제하는 중' : '삭제'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-small"
-                  disabled={remove.isPending}
-                  onClick={() => setConfirming(false)}
-                >
-                  취소
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className={s.actions}>
-              {src && (
-                <a className="btn btn-primary" href={src} download={media.name}>
-                  <DownloadIcon />
-                  원본 받기
-                </a>
-              )}
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>
-                삭제
-              </button>
-            </div>
-          )}
+          <div className={s.actions}>
+            {src && (
+              <a className="btn btn-primary" href={src} download={media.name}>
+                <DownloadIcon />
+                {t('media.download')}
+              </a>
+            )}
+            <button
+              type="button"
+              className={`btn btn-quiet ${s.deleteButton}`}
+              onClick={() => {
+                remove.reset()
+                setConfirming(true)
+              }}
+            >
+              <TrashIcon size={17} />
+              {t('common.delete')}
+            </button>
+          </div>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={(open) => !remove.isPending && setConfirming(open)}
+            title={t('media.confirmTitle')}
+            description={t('media.confirmText')}
+            confirmLabel={remove.isPending ? t('media.deleting') : t('common.delete')}
+            cancelLabel={t('common.cancel')}
+            busy={remove.isPending}
+            error={remove.isError ? t('media.deleteFailed') : null}
+            onConfirm={() => remove.mutate()}
+          />
           {media.type === 'image' && <PublicToggle media={media} />}
 
           {(prev || next) && (
             <p className={s.hint}>
-              <span className={s.pointerOnly}>← → 키로 앞뒤 항목을 넘겨볼 수 있어요.</span>
+              <span className={s.pointerOnly}>{t('media.hintKeys')}</span>
               <span className={s.touchOnly}>
-                {media.type === 'image'
-                  ? '사진을 옆으로 밀어 앞뒤 항목을 넘겨볼 수 있어요.'
-                  : '위의 이전, 다음 버튼으로 앞뒤 항목을 넘겨볼 수 있어요.'}
+                {media.type === 'image' ? t('media.hintSwipe') : t('media.hintButtons')}
               </span>
             </p>
           )}

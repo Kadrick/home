@@ -1,15 +1,17 @@
 import { Link } from 'react-router'
+import { useT } from '../i18n'
 import p from './Page.module.css'
 
 export function NotFoundPage() {
+  const t = useT()
   return (
     <div className={p.page}>
-      <title>찾을 수 없음 - home</title>
-      <h1 className={p.title}>없는 화면이에요</h1>
-      <p className={p.lede}>주소가 바뀌었거나 잘못 입력됐을 수 있어요.</p>
+      <title>{`${t('common.notFoundTab')} - home`}</title>
+      <h1 className={p.title}>{t('notFound.title')}</h1>
+      <p className={p.lede}>{t('notFound.lede')}</p>
       <p style={{ marginTop: '1.5rem' }}>
         <Link to="/" className="btn">
-          보관함으로 가기
+          {t('notFound.toLibrary')}
         </Link>
       </p>
     </div>

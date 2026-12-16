@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, isMockMode, type Media } from '../api'
 import { TypeIcon } from './Icon'
+import { useT } from '../i18n'
 import s from './MediaViewer.module.css'
 
 function Unavailable({ media, reason }: { media: Media; reason: string }) {
@@ -24,28 +25,15 @@ function bars(id: string, count = 48): number[] {
 }
 
 export function MediaViewer({ media }: { media: Media }) {
+  const t = useT()
   const src = api.contentUrl(media)
   const [failed, setFailed] = useState(false)
 
   let body
   if (!src) {
-    body = (
-      <Unavailable
-        media={media}
-        reason={
-          isMockMode
-            ? '예시 데이터라 실제 파일이 없어요. 내 파일을 올려 보면 여기서 재생돼요.'
-            : '파일 주소를 찾지 못했어요.'
-        }
-      />
-    )
+    body = <Unavailable media={media} reason={isMockMode ? t('viewer.mock') : t('viewer.noUrl')} />
   } else if (failed) {
-    body = (
-      <Unavailable
-        media={media}
-        reason="브라우저가 이 파일을 재생하지 못했어요. MKV나 HEVC 같은 일부 형식은 아직 변환을 지원하지 않아요. 원본을 받아서 보세요."
-      />
-    )
+    body = <Unavailable media={media} reason={t('viewer.cantPlay')} />
   } else if (media.type === 'video') {
     body = (
       <video
@@ -80,12 +68,7 @@ export function MediaViewer({ media }: { media: Media }) {
       </div>
     )
   } else {
-    body = (
-      <Unavailable
-        media={media}
-        reason="이 형식은 브라우저에서 미리 볼 수 없어요. 원본을 받아서 여세요."
-      />
-    )
+    body = <Unavailable media={media} reason={t('viewer.noPreview')} />
   }
 
   const showImageAmbient = media.type === 'image' && src && !failed

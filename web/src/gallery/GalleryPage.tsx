@@ -2,6 +2,8 @@ import { useEffect, useRef, type CSSProperties } from 'react'
 import { Link, useOutlet } from 'react-router'
 import { itemWidth, justify, targetRowHeight } from './justify'
 import { useElementWidth, useGalleryList } from './useGallery'
+import { useT } from '../i18n'
+import { SettingsMenu } from '../components/SettingsMenu'
 import s from './GalleryPage.module.css'
 
 export interface GalleryLinkState {
@@ -14,6 +16,7 @@ export interface GalleryLinkState {
  * 공개 서버에서는 첫 화면이고, 관리 화면에서는 /gallery 로 "방문자에게 보이는 모습"을 확인합니다.
  */
 export function GalleryPage({ preview = false }: { preview?: boolean }) {
+  const t = useT()
   const query = useGalleryList()
   // 크게 보기가 열려 있으면 그 화면이 제목을 정합니다.
   const viewer = useOutlet()
@@ -41,7 +44,7 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
   let content
   if (query.isPending) {
     content = (
-      <div className={s.loading} aria-label="사진을 불러오는 중">
+      <div className={s.loading} aria-label={t('gallery.loading')}>
         {[3, 2, 4, 3, 2].map((n, i) => (
           <span key={i} style={{ flexGrow: n }} />
         ))}
@@ -50,21 +53,17 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
   } else if (query.isError) {
     content = (
       <div className={s.notice} role="alert">
-        <p>사진을 불러오지 못했어요. 잠시 뒤에 다시 시도하세요.</p>
+        <p>{t('gallery.loadFailed')}</p>
         <button type="button" className="btn" onClick={() => void query.refetch()}>
-          다시 시도
+          {t('common.retry')}
         </button>
       </div>
     )
   } else if (items.length === 0) {
     content = (
       <div className={s.notice}>
-        <p>아직 공개한 사진이 없어요.</p>
-        {preview && (
-          <p className={s.soft}>
-            보관함에서 사진을 열고 &ldquo;갤러리에 공개&rdquo;를 켜면 여기에 나와요.
-          </p>
-        )}
+        <p>{t('gallery.empty')}</p>
+        {preview && <p className={s.soft}>{t('gallery.emptyHint')}</p>}
       </div>
     )
   } else {
@@ -82,7 +81,7 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
               state={{ fromGrid: true } satisfies GalleryLinkState}
               className={s.tile}
               style={size}
-              aria-label={`사진 ${order.get(item.id)}`}
+              aria-label={t('gallery.photoN', { n: order.get(item.id) ?? 0 })}
             >
               <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" />
             </Link>
@@ -94,12 +93,12 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
 
   return (
     <div className={s.page}>
-      {!viewer && <title>{preview ? '공개 갤러리 - home' : 'home'}</title>}
+      {!viewer && <title>{preview ? `${t('gallery.previewTab')} - home` : 'home'}</title>}
       {preview && (
         <div className={s.previewBar}>
-          <span>방문자에게 보이는 화면이에요. 사진만 보이고 파일 이름과 위치는 나가지 않아요.</span>
+          <span>{t('gallery.previewBar')}</span>
           <Link to="/" className="btn btn-small">
-            보관함으로
+            {t('gallery.toLibrary')}
           </Link>
         </div>
       )}
@@ -108,7 +107,12 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
           <span className={s.mark} aria-hidden="true" />
           home
         </h1>
-        {!hasNextPage && items.length > 0 && <p className={s.count}>사진 {items.length}장</p>}
+        {!hasNextPage && items.length > 0 && (
+          <p className={s.count}>{t('gallery.count', { n: items.length })}</p>
+        )}
+        <div className={s.headTools}>
+          <SettingsMenu />
+        </div>
       </header>
       <main className={s.wall}>
         <div ref={ref} className={s.grid} style={{ '--gap': `${gap}px` } as CSSProperties}>
@@ -122,7 +126,7 @@ export function GalleryPage({ preview = false }: { preview?: boolean }) {
               disabled={isFetchingNextPage}
               onClick={() => void fetchNextPage()}
             >
-              {isFetchingNextPage ? '불러오는 중' : '더 보기'}
+              {isFetchingNextPage ? t('common.loading') : t('common.more')}
             </button>
           </div>
         )}

@@ -3,8 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1b1724" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#111111" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 화면이 잠깐 다른 색으로 번쩍이지 않게, 저장된 테마를 그리기 전에 적용합니다 (settings/theme.ts 와 같은 규칙). -->
+    <script>
+      try {
+        var t = localStorage.getItem('home-theme')
+        if (t !== 'light' && t !== 'dark')
+          t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- iPhone: 홈 화면에 추가했을 때 쓰는 아이콘과 상단 상태 표시줄 -->

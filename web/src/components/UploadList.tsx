@@ -4,6 +4,7 @@ import { formatBytes, typeFromMime } from '../lib/format'
 import { useUploadQueue } from '../upload-queue/context'
 import type { UploadItem } from '../upload-queue/queue'
 import { TypeIcon } from './Icon'
+import { translate, useT } from '../i18n'
 import s from './UploadList.module.css'
 
 function percent(item: UploadItem) {
@@ -15,13 +16,13 @@ function percent(item: UploadItem) {
 function statusText(item: UploadItem) {
   switch (item.status) {
     case 'queued':
-      return '기다리는 중'
+      return translate('upload.queued')
     case 'uploading':
-      return `${percent(item)}% 올리는 중`
+      return translate('upload.uploading', { pct: percent(item) })
     case 'done':
-      return '올렸어요'
+      return translate('upload.done')
     case 'canceled':
-      return '취소했어요'
+      return translate('upload.canceled')
     case 'failed':
       return null
   }
@@ -51,6 +52,7 @@ function LocalPreview({ item }: { item: UploadItem }) {
 }
 
 export function UploadList({ items }: { items: UploadItem[] }) {
+  const t = useT()
   const queue = useUploadQueue()
 
   return (
@@ -70,7 +72,7 @@ export function UploadList({ items }: { items: UploadItem[] }) {
                 {formatBytes(item.size)}
                 {', '}
                 {item.status === 'failed' ? (
-                  <strong>{item.error ?? '올리지 못했어요.'}</strong>
+                  <strong>{item.error ?? t('upload.failed')}</strong>
                 ) : (
                   statusText(item)
                 )}
@@ -83,7 +85,7 @@ export function UploadList({ items }: { items: UploadItem[] }) {
                   className="btn btn-quiet btn-small"
                   onClick={() => queue.cancel(item.key)}
                 >
-                  취소
+                  {t('common.cancel')}
                 </button>
               )}
               {(item.status === 'failed' || item.status === 'canceled') && (
@@ -92,19 +94,19 @@ export function UploadList({ items }: { items: UploadItem[] }) {
                   className="btn btn-small"
                   onClick={() => queue.retry(item.key)}
                 >
-                  다시 올리기
+                  {t('upload.retry')}
                 </button>
               )}
               {item.status === 'done' && item.media && (
                 <Link className="btn btn-small" to={`/media/${encodeURIComponent(item.media.id)}`}>
-                  보기
+                  {t('common.view')}
                 </Link>
               )}
             </div>
             <div
               className={s.track}
               role="progressbar"
-              aria-label={`${item.name} 진행률`}
+              aria-label={t('upload.progress', { name: item.name })}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}

@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import type { Media } from '../api'
-import { formatBytes, formatDateTime, splitName, TYPE_LABEL } from '../lib/format'
+import { formatBytes, formatDateTime, splitName, typeLabel } from '../lib/format'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { AudioIcon, PlayIcon } from './Icon'
 import { MediaThumb } from './MediaThumb'
@@ -14,7 +14,7 @@ export function MediaTile({ media, from }: { media: Media; from: string }) {
       state={{ from } satisfies MediaLinkState}
       className={s.tile}
       aria-label={media.name}
-      title={`${media.name}\n${TYPE_LABEL[media.type]}, ${formatBytes(media.size)}, ${formatDateTime(media.createdAt)}`}
+      title={`${media.name}\n${typeLabel(media.type)}, ${formatBytes(media.size)}, ${formatDateTime(media.createdAt)}`}
     >
       <div className={s.thumb}>
         <MediaThumb media={media} />

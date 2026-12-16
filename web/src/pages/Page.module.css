@@ -1,18 +1,77 @@
+/* 모든 화면이 쓰는 본문 틀. 넓은 화면에서도 왼쪽에 몰리지 않고 폭을 다 씁니다. */
 .page {
-  max-width: 88rem;
-  padding: clamp(1.25rem, 4vh, 2.5rem) max(var(--gutter), env(safe-area-inset-right)) 0
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0
     max(var(--gutter), env(safe-area-inset-left));
 }
 
+/* 글이 많은 화면(올리기 등)은 가운데로 모읍니다. */
 .narrow {
   max-width: 60rem;
+  margin-inline: auto;
+}
+
+/*
+ * 위쪽 도구 막대: 제목은 왼쪽, 버튼은 오른쪽. 태블릿 이상에서는 스크롤해도 붙어 있습니다.
+ * 붙어 있을 때 뒤의 사진이 비치도록 반투명 + 흐림.
+ */
+.toolbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  min-height: var(--toolbar-h);
+  margin: 0 calc(-1 * max(var(--gutter), env(safe-area-inset-left)));
+  padding: 1rem max(var(--gutter), env(safe-area-inset-right)) 0.75rem
+    max(var(--gutter), env(safe-area-inset-left));
+}
+
+@media (min-width: 48rem) {
+  .toolbar {
+    position: sticky;
+    top: 0;
+    padding-top: 0.75rem;
+    border-bottom: 1px solid transparent;
+    background: color-mix(in srgb, var(--room) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    transition: border-color 0.2s ease;
+  }
+
+  .toolbar[data-stuck] {
+    border-bottom-color: var(--line);
+  }
+}
+
+.toolbarStart {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.toolbarEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
 }
 
 .title {
-  font-family: var(--font-title);
-  font-size: clamp(1.85rem, 1.2rem + 3vw, var(--step-3));
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.85rem);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.subtitle {
+  margin-top: 0.15rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
 }
 
 .lede {
@@ -47,6 +106,12 @@
   gap: 1rem;
   max-width: 34rem;
   padding: 1.25rem 1.5rem;
-  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+}
+
+.toolbarRow {
+  flex-basis: 100%;
+  min-width: 0;
 }
