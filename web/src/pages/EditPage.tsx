@@ -8,7 +8,10 @@ import {
   type EditCrop,
   type EditFrame,
   type EditRecipe,
+  type FrameAlign,
+  type FrameBackground,
   type FrameFont,
+  type FramePosition,
   type Media,
 } from '../api'
 import { CropOverlay } from '../components/CropOverlay'
@@ -40,8 +43,10 @@ import {
   defaultFrameText,
   FRAME_FONTS,
   drawFrame,
+  frameHasEffect,
   layoutFrame,
   loadFrameFonts,
+  MAX_PADDING,
   MAX_TEXT_SCALE,
   MIN_TEXT_SCALE,
 } from '../lib/edit/frame'
@@ -58,15 +63,21 @@ const SLIDERS: Array<{ key: keyof EditAdjust; label: string; minus: string; plus
   { key: 'warmth', label: '색온도', minus: '차갑게', plus: '따뜻하게' },
 ]
 
-type FrameStyle = 'none' | EditFrame['style']
-const FRAME_STYLES: Array<[FrameStyle, string]> = [
+const FRAME_BACKGROUNDS: Array<[FrameBackground, string]> = [
   ['none', '없음'],
-  ['classic', '아래 두 줄'],
-  ['split', '양쪽 정렬'],
-]
-const FRAME_BACKGROUNDS: Array<[EditFrame['background'], string]> = [
   ['white', '흰색'],
   ['black', '검은색'],
+]
+const FRAME_POSITIONS: Array<[FramePosition, string]> = [
+  ['bottom', '아래'],
+  ['top', '위'],
+  ['none', '넣지 않기'],
+]
+const FRAME_ALIGNS: Array<[FrameAlign, string]> = [
+  ['left', '왼쪽'],
+  ['center', '가운데'],
+  ['right', '오른쪽'],
+  ['split', '양쪽'],
 ]
 const FRAME_FIELDS: Array<[keyof Pick<EditFrame, 'camera' | 'lens' | 'settings'>, string, string]> =
   [
@@ -149,30 +160,42 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [autoValues, setAutoValues] = useState<EditAdjust | null>(null)
   const [comparing, setComparing] = useState(false)
   const frameDefaults = useMemo(() => defaultFrameText(media), [media])
-  const [frameStyle, setFrameStyle] = useState<FrameStyle>('none')
-  const [frameBackground, setFrameBackground] = useState<EditFrame['background']>('white')
+  const [frameBackground, setFrameBackground] = useState<FrameBackground>('none')
+  const [framePosition, setFramePosition] = useState<FramePosition>('none')
+  const [frameAlign, setFrameAlign] = useState<FrameAlign>('center')
+  const [framePadding, setFramePadding] = useState(1)
   const [frameTexts, setFrameTexts] = useState(frameDefaults)
   const [frameFont, setFrameFont] = useState<FrameFont>(DEFAULT_FRAME_FONT)
   const [frameScale, setFrameScale] = useState(1)
   const [fontsReady, setFontsReady] = useState<string>('')
   const canvas = useRef<HTMLCanvasElement>(null)
   const frameCanvas = useRef<HTMLCanvasElement>(null)
+  const frameTextCanvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
 
-  const frame: EditFrame | null =
-    frameStyle === 'none'
-      ? null
-      : {
-          style: frameStyle,
-          background: frameBackground,
-          ...frameTexts,
-          font: frameFont,
-          textScale: frameScale,
-        }
+  const frameDraft: EditFrame = {
+    background: frameBackground,
+    position: framePosition,
+    align: frameAlign,
+    ...frameTexts,
+    font: frameFont,
+    textScale: frameScale,
+    padding: framePadding,
+  }
+  // 테두리도 글자도 없으면 프레임을 넣지 않습니다.
+  const frame = frameHasEffect(frameDraft) ? frameDraft : null
+  const frameOn = frame !== null
+  const showFrameText = framePosition !== 'none'
+
+  // 아무 프레임도 없을 때 흰색·검은색을 고르면 기본(사진 아래에 촬영 정보)으로 시작합니다.
+  const chooseBackground = (key: FrameBackground) => {
+    if (!frameOn && key !== 'none' && framePosition === 'none') setFramePosition('bottom')
+    setFrameBackground(key)
+  }
 
   // 고른 글꼴 파일을 불러오면 프레임을 다시 그립니다.
   useEffect(() => {
-    if (frameStyle === 'none') return
+    if (!frameOn) return
     let alive = true
     // 글꼴 고르기 버튼의 "Aa" 미리보기용으로 나머지 글꼴도 미리 받아 둡니다.
     for (const [f] of FRAME_FONTS) void loadFrameFonts(f)
@@ -180,7 +203,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     return () => {
       alive = false
     }
-  }, [frameStyle, frameFont])
+  }, [frameOn, frameFont])
 
   useEffect(() => {
     if (!src) return
@@ -236,19 +259,16 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       crop: cropping ? null : crop,
       maxSize: PREVIEW_MAX,
     })
-  }, [img, rotate, flipH, crop, cropping, comparing, frameStyle])
+  }, [img, rotate, flipH, crop, cropping, comparing, frameOn])
 
   const frameKey = frame ? JSON.stringify(frame) : ''
   useEffect(() => {
-    if (!frame || !photoSize || !frameCanvas.current) return
+    if (!frame || !photoSize || !frameCanvas.current || !frameTextCanvas.current) return
     const longest = Math.max(photoSize.w, photoSize.h) * 1.2
-    drawFrame(
-      frameCanvas.current,
-      photoSize.w,
-      photoSize.h,
-      frame,
-      Math.min(1, PREVIEW_MAX / longest),
-    )
+    const scale = Math.min(1, PREVIEW_MAX / longest)
+    // 배경은 사진 아래, 글자(와 테두리 없는 프레임의 어둡게 한 부분)는 사진 위에 겹칩니다.
+    drawFrame(frameCanvas.current, photoSize.w, photoSize.h, frame, scale, undefined, 'back')
+    drawFrame(frameTextCanvas.current, photoSize.w, photoSize.h, frame, scale, undefined, 'front')
     // frame 은 매번 새 객체라 frameKey 로 비교합니다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameKey, photoSize, fontsReady, cropping, comparing])
@@ -321,8 +341,10 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setAdjust(ZERO_ADJUST)
     setAutoValues(null)
     setCropping(false)
-    setFrameStyle('none')
-    setFrameBackground('white')
+    setFrameBackground('none')
+    setFramePosition('none')
+    setFrameAlign('center')
+    setFramePadding(1)
     setFrameTexts(frameDefaults)
     setFrameFont(DEFAULT_FRAME_FONT)
     setFrameScale(1)
@@ -393,6 +415,9 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                     role="img"
                     aria-label={`${media.name} 편집 미리보기`}
                   />
+                  {frameBox && (
+                    <canvas ref={frameTextCanvas} className={s.frameFront} aria-hidden="true" />
+                  )}
                   {cropping && (
                     <CropOverlay
                       crop={crop}
@@ -536,39 +561,102 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               <FrameIcon size={16} />
               EXIF 프레임
             </h2>
-            <div className={s.chips} role="radiogroup" aria-label="프레임 모양">
-              {FRAME_STYLES.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="radio"
-                  aria-checked={frameStyle === key}
-                  className={s.chip}
-                  disabled={busy}
-                  onClick={() => setFrameStyle(key)}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className={s.option}>
+              <span className={s.optionLabel} id="frame-kind">
+                프레임 종류
+              </span>
+              <div className={s.chips} role="radiogroup" aria-labelledby="frame-kind">
+                {FRAME_BACKGROUNDS.map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={frameBackground === key}
+                    className={s.chip}
+                    disabled={busy}
+                    onClick={() => chooseBackground(key)}
+                  >
+                    <span className={s.swatch} data-color={key} aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-            {frameStyle !== 'none' && (
-              <>
-                <div className={s.chips} role="radiogroup" aria-label="프레임 색">
-                  {FRAME_BACKGROUNDS.map(([key, label]) => (
+            <div className={s.option}>
+              <span className={s.optionLabel} id="frame-position">
+                EXIF 정보 위치
+              </span>
+              <div className={s.chips} role="radiogroup" aria-labelledby="frame-position">
+                {FRAME_POSITIONS.map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={framePosition === key}
+                    className={s.chip}
+                    disabled={busy}
+                    onClick={() => setFramePosition(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {!frameOn && (
+              <p className={s.note}>
+                {frameBackground === 'none'
+                  ? '프레임 종류나 EXIF 정보 위치를 고르면 바로 미리 보여요. 프레임 없이 위치만 고르면 사진 위에 글자를 얹어요.'
+                  : '테두리 두께가 0이고 글자도 없어서 프레임이 들어가지 않아요.'}
+              </p>
+            )}
+            {frameOn && showFrameText && (
+              <div className={s.option}>
+                <span className={s.optionLabel} id="frame-align">
+                  정렬
+                </span>
+                <div className={s.chips} role="radiogroup" aria-labelledby="frame-align">
+                  {FRAME_ALIGNS.map(([key, label]) => (
                     <button
                       key={key}
                       type="button"
                       role="radio"
-                      aria-checked={frameBackground === key}
+                      aria-checked={frameAlign === key}
                       className={s.chip}
                       disabled={busy}
-                      onClick={() => setFrameBackground(key)}
+                      onClick={() => setFrameAlign(key)}
                     >
-                      <span className={s.swatch} data-color={key} aria-hidden="true" />
                       {label}
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+            {frameBackground !== 'none' && (
+              <label className={s.slider}>
+                <span className={s.sliderHead}>
+                  <span>테두리 두께</span>
+                  <output className={s.sliderValue}>{Math.round(framePadding * 100)}%</output>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={MAX_PADDING * 100}
+                  step={10}
+                  value={Math.round(framePadding * 100)}
+                  aria-label="테두리 두께"
+                  aria-valuetext={
+                    framePadding === 0
+                      ? '테두리 없이 글자 띠만'
+                      : `${Math.round(framePadding * 100)}%`
+                  }
+                  disabled={busy}
+                  onChange={(e) => setFramePadding(Number(e.target.value) / 100)}
+                  onDoubleClick={() => setFramePadding(1)}
+                />
+              </label>
+            )}
+            {frameOn && showFrameText && (
+              <>
                 {FRAME_FIELDS.map(([key, label, placeholder]) => (
                   <label key={key} className={s.field}>
                     <span>{label}</span>
