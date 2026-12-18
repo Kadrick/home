@@ -40,6 +40,9 @@ jobs:
       - name: gofmt
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: 자동 태깅 Python 스크립트 테스트 (모델 없이)
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s tools/autotag
       - name: sqlc 생성 코드가 최신인지 확인
         if: runner.os == 'Linux'
         run: go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff

@@ -7,4 +7,4 @@ sql:
       go:
         package: dbq
         out: internal/db/dbq
-        inflection_exclude_table_names: ["media", "public_media"]
+        inflection_exclude_table_names: ["media", "public_media", "media_analysis"]

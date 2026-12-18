@@ -38,6 +38,16 @@ type Media struct {
 	MetaVersion  int64
 }
 
+type MediaAnalysis struct {
+	MediaID   string
+	Status    string
+	Analyzer  string
+	Labels    string
+	Error     string
+	Attempts  int64
+	UpdatedAt string
+}
+
 type PublicMedia struct {
 	MediaID     string
 	PublishedAt string

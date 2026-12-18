@@ -61,6 +61,11 @@ http://localhost:8080 에서 웹 화면과 API가 함께 열립니다. 웹을 �
 | `MEDIA_DIR` | `./media` | 원본·파생본 저장 폴더 |
 | `DATA_DIR` | `./data` | SQLite DB(`media.db`) 폴더 |
 | `MAX_UPLOAD_MB` | `4096` | 업로드 요청 하나의 최대 크기 |
+| `AUTOTAG_ANALYZERS` | `builtin` | 자동 태깅 분석기 (`builtin`, `command`, `claude`를 쉼표로, `off`=끔). 아래 "자동 태깅" |
+| `AUTOTAG_MIN_CONFIDENCE` | `0.5` | 이보다 확신이 낮은 태그는 버림 |
+| `AUTOTAG_TIMEOUT_SEC` | `180` | 사진 한 장 분석 제한 시간 |
+| `AUTOTAG_COMMAND` | | `command` 분석기로 띄울 명령 |
+| `AUTOTAG_CLAUDE_MODEL` | `claude-opus-5-5` | `claude` 분석기 모델 (키는 `ANTHROPIC_API_KEY`) |
 
 상대 경로는 실행한 폴더 기준으로 절대 경로가 되고, 시작 로그에 실제 경로가 찍힙니다.
 
@@ -187,6 +192,24 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 응답은 `Cache-Control: no-store`. 추천할 미디어가 없으면 `404 no_media`.
 - 가장 단순한 디스플레이 쪽 사용: `<img src="/api/recommendations/random/content?device=wall">`를 일정 간격으로 다시 불러오기.
 
+### 자동 태깅
+
+사진을 올리면 백그라운드에서 분석해 `portrait`, `landscape`, `cosplay` 같은 기본 분류 태그를 붙입니다. 큐는 DB(`media_analysis`)에 있어서 서버를 껐다 켜도 이어서 하고, 처음 켤 때 예전 사진도 분석합니다. 실패한 사진은 서버를 다시 켤 때 3번까지 다시 시도합니다.
+
+- 태그 목록(고정 영어 slug, 화면 이름은 웹이 번역): `portrait` `group` `cosplay` `landscape` `cityscape` `architecture` `food` `animal` `plant` `vehicle` `indoor` `outdoor` `night` `monochrome` (`internal/autotag/vocab.go`)
+- 분석기(어댑터)는 `autotag.Analyzer` 인터페이스(`Name`, `Analyze`)만 구현하면 붙습니다. 여러 개를 켜면 결과를 합치고 같은 태그는 확신이 높은 쪽을 씁니다.
+  - `builtin`: 순수 Go 색 통계로 `monochrome`, `night`만. 기본값.
+  - `command`: 로컬 프로그램을 한 번 띄워 두고 JSON 한 줄씩 주고받습니다. 기본 제공 [tools/autotag/clip_tagger.py](tools/autotag/clip_tagger.py)는 CLIP 제로샷 분류로 인물·풍경 등을 고릅니다 (`pip install -r tools/autotag/requirements.txt`, 처음 실행 때 모델 약 600MB 내려받음). 프로토콜은 `internal/autotag/command.go` 주석 참고.
+  - `claude`: Claude API 로 사진을 보내 분류합니다 (구조화 출력으로 태그 목록 안에서만 답함). 사진 한 장마다 요금이 듭니다.
+- 분석에는 원본이 아니라 EXIF(GPS 포함)를 지운 크게 보기용 파생본을 씁니다. 외부 API 로 위치 정보가 나가지 않습니다.
+- 브라우저용 파생본을 못 만드는 형식(RAW, HEIC 등)은 `skipped`.
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}}` |
+| GET | `/api/media/{id}/analysis` | `{mediaId, status(none\|pending\|done\|failed\|skipped), analyzer, labels[{tag,confidence,analyzer}], error, updatedAt}` |
+| POST | `/api/media/{id}/analysis` | 다시 분석 → `202` (사진이 아니면 `400 not_image`, 꺼져 있으면 `409 autotag_disabled`) |
+
 ## 구조
 
 ```
@@ -199,6 +222,7 @@ internal/preview/    사진 파생본 생성 (줄이기, 방향 적용, EXIF 제
 internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테이블)
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
+internal/autotag/    업로드 사진 자동 태깅: 분석기 어댑터(builtin·command·claude), 분석 큐(media_analysis)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
@@ -69,6 +70,25 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// 업로드한 사진에 '풍경', '인물' 같은 기본 태그를 백그라운드로 붙인다 (AUTOTAG_*).
+	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	tagSvc := autotag.New(conn, mediaSvc, gallerySvc, autotag.Options{
+		Analyzer:      tagCfg.Build(log),
+		MinConfidence: tagCfg.MinConfidence,
+		Timeout:       tagCfg.Timeout,
+		Logger:        log,
+	})
+	if tagSvc.Enabled() {
+		log.Info("autotag enabled", "analyzer", tagSvc.AnalyzerName(), "min_confidence", tagCfg.MinConfidence)
+		go func() {
+			if err := tagSvc.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				log.Error("autotag stopped", "err", err)
+			}
+		}()
+	}
 	web := webui.Handler(webui.Dist())
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
@@ -77,6 +97,7 @@ func run(log *slog.Logger) error {
 		Handler: httpapi.New(httpapi.Options{
 			Media:          mediaSvc,
 			Gallery:        gallerySvc,
+			Autotag:        tagSvc,
 			MaxUploadBytes: cfg.MaxUploadBytes,
 			Logger:         log,
 			WebUI:          web,
