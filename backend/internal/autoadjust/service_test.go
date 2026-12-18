@@ -1,0 +1,286 @@
+package autoadjust
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Kadrick/home/backend/internal/imageedit"
+	"github.com/Kadrick/home/backend/internal/media"
+)
+
+// 테스트 바이너리를 가짜 학습기로도 쓴다 (AUTOADJUST_FAKE 가 있으면 JSON 한 줄씩 응답).
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("AUTOADJUST_FAKE"); mode != "" {
+		fakeLearner(mode)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeLearner(mode string) {
+	n := 0
+	out := bufio.NewWriter(os.Stdout)
+	fmt.Fprintln(out, "loading model...") // 라이브러리가 찍는 잡음은 건너뛰어야 한다
+	out.Flush()
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		var req struct {
+			ID       int64            `json:"id"`
+			Op       string           `json:"op"`
+			Image    string           `json:"image"`
+			Baseline imageedit.Adjust `json:"baseline"`
+			Samples  []sample         `json:"samples"`
+		}
+		_ = json.Unmarshal(sc.Bytes(), &req)
+		var resp map[string]any
+		switch req.Op {
+		case "suggest":
+			if mode == "crash" {
+				os.Exit(3)
+			}
+			if mode == "slow" {
+				time.Sleep(3 * time.Second)
+			}
+			a := req.Baseline
+			a.Brightness += 0.1
+			resp = map[string]any{"adjust": a, "method": "personal-v1", "samples": n}
+		case "train":
+			n = len(req.Samples)
+			if path := os.Getenv("FAKE_TRAIN_LOG"); path != "" {
+				b, _ := json.Marshal(req.Samples)
+				_ = os.WriteFile(path, b, 0o644)
+			}
+			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": "2026-12-18T00:00:00Z",
+				"metrics": map[string]any{"folds": 5, "baselineMae": 0.1, "modelMae": 0.05}}
+		case "status":
+			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": nil, "metrics": map[string]any{}}
+		default:
+			resp = map[string]any{"error": "unknown op"}
+		}
+		resp["id"] = req.ID
+		b, _ := json.Marshal(resp)
+		fmt.Fprintln(out, string(b))
+		out.Flush()
+	}
+}
+
+type fakeStore struct {
+	dir   string
+	pairs []media.EditPair
+}
+
+func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) { return f.pairs, nil }
+func (f *fakeStore) FilePath(m media.Media) string                       { return filepath.Join(f.dir, m.Path) }
+
+func (f *fakeStore) add(t *testing.T, id, recipe string, typ, mime string) media.Media {
+	t.Helper()
+	src := media.Media{ID: id, Path: id + ".jpg", Type: typ, MimeType: mime}
+	if err := os.WriteFile(f.FilePath(src), []byte("photo "+id), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.pairs = append(f.pairs, media.EditPair{EditID: "e" + fmt.Sprint(len(f.pairs)), Source: src, Recipe: recipe})
+	return src
+}
+
+func newFake(t *testing.T, mode string, cfg Config) (*Service, *fakeStore, string) {
+	t.Helper()
+	store := &fakeStore{dir: t.TempDir()}
+	if cfg.Mode == "" {
+		cfg.Mode = "command"
+	}
+	cfg.Command = []string{os.Args[0], "-test.run=^$"}
+	if cfg.RetrainEvery == 0 {
+		cfg.RetrainEvery = 5
+	}
+	if cfg.SuggestTimeout == 0 {
+		cfg.SuggestTimeout = 10 * time.Second
+	}
+	cfg.TrainTimeout = time.Minute
+	s := New(cfg, store, t.TempDir(), nil)
+	log := filepath.Join(t.TempDir(), "train.json")
+	if s.cmd != nil {
+		s.cmd.Env = append(s.cmd.Env, "AUTOADJUST_FAKE="+mode, "FAKE_TRAIN_LOG="+log)
+	}
+	s.baseline = func(data []byte, _ string) (imageedit.Adjust, error) {
+		return imageedit.Adjust{Contrast: 0.2}, nil
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, store, log
+}
+
+func jpegMedia(id string) media.Media {
+	return media.Media{ID: id, Path: id + ".jpg", Type: media.KindImage, MimeType: "image/jpeg"}
+}
+
+func TestBuiltinSuggestIsAutoLevels(t *testing.T) {
+	s, _, _ := newFake(t, "", Config{Mode: "builtin"})
+	got, err := s.Suggest(context.Background(), jpegMedia("a"), []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (Suggestion{Adjust: imageedit.Adjust{Contrast: 0.2}, Method: imageedit.AutoMethod}) {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := s.Train(context.Background()); !errors.Is(err, ErrBuiltin) {
+		t.Fatalf("train builtin: %v", err)
+	}
+	s.EditSaved(imageedit.Recipe{Adjust: imageedit.Adjust{Brightness: 0.3}}) // 아무 일도 없어야 한다
+}
+
+func TestCommandSuggestAndTrain(t *testing.T) {
+	s, store, log := newFake(t, "ok", Config{})
+	ctx := context.Background()
+
+	got, err := s.Suggest(ctx, jpegMedia("a"), []byte("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "personal-v1" || got.Adjust != (imageedit.Adjust{Brightness: 0.1, Contrast: 0.2}) {
+		t.Fatalf("suggest = %+v", got)
+	}
+
+	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
+	store.add(t, "s2", `{"rotate":90,"adjust":{}}`, media.KindImage, "image/jpeg")          // 색은 안 바꿈 → 뺀다
+	store.add(t, "s3", `{"adjust":{"warmth":0.3}}`, media.KindVideo, "video/mp4")           // 사진 아님 → 뺀다
+	store.add(t, "s4", `not json`, media.KindImage, "image/jpeg")                           // 못 읽음 → 뺀다
+	store.pairs = append(store.pairs, media.EditPair{EditID: "e9", Source: jpegMedia("s1"), // 같은 원본 → 최근 것만
+		Recipe: `{"adjust":{"brightness":0.4,"saturation":-0.1}}`})
+	gone := jpegMedia("gone") // 파일이 없는 원본 → 뺀다
+	store.pairs = append(store.pairs, media.EditPair{EditID: "e10", Source: gone, Recipe: `{"adjust":{"brightness":0.5}}`})
+
+	st := s.Status(ctx)
+	if st.Mode != "command" || st.Samples != 0 || st.Available != 2 || st.Training {
+		t.Fatalf("status before = %+v", st)
+	}
+
+	st, err = s.Train(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Samples != 1 || st.Available != 1 || st.Metrics == nil || st.Metrics.ModelMAE != 0.05 || *st.TrainedAt == "" {
+		t.Fatalf("train status = %+v", st)
+	}
+	var sent []sample
+	b, _ := os.ReadFile(log)
+	if err := json.Unmarshal(b, &sent); err != nil {
+		t.Fatal(err)
+	}
+	want := sample{
+		Image:    store.FilePath(jpegMedia("s1")),
+		Baseline: imageedit.Adjust{Contrast: 0.2},
+		Target:   imageedit.Adjust{Brightness: 0.4, Saturation: -0.1},
+	}
+	if len(sent) != 1 || sent[0] != want {
+		t.Fatalf("sent = %+v", sent)
+	}
+
+	got, _ = s.Suggest(ctx, jpegMedia("a"), []byte("x"))
+	if got.Samples != 1 {
+		t.Fatalf("suggest after train = %+v", got)
+	}
+}
+
+func TestRetrainAfterEdits(t *testing.T) {
+	s, store, _ := newFake(t, "ok", Config{RetrainEvery: 2})
+	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
+	store.add(t, "s2", `{"adjust":{"brightness":0.2}}`, media.KindImage, "image/jpeg")
+
+	color := imageedit.Recipe{Adjust: imageedit.Adjust{Brightness: 0.1}}
+	s.EditSaved(imageedit.Recipe{Rotate: 90}) // 색을 안 바꾼 편집은 세지 않는다
+	s.EditSaved(color)
+	time.Sleep(100 * time.Millisecond)
+	if st := s.Status(context.Background()); st.Samples != 0 {
+		t.Fatalf("trained too early: %+v", st)
+	}
+	s.EditSaved(color)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st := s.Status(context.Background())
+		if st.Samples == 2 && !st.Training {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not retrained: %+v", st)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestStartTrainsMissedEdits(t *testing.T) {
+	s, store, _ := newFake(t, "ok", Config{})
+	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
+	s.Start(context.Background())
+	deadline := time.Now().Add(10 * time.Second)
+	for s.Status(context.Background()).Samples != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("startup training did not run")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestFallbackToAutoLevels(t *testing.T) {
+	for _, mode := range []string{"crash", "slow"} {
+		t.Run(mode, func(t *testing.T) {
+			s, _, _ := newFake(t, mode, Config{SuggestTimeout: 500 * time.Millisecond})
+			got, err := s.Suggest(context.Background(), jpegMedia("a"), []byte("x"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Method != imageedit.AutoMethod || got.Adjust != (imageedit.Adjust{Contrast: 0.2}) {
+				t.Fatalf("got %+v", got)
+			}
+		})
+	}
+	t.Run("missing program", func(t *testing.T) {
+		s, _, _ := newFake(t, "ok", Config{})
+		s.cmd.Args = []string{filepath.Join(t.TempDir(), "no-such-python")}
+		got, err := s.Suggest(context.Background(), jpegMedia("a"), []byte("x"))
+		if err != nil || got.Method != imageedit.AutoMethod {
+			t.Fatalf("got %+v %v", got, err)
+		}
+		if st := s.Status(context.Background()); st.Error == "" {
+			t.Fatalf("status should show error: %+v", st)
+		}
+	})
+}
+
+func TestConfigFromEnv(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return func(k string) string { return m[k] }
+	}
+	c, err := ConfigFromEnv(env())
+	if err != nil || c.Mode != "builtin" || c.RetrainEvery != 5 || c.SuggestTimeout != 30*time.Second || c.Prior != "" {
+		t.Fatalf("defaults = %+v %v", c, err)
+	}
+	c, err = ConfigFromEnv(env("AUTOADJUST", "Command", "AUTOADJUST_COMMAND", `"C:\Program Files\py.exe" a.py`,
+		"AUTOADJUST_PRIOR", "skin-bright", "AUTOADJUST_RETRAIN_EVERY", "3", "AUTOADJUST_TIMEOUT_SEC", "9"))
+	if err != nil || c.Mode != "command" || len(c.Command) != 2 || c.Command[0] != `C:\Program Files\py.exe` ||
+		c.Prior != "skin-bright" || c.RetrainEvery != 3 || c.SuggestTimeout != 9*time.Second {
+		t.Fatalf("command = %+v %v", c, err)
+	}
+	for _, bad := range [][]string{
+		{"AUTOADJUST", "magic"},
+		{"AUTOADJUST", "command"},
+		{"AUTOADJUST_COMMAND", `"unclosed`},
+		{"AUTOADJUST_PRIOR", "pink"},
+		{"AUTOADJUST_RETRAIN_EVERY", "0"},
+		{"AUTOADJUST_TIMEOUT_SEC", "x"},
+	} {
+		if _, err := ConfigFromEnv(env(bad...)); err == nil {
+			t.Errorf("%v: want error", bad)
+		}
+	}
+}

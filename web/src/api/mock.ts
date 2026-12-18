@@ -385,6 +385,7 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
           warmth: h % 2 ? 0.06 : -0.04,
         },
         method: 'auto-levels-v1',
+        samples: 0,
       }
     },
 

@@ -273,11 +273,14 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameKey, photoSize, fontsReady, cropping, comparing])
 
+  // 자동 보정 값이 내 편집을 배운 값이면 몇 장을 배웠는지 (0 이면 자동 레벨)
+  const [learned, setLearned] = useState(0)
   const auto = useMutation({
     mutationFn: () => api.autoAdjust(media.id),
     onSuccess: (r) => {
       setAdjust(r.adjust)
       setAutoValues(r.adjust)
+      setLearned(r.method.startsWith('personal') ? (r.samples ?? 0) : 0)
     },
   })
 
@@ -458,7 +461,9 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               {auto.isError
                 ? '자동 보정 값을 받지 못했어요. 다시 눌러 보세요.'
                 : autoOn
-                  ? '사진을 분석해서 밝기·대비·채도·색온도를 맞췄어요. 아래에서 더 다듬을 수 있어요.'
+                  ? learned > 0
+                    ? `내가 저장한 편집 ${learned}장을 배워서 맞췄어요. 아래에서 더 다듬으면 다음 추천에 반영돼요.`
+                    : '사진을 분석해서 밝기·대비·채도·색온도를 맞췄어요. 아래에서 더 다듬을 수 있어요.'
                   : '사진의 밝기 분포와 색을 분석해서 알맞게 맞춰요.'}
             </p>
           </section>

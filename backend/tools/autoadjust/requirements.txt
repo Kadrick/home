@@ -1,0 +1,3 @@
+# 자동 보정 학습기 (backend/tools/autoadjust). 둘 다 CPU 만으로 돈다. GPU 필요 없음.
+numpy>=2.0
+Pillow>=10.0

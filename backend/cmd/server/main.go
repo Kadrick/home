@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
@@ -71,6 +72,15 @@ func run(log *slog.Logger) error {
 	}
 	web := webui.Handler(webui.Dist())
 
+	// 편집 화면의 자동 보정: 기본은 자동 레벨, AUTOADJUST=command 면 내 편집을 배우는 Python 학습기.
+	adjCfg, err := autoadjust.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	autoAdj := autoadjust.New(adjCfg, mediaSvc, cfg.DataDir, log.With("component", "autoadjust"))
+	defer autoAdj.Close()
+	autoAdj.Start(ctx)
+
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
 		Addr: cfg.Addr(),
@@ -80,6 +90,7 @@ func run(log *slog.Logger) error {
 			MaxUploadBytes: cfg.MaxUploadBytes,
 			Logger:         log,
 			WebUI:          web,
+			AutoAdjust:     autoAdj,
 		}),
 		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -109,7 +120,7 @@ func run(log *slog.Logger) error {
 			if i == 0 {
 				log.Info("server started",
 					"addr", srv.Addr, "media_dir", cfg.MediaDir, "data_dir", cfg.DataDir,
-					"max_upload_mb", cfg.MaxUploadBytes>>20)
+					"max_upload_mb", cfg.MaxUploadBytes>>20, "auto_adjust", adjCfg.Mode)
 			} else {
 				log.Info("public gallery server started", "addr", srv.Addr)
 			}

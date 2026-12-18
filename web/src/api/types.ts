@@ -93,8 +93,13 @@ export interface EditRecipe {
 
 export interface AutoAdjustResult {
   adjust: EditAdjust
-  /** 보정 값을 계산한 방식 (지금은 "auto-levels-v1") */
+  /**
+   * 보정 값을 계산한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내가 저장한 편집을 배운 값).
+   * 기본 성향을 켜면 "personal-v1+skin-bright" 처럼 뒤에 붙습니다.
+   */
   method: string
+  /** 학습에 쓴 편집 수 (자동 레벨만 쓰면 0) */
+  samples?: number
 }
 
 export interface MediaPage {

@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/recommend"
@@ -21,6 +22,8 @@ type Options struct {
 	MaxUploadBytes int64
 	Logger         *slog.Logger
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
+	// AutoAdjust 는 편집 화면의 자동 보정 추천. nil 이면 자동 레벨만 쓴다.
+	AutoAdjust *autoadjust.Service
 }
 
 type server struct {
@@ -29,6 +32,7 @@ type server struct {
 	picker    *recommend.Picker
 	maxUpload int64
 	log       *slog.Logger
+	autoadj   *autoadjust.Service
 	// editSlots 는 동시에 돌릴 사진 편집 수를 제한한다 (큰 사진 한 장이 수백 MB 메모리를 쓴다).
 	editSlots chan struct{}
 }
@@ -43,6 +47,10 @@ func New(opt Options) http.Handler {
 		maxUpload: opt.MaxUploadBytes,
 		log:       opt.Logger,
 		editSlots: make(chan struct{}, maxConcurrentEdits),
+		autoadj:   opt.AutoAdjust,
+	}
+	if s.autoadj == nil {
+		s.autoadj = autoadjust.New(autoadjust.Config{Mode: "builtin"}, opt.Media, "", opt.Logger)
 	}
 
 	r := chi.NewRouter()
@@ -74,6 +82,10 @@ func New(opt Options) http.Handler {
 		// 공개 갤러리에 보이는 그대로 (관리 화면에서 미리 보기용)
 		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, log: opt.Logger}).routes)
 		r.Get("/site", siteInfo("admin"))
+		r.Route("/auto-adjust", func(r chi.Router) {
+			r.Get("/status", s.autoAdjustStatus)
+			r.Post("/train", s.trainAutoAdjust)
+		})
 		r.Route("/recommendations", func(r chi.Router) {
 			r.Get("/random", s.randomRecommendation)
 			r.Get("/random/content", s.randomRecommendationContent)

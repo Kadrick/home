@@ -40,6 +40,11 @@ jobs:
       - name: gofmt
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: 자동 보정 학습기 Python 테스트
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install -r tools/autoadjust/requirements.txt
+          python3 -m unittest discover -s tools/autoadjust
       - name: sqlc 생성 코드가 최신인지 확인
         if: runner.os == 'Linux'
         run: go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff

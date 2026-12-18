@@ -72,6 +72,9 @@ func TestAutoAdjustAndCreateEdit(t *testing.T) {
 	if auto.Adjust["warmth"] <= 0 { // 푸른 기가 있는 사진
 		t.Errorf("warmth = %v", auto.Adjust["warmth"])
 	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" { // 학습하면 추천이 바뀐다
+		t.Errorf("Cache-Control = %q", cc)
+	}
 
 	// 편집본 저장: 90° 회전 + 왼쪽 절반 자르기 + 밝기
 	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
@@ -196,5 +199,42 @@ func TestEditErrors(t *testing.T) {
 	list := decode[listJSON](t, get(t, s.URL+"/api/media"))
 	if len(list.Items) != 3 {
 		t.Errorf("items = %d, want 3", len(list.Items))
+	}
+}
+
+// 학습기를 켜지 않은 기본 설정: 상태는 보이고, 학습 요청은 어떻게 켜는지 알려 준다.
+func TestAutoAdjustStatusBuiltin(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	type statusJSON struct {
+		Mode      string `json:"mode"`
+		Method    string `json:"method"`
+		Samples   int    `json:"samples"`
+		Available int    `json:"available"`
+	}
+	st := decode[statusJSON](t, get(t, s.URL+"/api/auto-adjust/status"))
+	if st != (statusJSON{Mode: "builtin", Method: "auto-levels-v1"}) {
+		t.Fatalf("status = %+v", st)
+	}
+
+	up := decode[struct{ Items []mediaJSON }](t, s.upload(t, file{"a.jpg", testJPEG(t)}))
+	src := up.Items[0]
+	// 색을 바꾼 편집만 학습 재료로 센다 (자르기만 한 편집은 빼고, 같은 원본은 한 번만).
+	for _, body := range []string{
+		`{"rotate":90,"adjust":{"brightness":0,"contrast":0,"saturation":0,"warmth":0}}`,
+		`{"rotate":0,"adjust":{"brightness":0.2,"contrast":0,"saturation":0,"warmth":0}}`,
+		`{"rotate":0,"adjust":{"brightness":0.3,"contrast":0,"saturation":0,"warmth":0}}`,
+	} {
+		if resp := postJSON(t, s.URL+"/api/media/"+src.ID+"/edits", body); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("edit %s: %d", body, resp.StatusCode)
+		}
+	}
+	st = decode[statusJSON](t, get(t, s.URL+"/api/auto-adjust/status"))
+	if st.Available != 1 || st.Samples != 0 {
+		t.Fatalf("status after edits = %+v", st)
+	}
+
+	resp := postJSON(t, s.URL+"/api/auto-adjust/train", "")
+	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusConflict || e.Error.Code != "autoadjust_builtin" {
+		t.Fatalf("train builtin: %d %+v", resp.StatusCode, e)
 	}
 }

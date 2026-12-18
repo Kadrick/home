@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/imageedit"
 	"github.com/Kadrick/home/backend/internal/media"
 )
@@ -18,31 +19,27 @@ const (
 	maxRecipeBytes     = 16 << 10
 )
 
-type autoAdjustResponse struct {
-	Adjust imageedit.Adjust `json:"adjust"`
-	// Method 는 보정 값을 계산한 방식이다. 지금은 "auto-levels-v1"(히스토그램 분석).
-	Method string `json:"method"`
-}
-
 // GET /api/media/{id}/auto-adjust
-// 사진을 분석해 자동 보정 값을 돌려준다. 파일은 바꾸지 않는다.
+// 사진을 분석해 자동 보정 값을 돌려준다 (autoadjust.Suggestion). 파일은 바꾸지 않는다.
+// method 는 "auto-levels-v1"(자동 레벨) 또는 "personal-v1"(내 편집을 배운 값) 등이다.
 // 웹은 이 값을 편집 화면의 슬라이더에 넣어 미리 보여 주고, 저장은 POST /edits 로 한다.
 func (s *server) autoAdjust(w http.ResponseWriter, r *http.Request) {
 	m, data, ok := s.loadEditable(w, r)
 	if !ok {
 		return
 	}
-	var adj imageedit.Adjust
+	var sug autoadjust.Suggestion
 	err := s.withEditSlot(r.Context(), func() (err error) {
-		adj, err = imageedit.AutoAdjust(data, m.MimeType)
+		sug, err = s.autoadj.Suggest(r.Context(), m, data)
 		return err
 	})
 	if err != nil {
 		s.editError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	writeJSON(w, http.StatusOK, autoAdjustResponse{Adjust: adj, Method: imageedit.AutoMethod})
+	// 편집을 저장할수록 추천이 바뀌므로 캐시하지 않는다.
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, sug)
 }
 
 // POST /api/media/{id}/edits  (본문: imageedit.Recipe JSON)
@@ -86,7 +83,31 @@ func (s *server) createEdit(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	s.autoadj.EditSaved(recipe) // 자동 보정 학습기가 켜져 있으면 편집이 쌓일 때 다시 학습한다
 	writeJSON(w, http.StatusCreated, m)
+}
+
+// GET /api/auto-adjust/status
+// 자동 보정 학습 상태 (몇 장을 배웠는지, 자동 레벨보다 얼마나 가까운지).
+func (s *server) autoAdjustStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.autoadj.Status(r.Context()))
+}
+
+// POST /api/auto-adjust/train
+// 지금까지 저장한 편집으로 바로 다시 학습한다. 끝날 때까지 기다렸다가 상태를 돌려준다.
+func (s *server) trainAutoAdjust(w http.ResponseWriter, r *http.Request) {
+	st, err := s.autoadj.Train(r.Context())
+	switch {
+	case errors.Is(err, autoadjust.ErrTraining):
+		writeError(w, http.StatusConflict, "training", "이미 학습 중입니다")
+	case errors.Is(err, autoadjust.ErrBuiltin):
+		writeError(w, http.StatusConflict, "autoadjust_builtin",
+			"학습기가 꺼져 있습니다. .env 에 AUTOADJUST=command 와 AUTOADJUST_COMMAND 를 넣어 주세요")
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, st)
+	}
 }
 
 // loadEditable 은 편집할 수 있는 사진인지 확인하고 원본 파일을 읽는다.

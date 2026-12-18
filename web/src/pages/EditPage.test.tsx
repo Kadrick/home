@@ -46,6 +46,24 @@ describe('사진 편집', () => {
     expect(autoAdjust).toHaveBeenCalledTimes(2)
   })
 
+  it('자동 보정이 내 편집을 배운 값이면 몇 장을 배웠는지 알려 준다', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'autoAdjust').mockResolvedValueOnce({
+      adjust: { brightness: 0.3, contrast: -0.1, saturation: 0, warmth: 0 },
+      method: 'personal-v1',
+      samples: 12,
+    })
+    renderApp(api, '/media/mock-001/edit')
+    expect(
+      await screen.findByText(/사진을 분석해서 알맞게|밝기 분포와 색을 분석/),
+    ).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: '자동 보정' }))
+    expect(await screen.findByText(/내가 저장한 편집 12장을 배워서 맞췄어요/)).toBeInTheDocument()
+    expect(slider('밝기')).toHaveValue('30')
+    expect(slider('대비')).toHaveValue('-10')
+  })
+
   it('조정·회전·자르기 후 사본으로 저장하면 편집본 화면으로 간다', async () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')

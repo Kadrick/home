@@ -176,9 +176,20 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `adjust` 값은 모두 `-1~1`, `0`이면 그대로. 색 계산식은 웹 미리보기(`web/src/lib/edit/colorMatrix.ts`)와 같아서 미리보기와 저장 결과의 색이 같습니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
-- 자동 보정(`auto-levels-v1`)은 AI 모델이 아니라 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 나중에 모델로 바꿔도 응답 모양은 그대로 둡니다.
+- 자동 보정(`auto-levels-v1`)은 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 아래 학습기를 켜면 이 값에 "내가 보통 더 고치는 만큼"을 더합니다.
 - 큰 사진은 한 장에 수백 MB 메모리를 쓰므로 편집은 동시에 2개까지만 돌립니다. 1억 2천만 화소가 넘으면 `413 image_too_large`.
 
+#### 내 편집을 배우는 자동 보정 (`AUTOADJUST=command`)
+
+`GET /api/media/{id}/auto-adjust` → `{"adjust":{...},"method":"personal-v1","samples":42}` (`Cache-Control: no-store`)
+
+- 학습 재료는 이미 저장된 편집본입니다: 원본 사진 → 내가 저장한 최종 슬라이더 값. 원본마다 가장 최근 편집 하나만 쓰고, 색을 바꾸지 않은 편집(자르기·프레임만)은 뺍니다.
+- 모델(`tools/autoadjust/`, Python + numpy·Pillow)은 자동 레벨을 적용한 사진의 밝기·색·피부색 통계 25개로 "자동 레벨 값에서 얼마나 더 고치는지"를 배웁니다. ridge 회귀 + 비슷한 사진(kNN)이고, 편집이 3장 미만이면 자동 레벨 그대로, 적을수록 학습 값을 덜 믿습니다. 학습은 CPU 로 수백 장에 몇 초입니다.
+- 색을 바꾼 편집을 `AUTOADJUST_RETRAIN_EVERY`(기본 5)개 저장할 때마다, 그리고 서버를 켰을 때 못 배운 편집이 있으면 뒤에서 다시 학습합니다.
+- `GET /api/auto-adjust/status`: `{"mode","method","samples"(배운 편집 수),"available"(지금 쓸 수 있는 편집 수),"training","trainedAt","metrics":{"folds","baselineMae","modelMae"}}`. `metrics`는 편집 6장부터 나오는 교차 검증 결과로, 처음 보는 사진에서 자동 레벨과 학습한 추천이 내 최종값과 평균 얼마나 다른지(슬라이더 -1~1 기준, 화면 값은 ×100)입니다. `modelMae`가 `baselineMae`보다 작으면 학습이 도움이 되고 있다는 뜻입니다.
+- `POST /api/auto-adjust/train`: 바로 다시 학습하고 상태를 돌려줍니다. 학습 중이면 `409 training`, 학습기가 꺼져 있으면 `409 autoadjust_builtin`.
+- 학습기가 없거나 죽거나 `AUTOADJUST_TIMEOUT_SEC`(기본 30초) 안에 답하지 않으면 자동 레벨 값을 그대로 돌려줍니다. 모델 파일은 `DATA_DIR/autoadjust/model.json`(JSON, 지우면 처음부터 다시 배움)이고 사진은 서버 밖으로 나가지 않습니다.
+- 켜는 법: `pip install -r backend/tools/autoadjust/requirements.txt` 후 `.env`에 `AUTOADJUST=command`, `AUTOADJUST_COMMAND=py backend/tools/autoadjust/autoadjust.py`(Linux는 `python3 ...`).
 ### 무작위 추천 (벽걸이 디스플레이 등)
 
 - `type` 기본값은 `image`. 이미지는 브라우저가 바로 띄울 수 있는 형식(JPEG, PNG, WebP, GIF, AVIF, BMP)만 고르고 RAW, HEIC, SVG는 뺍니다. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,
@@ -198,10 +209,12 @@ internal/exifmeta/   사진 EXIF 읽기 (JPEG, PNG, HEIC, TIFF RAW). exiftest/ �
 internal/preview/    사진 파생본 생성 (줄이기, 방향 적용, EXIF 제거) — Go 만 사용
 internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테이블)
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
+internal/autoadjust/ 자동 보정 추천: 자동 레벨 또는 내 편집을 배우는 Python 학습기 연결(command)·재학습
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
+tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON)
 ```
 
 저장 위치: `MEDIA_DIR/originals/YYYY/MM/<id>.<확장자>`. 업로드는 `MEDIA_DIR/tmp`에 먼저 쓰고 끝나면 옮기므로 중간에 끊겨도 깨진 파일이 남지 않습니다.
