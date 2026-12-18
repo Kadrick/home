@@ -1,7 +1,7 @@
 # 홈 서버 설정 가이드
 
 집의 Windows 데스크톱(또는 Linux PC)을 미디어 서버로 24시간 켜 두기 위한 설정입니다.
-서버 실행 파일의 설치·서비스 등록은 [deploy/](../deploy/README.md) 쪽에서 다룹니다.
+서버 실행 파일의 설치·서비스 등록은 [deploy/](../deploy/README.md#windows-에-설치하기-지금-되는-방법) 쪽에서 다룹니다.
 
 ## 한눈에 보기
 
@@ -11,7 +11,7 @@
 | 저장 경로 | 미디어 / 서버 데이터 분리 | `MEDIA_DIR`, `DATA_DIR` |
 | 꺼지지 않게 | 절전·최대 절전·디스크 절전 끄기 | [setup-power.ps1](../deploy/windows/setup-power.ps1) |
 | 방화벽 | 집 내부망 + Tailscale에서만 허용 | [setup-firewall.ps1](../deploy/windows/setup-firewall.ps1) |
-| 재부팅 후 자동 실행 | 서비스 등록 (로그인 없이 실행) | deploy 설치 과정 |
+| 재부팅 후 자동 실행 | 서비스 등록 (로그인 없이 실행) | `home service install` ([deploy/](../deploy/README.md)) |
 | 관리 화면 접속 | Tailscale (나만) | 6장 |
 | 사진 갤러리 공개 | 읽기 전용 갤러리 서버 + Cloudflare Tunnel | 7장 |
 
@@ -35,6 +35,7 @@ cp .env.example .env
 | `MAX_UPLOAD_MB` | `4096` | 업로드 최대 크기 |
 
 서버는 **환경 변수 → `.env` → 기본값** 순서로 값을 읽습니다.
+서비스로 설치하면 `.env` 대신 설정 파일(Windows `C:\ProgramData\HomeMedia\home.env`)을 읽고, `home config set KEY=VALUE` 로 바꿉니다.
 비밀값(로그인 키 등)이 생기면 `.env`에만 넣고, 저장소에는 절대 올리지 않습니다.
 
 ## 2. 저장 경로
@@ -60,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\windows\setup-power.ps1
 
 Windows Update는 결국 재부팅을 합니다. 막기보다 **재부팅돼도 서버가 알아서 다시 뜨게** 만드는 게 핵심입니다.
 
-1. 서버를 **Windows 서비스로 등록**합니다 (deploy 설치 과정에서 처리). 서비스는 로그인하지 않아도 부팅 직후 실행됩니다.
+1. 서버를 **Windows 서비스로 등록**합니다 (`home service install`, [deploy/](../deploy/README.md)). 서비스는 로그인하지 않아도 부팅 직후 실행됩니다.
 2. Tailscale도 서비스로 실행되므로, Tailscale 트레이 메뉴에서 **Run unattended**를 켜 둡니다. 로그아웃 상태에서도 Tailscale 연결이 유지됩니다.
 3. **설정 → Windows 업데이트 → 고급 옵션 → 사용 시간**을 주로 쓰는 시간대로 지정하면 그 시간에는 재부팅하지 않습니다.
 4. 업데이트 후 확인: 다른 기기에서 서버 주소로 접속되는지 한 번 봅니다.
@@ -170,4 +171,4 @@ curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-자동 실행은 systemd 서비스로 등록합니다 (deploy 설치 과정에서 처리).
+자동 실행은 systemd 서비스로 등록합니다 (`sudo home-media service install`, [deploy/](../deploy/README.md)).
