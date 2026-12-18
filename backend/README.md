@@ -74,7 +74,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | --- | --- | --- |
 | `GET` | `/api/health` | 상태 확인 |
 | `POST` | `/api/media` | 업로드 (multipart, 필드 이름 `files`, 여러 개 가능) → `201 {"items": Media[]}` |
-| `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
+| `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
 | `GET` | `/api/media/devices?type=` | 촬영 기기별 묶음 → `{"items": Device[]}` |
 | `GET` | `/api/media/dates?group=day\|month\|year&type=&device=&limit=&cursor=` | 날짜별 묶음 → `{"items": [{"date","count","coverId"}], "nextCursor"}` |
 | `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
@@ -92,7 +92,14 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | `GET` | `/api/site` | `{"mode": "admin"}` (공개 서버는 `"public"`). 웹 화면이 어떤 화면을 보일지 정할 때 씀 |
 | `GET` | `/api/media/{id}/auto-adjust` | 사진 자동 보정 값 계산 → `{"adjust": Adjust, "method": "auto-levels-v1"}` (파일은 안 바뀜) |
 | `POST` | `/api/media/{id}/edits` | 편집본 저장 (본문: 편집 내용 JSON) → `201 Media` (새 항목, `sourceId`로 원본 연결) |
-| `GET` | `/api/recommendations/random?type=&device=&exclude=` | 무작위 추천 하나 → `{"item": Media, "contentUrl": string}` |
+| `PUT` | `/api/media/{id}/labels` | 캡션·모델·태그를 통째로 바꿈 `{"caption", "people": [id], "tags": [id]}` → `200 Media` |
+| `GET` | `/api/people?sort=name\|count\|recent` | 모델 목록 (사진 수 `mediaCount`, 최근 촬영 `lastAt`) → `{"items": Person[]}` |
+| `POST` | `/api/people` | 모델 추가 `{"name", "instagram", "x", "note"}` → `201`. 같은 이름(대소문자 무시)은 `409 duplicate` |
+| `GET`/`PUT`/`DELETE` | `/api/people/{id}` | 모델 하나 보기·고치기·지우기 (지워도 사진은 남음) |
+| `GET` | `/api/tags?kind=` | 태그 목록 (사진 수 `mediaCount`) → `{"items": Tag[]}` |
+| `POST` | `/api/tags` | 태그 추가 `{"kind", "name", "parentId"}` → 새로 만들면 `201`, 이미 있으면 `200` 으로 그 태그 |
+| `PUT`/`DELETE` | `/api/tags/{id}` | 태그 이름(캐릭터면 작품도) 고치기·지우기 |
+| `GET` | `/api/recommendations/random?type=&device=&exclude=&person=&tag=` | 무작위 추천 하나 → `{"item": Media, "contentUrl": string}` |
 | `GET` | `/api/recommendations/random/content?type=&device=` | 무작위 추천의 원본으로 `302` 이동 (`<img src>`에 바로 사용) |
 
 ```json
@@ -187,6 +194,24 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 응답은 `Cache-Control: no-store`. 추천할 미디어가 없으면 `404 no_media`.
 - 가장 단순한 디스플레이 쪽 사용: `<img src="/api/recommendations/random/content?device=wall">`를 일정 간격으로 다시 불러오기.
 
+### 모델·캡션·태그 (사진 정리 라벨)
+
+- **모델**(촬영한 인물)은 태그와 따로 둡니다: 활동명, 인스타그램·X 아이디(`@아이디`나 프로필 주소를 넣어도 아이디만 저장), 메모. 사진 한 장에 여러 명(합사) 가능, 순서 유지.
+- **캡션**은 사진마다 자유 글 한 칸입니다 (`Media.caption`, 2000자까지).
+- **태그**는 종류(`kind`)가 있습니다: `event` 행사, `work` 작품(게임·애니), `character` 캐릭터(`parentId` 로 작품), `general` 자유 태그, `category` 자동 분류용 영어 slug(`portrait`, `landscape` ...).
+- `tag=` 로 거를 때 작품 태그를 주면 그 작품의 캐릭터가 붙은 사진도 나옵니다. `person=` 과 같이 쓰면 둘 다 맞는 것만.
+- 태그 출처 `source`: `manual`(직접) / `auto`(자동 태깅, `confidence`·`analyzer` 포함). 사용자가 자동 태그를 빼면 숨겨 두고(`rejected`) 분석기를 다시 돌려도 붙지 않습니다. 직접 단 태그는 분석기가 바꾸지 않습니다.
+- 편집본은 원본의 캡션·모델·직접 단 태그를 이어받습니다.
+- 공개 갤러리(`GalleryItem`)에는 `caption`, `people`(이름·인스타·X, 크레딧용), 행사·작품·캐릭터·일반 태그가 나갑니다. 자동 분류 태그, 출처, 모델 메모는 나가지 않습니다.
+
+```json
+// Media 에 붙는 값
+{ "caption": "코믹월드 2일차 야외",
+  "people": [{ "id": "...", "name": "하루", "instagram": "haru.cos", "x": "" }],
+  "tags": [{ "id": "...", "kind": "character", "name": "호시노", "parentId": "...", "parentName": "블루 아카이브", "source": "manual" },
+           { "id": "...", "kind": "category", "name": "portrait", "source": "auto", "confidence": 0.82, "analyzer": "heuristic" }] }
+```
+
 ## 구조
 
 ```
@@ -199,6 +224,7 @@ internal/preview/    사진 파생본 생성 (줄이기, 방향 적용, EXIF 제
 internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테이블)
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
+internal/catalog/    모델·캡션·태그 (자동 태깅도 EnsureTag/AttachAutoTag 로 같은 표를 씀)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사

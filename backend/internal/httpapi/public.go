@@ -7,12 +7,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/gallery"
 )
 
 // PublicOptions 는 공개 갤러리 서버 설정이다.
 type PublicOptions struct {
 	Gallery *gallery.Service
+	Catalog *catalog.Service // nil 이면 캡션·모델·태그 없이 내보낸다
 	Logger  *slog.Logger
 	WebUI   http.Handler // /api 이외의 경로. nil 이면 404.
 }
@@ -30,7 +32,7 @@ func NewPublic(opt PublicOptions) http.Handler {
 	r.Use(publicHeaders)
 	r.Use(readOnly)
 
-	api := &galleryAPI{g: opt.Gallery, log: opt.Logger, public: true}
+	api := &galleryAPI{g: opt.Gallery, cat: opt.Catalog, log: opt.Logger, public: true}
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

@@ -39,23 +39,23 @@ func NewPicker(svc *media.Service, recent int) *Picker {
 	return &Picker{media: svc, recent: recent, history: map[string][]string{}}
 }
 
-// Next 는 device 에 보여줄 kind 종류의 미디어 하나를 고르고 기록한다.
+// Next 는 device 에 보여줄 f 범위(종류·모델·태그)의 미디어 하나를 고르고 기록한다.
 // 최근에 보낸 것과 exclude 를 피해서 고른다. 남은 게 없으면 한 바퀴를 다 돈 것이므로
 // 기록을 비우고 바로 직전 것만 피해서 새 바퀴를 시작한다. 그래도 없으면(한 장뿐일 때)
 // 아무거나 고른다. 미디어가 하나도 없으면 media.ErrNotFound.
-func (p *Picker) Next(ctx context.Context, device, kind string, exclude []string) (media.Media, error) {
+func (p *Picker) Next(ctx context.Context, device string, f media.RandomFilter, exclude []string) (media.Media, error) {
 	if device == "" {
 		device = DefaultDevice
 	}
 	recent := p.recentOf(device)
 
-	m, err := p.media.Random(ctx, kind, append(slices.Clone(recent), exclude...))
+	m, err := p.media.Random(ctx, f, append(slices.Clone(recent), exclude...))
 	if errors.Is(err, media.ErrNotFound) && len(recent) > 0 {
 		p.reset(device)
-		m, err = p.media.Random(ctx, kind, recent[len(recent)-1:])
+		m, err = p.media.Random(ctx, f, recent[len(recent)-1:])
 	}
 	if errors.Is(err, media.ErrNotFound) {
-		m, err = p.media.Random(ctx, kind, nil)
+		m, err = p.media.Random(ctx, f, nil)
 	}
 	if err != nil {
 		return media.Media{}, err

@@ -19,7 +19,8 @@ type randomResponse struct {
 	ContentURL string      `json:"contentUrl"`
 }
 
-// GET /api/recommendations/random?type=image&device=wall&exclude=id1,id2
+// GET /api/recommendations/random?type=image&device=wall&exclude=id1,id2&person=&tag=
+// person(모델 id), tag(태그 id; 작품이면 그 캐릭터 포함)로 고를 범위를 좁힐 수 있다.
 // 무작위 미디어 하나와 원본 주소를 돌려준다. 같은 device 에는 최근에 보낸 것을 다시 주지 않는다.
 func (s *server) randomRecommendation(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.pickRandom(w, r)
@@ -27,6 +28,10 @@ func (s *server) randomRecommendation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if err := s.attachLabels(r.Context(), []*media.Media{&m}); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, randomResponse{Item: m, ContentURL: contentURL(m.ID)})
 }
 
@@ -70,7 +75,8 @@ func (s *server) pickRandom(w http.ResponseWriter, r *http.Request) (media.Media
 		return media.Media{}, false
 	}
 
-	m, err := s.picker.Next(r.Context(), device, kind, exclude)
+	f := media.RandomFilter{Kind: kind, Person: q.Get("person"), Tag: q.Get("tag")}
+	m, err := s.picker.Next(r.Context(), device, f, exclude)
 	if errors.Is(err, media.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "no_media", "추천할 미디어가 없습니다")
 		return media.Media{}, false

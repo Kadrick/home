@@ -11,25 +11,34 @@ import (
 )
 
 const randomMedia = `-- name: RandomMedia :one
-SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version FROM media
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version, caption FROM media
 WHERE type = ?1
-  AND (?2 OR mime_type IN (/*SLICE:mimes*/?))
-  AND id NOT IN (/*SLICE:exclude*/?)
+  AND (?2 IS NULL OR media.id IN (SELECT media_id FROM media_people WHERE person_id = ?2))
+  AND (?3 IS NULL OR media.id IN (
+        SELECT mt.media_id FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
+        WHERE mt.source != 'rejected' AND (t.id = ?3 OR t.parent_id = ?3)))
+  AND (?4 OR mime_type IN (/*SLICE:mimes*/?))
+  AND media.id NOT IN (/*SLICE:exclude*/?)
 ORDER BY RANDOM()
 LIMIT 1
 `
 
 type RandomMediaParams struct {
 	Kind    string
+	Person  interface{}
+	Tag     interface{}
 	AnyMime interface{}
 	Mimes   []string
 	Exclude []string
 }
 
+// Named params must come before the slices: sqlc numbers them (?N) and slices expand in place.
 func (q *Queries) RandomMedia(ctx context.Context, arg RandomMediaParams) (Media, error) {
 	query := randomMedia
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.Kind)
+	queryParams = append(queryParams, arg.Person)
+	queryParams = append(queryParams, arg.Tag)
 	queryParams = append(queryParams, arg.AnyMime)
 	if len(arg.Mimes) > 0 {
 		for _, v := range arg.Mimes {
@@ -77,6 +86,7 @@ func (q *Queries) RandomMedia(ctx context.Context, arg RandomMediaParams) (Media
 		&i.GpsLon,
 		&i.SortAt,
 		&i.MetaVersion,
+		&i.Caption,
 	)
 	return i, err
 }

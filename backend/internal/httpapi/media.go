@@ -30,12 +30,13 @@ type uploadResponse struct {
 	Items []media.Media `json:"items"`
 }
 
-// GET /api/media?type=&sort=&device=&date=&from=&to=&limit=&cursor=
+// GET /api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=
 func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	opt := media.ListOptions{
 		Type: q.Get("type"), Sort: q.Get("sort"), Device: q.Get("device"),
 		From: q.Get("from"), To: q.Get("to"), Cursor: q.Get("cursor"),
+		Person: q.Get("person"), Tag: q.Get("tag"),
 	}
 	if d := q.Get("date"); d != "" {
 		opt.From, opt.To = d, d
@@ -68,6 +69,10 @@ func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if err := s.attachLabels(r.Context(), ptrs(items)); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -148,6 +153,10 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 func (s *server) getMedia(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.lookup(w, r)
 	if !ok {
+		return
+	}
+	if err := s.attachLabels(r.Context(), []*media.Media{&m}); err != nil {
+		s.internalError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, m)

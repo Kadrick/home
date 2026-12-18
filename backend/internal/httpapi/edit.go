@@ -86,6 +86,15 @@ func (s *server) createEdit(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	// 편집본도 원본의 캡션·모델·직접 단 태그를 그대로 갖는다.
+	if err := s.catalog.CopyLabels(r.Context(), src.ID, m.ID); err != nil {
+		s.log.Warn("copy labels to edit", "source", src.ID, "edit", m.ID, "err", err)
+	} else if fresh, err := s.media.Get(r.Context(), m.ID); err == nil {
+		m = fresh
+		if err := s.attachLabels(r.Context(), []*media.Media{&m}); err != nil {
+			s.log.Warn("load labels", "id", m.ID, "err", err)
+		}
+	}
 	writeJSON(w, http.StatusCreated, m)
 }
 

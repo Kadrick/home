@@ -36,6 +36,32 @@ type Media struct {
 	GpsLon       sql.NullFloat64
 	SortAt       string
 	MetaVersion  int64
+	Caption      string
+}
+
+type MediaPerson struct {
+	MediaID  string
+	PersonID string
+	Position int64
+}
+
+type MediaTag struct {
+	MediaID    string
+	TagID      string
+	Source     string
+	Confidence sql.NullFloat64
+	Analyzer   sql.NullString
+	CreatedAt  string
+}
+
+type Person struct {
+	ID        string
+	Name      string
+	Instagram string
+	X         string
+	Note      string
+	CreatedAt string
+	UpdatedAt string
 }
 
 type PublicMedia struct {
@@ -43,4 +69,12 @@ type PublicMedia struct {
 	PublishedAt string
 	Width       int64
 	Height      int64
+}
+
+type Tag struct {
+	ID        string
+	Kind      string
+	Name      string
+	ParentID  sql.NullString
+	CreatedAt string
 }
