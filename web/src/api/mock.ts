@@ -11,6 +11,7 @@ import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
   UploadCanceledError,
+  type AutoAdjustStatus,
   type EditRecipe,
   type ListParams,
   type Media,
@@ -222,6 +223,30 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 
   const find = (id: string) => entries.find((e) => e.media.id === id)
 
+  // 자동 보정 학습 상태. 목업은 학습기와 Claude 가 켜져 있는 것처럼 보여 줍니다.
+  const learner: AutoAdjustStatus = {
+    mode: 'command',
+    method: 'auto-levels-v1',
+    samples: 0,
+    available: 0,
+    seeds: 0,
+    training: false,
+    teacher: 'claude-opus-5-5',
+  }
+  const finishSeed = () => {
+    const b = learner.bootstrap
+    if (!b) return
+    b.done += 1
+    learner.seeds += 1
+    learner.available += 1
+    if (b.done + b.failed >= b.total) {
+      b.running = false
+      b.finishedAt = new Date().toISOString()
+      learner.samples = learner.available
+      learner.method = learner.samples >= 3 ? 'personal-v1' : 'auto-levels-v1'
+    }
+  }
+
   // 공개 갤러리에 올린 사진. 몇 장은 처음부터 공개해 둡니다.
   const published = new Map<string, GalleryItem>()
   const publish = (entry: Entry, at: number): GalleryItem => {
@@ -387,6 +412,38 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         method: 'auto-levels-v1',
         samples: 0,
       }
+    },
+
+    async autoAdjustStatus(signal) {
+      await delay(latency, signal)
+      return structuredClone(learner)
+    },
+
+    async bootstrapAutoAdjust(count) {
+      await delay(latency)
+      if (learner.bootstrap?.running) {
+        throw new ApiError(409, 'bootstrapping', '이미 처음 정답을 만드는 중입니다')
+      }
+      const total = Math.min(count, entries.filter((e) => e.media.type === 'image').length)
+      learner.bootstrap = {
+        running: true,
+        total,
+        done: 0,
+        failed: 0,
+        startedAt: new Date().toISOString(),
+      }
+      const started = structuredClone(learner.bootstrap)
+      if (latency === 0) {
+        for (let i = 0; i < total; i++) finishSeed()
+      } else {
+        // 한 장에 몇 초 걸리는 것처럼 천천히 채웁니다.
+        const tick = () => {
+          finishSeed()
+          if (learner.bootstrap?.running) setTimeout(tick, latency * 4)
+        }
+        setTimeout(tick, latency * 4)
+      }
+      return started
     },
 
     async saveEdit(id, recipe) {

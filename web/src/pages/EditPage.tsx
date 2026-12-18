@@ -14,6 +14,7 @@ import {
   type FramePosition,
   type Media,
 } from '../api'
+import { AutoAdjustStarter } from '../components/AutoAdjustStarter'
 import { CropOverlay } from '../components/CropOverlay'
 import {
   ChevronLeftIcon,
@@ -466,6 +467,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                     : '사진을 분석해서 밝기·대비·채도·색온도를 맞췄어요. 아래에서 더 다듬을 수 있어요.'
                   : '사진의 밝기 분포와 색을 분석해서 알맞게 맞춰요.'}
             </p>
+            <AutoAdjustStarter />
           </section>
 
           <section className={s.group} aria-labelledby="edit-adjust">

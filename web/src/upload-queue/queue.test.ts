@@ -16,6 +16,8 @@ function fakeApi() {
     get: vi.fn(),
     remove: vi.fn(),
     autoAdjust: vi.fn(),
+    autoAdjustStatus: vi.fn(),
+    bootstrapAutoAdjust: vi.fn(),
     saveEdit: vi.fn(),
     contentUrl: () => '',
     health: async () => true,

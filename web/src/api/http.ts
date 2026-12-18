@@ -2,7 +2,9 @@ import { translate } from '../i18n'
 import {
   ApiError,
   UploadCanceledError,
+  type AutoAdjustBootstrap,
   type AutoAdjustResult,
+  type AutoAdjustStatus,
   type EditRecipe,
   type ListParams,
   type Media,
@@ -101,6 +103,13 @@ export const httpApi: MediaApi = {
   remove: (id) => request<void>(`/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   autoAdjust: (id, signal) =>
     request<AutoAdjustResult>(`/media/${encodeURIComponent(id)}/auto-adjust`, { signal }),
+  autoAdjustStatus: (signal) => request<AutoAdjustStatus>('/auto-adjust/status', { signal }),
+  bootstrapAutoAdjust: (count) =>
+    request<AutoAdjustBootstrap>('/auto-adjust/bootstrap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count }),
+    }),
   saveEdit: (id, recipe: EditRecipe) =>
     request<Media>(`/media/${encodeURIComponent(id)}/edits`, {
       method: 'POST',

@@ -14,6 +14,9 @@ import (
 //	AUTOADJUST_PRIOR           편집 기록이 적을 때 쓸 기본 성향. 비우면 없음, skin-bright = 피부가 보이면 밝고 맑게
 //	AUTOADJUST_RETRAIN_EVERY   색을 바꾼 편집을 이만큼 저장할 때마다 다시 학습 (기본 5)
 //	AUTOADJUST_TIMEOUT_SEC     추천 한 번을 기다리는 시간. 넘으면 자동 레벨 값을 쓴다 (기본 30)
+//	AUTOADJUST_TEACHER         처음 정답을 만들어 줄 모델: 비우면 끔, claude = Claude API (ANTHROPIC_API_KEY 필요)
+//	AUTOADJUST_TEACHER_MODEL   claude 모델 (기본 claude-opus-5-5)
+//	AUTOADJUST_TEACHER_STYLE   Claude 에게 알려 줄 내 보정 취향 (영어 권장, 비우면 DefaultTeacherStyle)
 type Config struct {
 	Mode           string
 	Command        []string
@@ -21,6 +24,9 @@ type Config struct {
 	RetrainEvery   int
 	SuggestTimeout time.Duration
 	TrainTimeout   time.Duration
+	Teacher        string
+	TeacherModel   string
+	TeacherStyle   string
 }
 
 // Priors 는 학습기(model.py 의 PRIORS)가 아는 기본 성향이다.
@@ -68,5 +74,22 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		}
 		c.SuggestTimeout = time.Duration(n) * time.Second
 	}
+	switch t := strings.ToLower(strings.TrimSpace(getenv("AUTOADJUST_TEACHER"))); t {
+	case "", "off", "none":
+	case "claude":
+		c.Teacher = t
+	default:
+		return Config{}, fmt.Errorf("AUTOADJUST_TEACHER: unknown teacher %q (claude, or empty to turn off)", t)
+	}
+	c.TeacherModel = strings.TrimSpace(getenv("AUTOADJUST_TEACHER_MODEL"))
+	c.TeacherStyle = strings.TrimSpace(getenv("AUTOADJUST_TEACHER_STYLE"))
 	return c, nil
+}
+
+// BuildTeacher 는 설정대로 Teacher 를 만든다. 꺼져 있으면 nil.
+func (c Config) BuildTeacher() Teacher {
+	if c.Teacher == "claude" {
+		return NewClaude(c.TeacherModel, c.TeacherStyle)
+	}
+	return nil
 }

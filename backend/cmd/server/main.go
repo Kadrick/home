@@ -79,6 +79,10 @@ func run(log *slog.Logger) error {
 	}
 	autoAdj := autoadjust.New(adjCfg, mediaSvc, cfg.DataDir, log.With("component", "autoadjust"))
 	defer autoAdj.Close()
+	if t := adjCfg.BuildTeacher(); t != nil {
+		// 처음 정답(시드)을 Claude 에게 받는다. 보내는 것은 위치 정보를 지운 파생본뿐이다.
+		autoAdj.SetTeacher(t, gallerySvc)
+	}
 	autoAdj.Start(ctx)
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.

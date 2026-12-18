@@ -73,12 +73,53 @@ func fakeLearner(mode string) {
 }
 
 type fakeStore struct {
-	dir   string
-	pairs []media.EditPair
+	dir    string
+	pairs  []media.EditPair
+	photos []media.Media // List 가 돌려줄 사진 (최신 것 먼저)
 }
 
 func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) { return f.pairs, nil }
 func (f *fakeStore) FilePath(m media.Media) string                       { return filepath.Join(f.dir, m.Path) }
+
+func (f *fakeStore) Get(_ context.Context, id string) (media.Media, error) {
+	for _, m := range f.photos {
+		if m.ID == id {
+			return m, nil
+		}
+	}
+	for _, p := range f.pairs {
+		if p.Source.ID == id {
+			return p.Source, nil
+		}
+	}
+	return media.Media{}, media.ErrNotFound
+}
+
+// List 는 두 장씩 끊어서 돌려준다 (페이지 넘김 확인용).
+func (f *fakeStore) List(_ context.Context, opt media.ListOptions) ([]media.Media, string, error) {
+	start := 0
+	if opt.Cursor != "" {
+		fmt.Sscan(opt.Cursor, &start)
+	}
+	end := min(len(f.photos), start+2)
+	next := ""
+	if end < len(f.photos) {
+		next = fmt.Sprint(end)
+	}
+	return f.photos[start:end], next, nil
+}
+
+// photo 는 List 에 나올 사진을 만든다 (파일도 쓴다).
+func (f *fakeStore) photo(t *testing.T, id string) media.Media {
+	t.Helper()
+	m := jpegMedia(id)
+	m.Name = id + ".jpg"
+	if err := os.WriteFile(f.FilePath(m), []byte("photo "+id), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.photos = append(f.photos, m)
+	return m
+}
 
 func (f *fakeStore) add(t *testing.T, id, recipe string, typ, mime string) media.Media {
 	t.Helper()
@@ -91,6 +132,10 @@ func (f *fakeStore) add(t *testing.T, id, recipe string, typ, mime string) media
 }
 
 func newFake(t *testing.T, mode string, cfg Config) (*Service, *fakeStore, string) {
+	return newFakeIn(t, mode, cfg, t.TempDir())
+}
+
+func newFakeIn(t *testing.T, mode string, cfg Config, dataDir string) (*Service, *fakeStore, string) {
 	t.Helper()
 	store := &fakeStore{dir: t.TempDir()}
 	if cfg.Mode == "" {
@@ -104,7 +149,7 @@ func newFake(t *testing.T, mode string, cfg Config) (*Service, *fakeStore, strin
 		cfg.SuggestTimeout = 10 * time.Second
 	}
 	cfg.TrainTimeout = time.Minute
-	s := New(cfg, store, t.TempDir(), nil)
+	s := New(cfg, store, dataDir, nil)
 	log := filepath.Join(t.TempDir(), "train.json")
 	if s.cmd != nil {
 		s.cmd.Env = append(s.cmd.Env, "AUTOADJUST_FAKE="+mode, "FAKE_TRAIN_LOG="+log)

@@ -21,10 +21,12 @@ import (
 	"github.com/Kadrick/home/backend/internal/media"
 )
 
-// Store 는 학습에 쓸 편집 기록과 파일 위치를 준다 (*media.Service).
+// Store 는 학습에 쓸 편집 기록과 사진을 준다 (*media.Service).
 type Store interface {
 	EditPairs(ctx context.Context) ([]media.EditPair, error)
 	FilePath(m media.Media) string
+	Get(ctx context.Context, id string) (media.Media, error)
+	List(ctx context.Context, opt media.ListOptions) ([]media.Media, string, error)
 }
 
 // Suggestion 은 편집 화면에 넣을 추천 값이다.
@@ -48,6 +50,8 @@ type Metrics struct {
 type Status struct {
 	Mode      string   `json:"mode"`
 	Prior     string   `json:"prior,omitempty"`
+	Teacher   string   `json:"teacher,omitempty"` // 처음 정답을 만들어 줄 모델 (AUTOADJUST_TEACHER). 비면 꺼짐
+	Seeds     int      `json:"seeds"`             // Teacher 가 만든 정답 수 (내가 편집한 사진은 빼고 센다)
 	Method    string   `json:"method"`
 	Samples   int      `json:"samples"`   // 지금 모델이 배운 편집 수
 	Available int      `json:"available"` // 지금 학습에 쓸 수 있는 편집 수
@@ -55,6 +59,8 @@ type Status struct {
 	TrainedAt *string  `json:"trainedAt"`
 	Metrics   *Metrics `json:"metrics,omitempty"`
 	Error     string   `json:"error,omitempty"`
+	// Bootstrap 은 처음 정답 만들기 진행 상황이다 (한 번도 안 했으면 nil).
+	Bootstrap *BootstrapStatus `json:"bootstrap,omitempty"`
 }
 
 // ErrTraining 은 이미 학습 중일 때 돌려준다.
@@ -72,11 +78,17 @@ type Service struct {
 	// baseline 은 자동 레벨 계산 (테스트에서 바꿀 수 있게).
 	baseline func(data []byte, mimeType string) (imageedit.Adjust, error)
 
-	training  atomic.Bool
-	mu        sync.Mutex
-	pending   int                         // 마지막 학습 뒤 저장한 색 편집 수
-	baselines map[string]imageedit.Adjust // 원본 id → 자동 레벨 값 (학습 때 다시 계산하지 않게)
-	last      Status                      // 학습기에서 마지막으로 받은 상태
+	teacher  Teacher
+	previews Previewer
+	seeds    seedFile
+
+	training      atomic.Bool
+	bootstrapping atomic.Bool
+	boot          BootstrapStatus // s.mu 로 지킨다
+	mu            sync.Mutex
+	pending       int                         // 마지막 학습 뒤 저장한 색 편집 수
+	baselines     map[string]imageedit.Adjust // 원본 id → 자동 레벨 값 (학습 때 다시 계산하지 않게)
+	last          Status                      // 학습기에서 마지막으로 받은 상태
 }
 
 // New 는 Service 를 만든다. dataDir 아래 autoadjust/model.json 에 모델을 둔다.
@@ -85,6 +97,9 @@ func New(cfg Config, store Store, dataDir string, log *slog.Logger) *Service {
 		log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{cfg: cfg, store: store, log: log, baseline: imageedit.AutoAdjust, baselines: map[string]imageedit.Adjust{}}
+	if dataDir != "" {
+		s.seeds.path = filepath.Join(dataDir, "autoadjust", "seeds.json")
+	}
 	if cfg.Mode == "command" {
 		env := []string{
 			"AUTOADJUST_MODEL_PATH=" + filepath.Join(dataDir, "autoadjust", "model.json"),
@@ -180,6 +195,7 @@ type sample struct {
 	Image    string           `json:"image"`
 	Baseline imageedit.Adjust `json:"baseline"`
 	Target   imageedit.Adjust `json:"target"`
+	seed     bool             // Teacher 가 만든 정답
 }
 
 // samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
@@ -206,7 +222,11 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		latest[p.Source.ID] = len(order)
 		order = append(order, p)
 	}
-	out := make([]sample, 0, len(order))
+	seeds, err := s.seeds.load()
+	if err != nil {
+		s.log.Warn("autoadjust: read seeds", "err", err)
+	}
+	out := make([]sample, 0, len(order)+len(seeds))
 	for _, p := range order {
 		var r imageedit.Recipe
 		_ = json.Unmarshal([]byte(p.Recipe), &r)
@@ -224,7 +244,29 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		}
 		out = append(out, sm)
 	}
+	// Teacher 의 정답은 내가 편집하지 않은 사진에만 쓴다 (같은 사진은 내 편집이 이긴다).
+	for _, sd := range seeds {
+		if _, mine := latest[sd.SourceID]; mine {
+			continue
+		}
+		m, err := s.store.Get(ctx, sd.SourceID)
+		if err != nil {
+			continue // 지운 사진
+		}
+		out = append(out, sample{Image: s.store.FilePath(m), Baseline: sd.Baseline, Target: sd.Adjust, seed: true})
+	}
 	return out, nil
+}
+
+// edits 는 samples 중 내가 직접 편집한 것의 수다.
+func edits(samples []sample) int {
+	n := 0
+	for _, sm := range samples {
+		if !sm.seed {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Service) baselineOf(src media.Media, path string) (imageedit.Adjust, error) {
@@ -320,6 +362,16 @@ func (s *Service) Status(ctx context.Context) Status {
 	st.Training = s.training.Load()
 	if samples, err := s.samples(ctx, false); err == nil {
 		st.Available = len(samples)
+		st.Seeds = len(samples) - edits(samples)
 	}
+	if s.teacher != nil && s.previews != nil {
+		st.Teacher = s.teacher.Name()
+	}
+	s.mu.Lock()
+	if s.boot.StartedAt != nil {
+		b := s.boot
+		st.Bootstrap = &b
+	}
+	s.mu.Unlock()
 	return st
 }

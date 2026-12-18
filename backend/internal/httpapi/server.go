@@ -85,6 +85,9 @@ func New(opt Options) http.Handler {
 		r.Route("/auto-adjust", func(r chi.Router) {
 			r.Get("/status", s.autoAdjustStatus)
 			r.Post("/train", s.trainAutoAdjust)
+			r.Post("/bootstrap", s.bootstrapAutoAdjust)
+			r.Get("/seeds", s.listSeeds)
+			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
 		r.Route("/recommendations", func(r chi.Router) {
 			r.Get("/random", s.randomRecommendation)

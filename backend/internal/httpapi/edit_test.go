@@ -237,4 +237,20 @@ func TestAutoAdjustStatusBuiltin(t *testing.T) {
 	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusConflict || e.Error.Code != "autoadjust_builtin" {
 		t.Fatalf("train builtin: %d %+v", resp.StatusCode, e)
 	}
+	resp = postJSON(t, s.URL+"/api/auto-adjust/bootstrap", `{"count":10}`)
+	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusConflict || e.Error.Code != "autoadjust_builtin" {
+		t.Fatalf("bootstrap builtin: %d %+v", resp.StatusCode, e)
+	}
+	resp = postJSON(t, s.URL+"/api/auto-adjust/bootstrap", `{"cnt":1}`)
+	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusBadRequest || e.Error.Code != "invalid_request" {
+		t.Fatalf("bootstrap bad body: %d %+v", resp.StatusCode, e)
+	}
+	seeds := decode[struct{ Items []any }](t, get(t, s.URL+"/api/auto-adjust/seeds"))
+	if seeds.Items == nil || len(seeds.Items) != 0 {
+		t.Fatalf("seeds = %+v", seeds)
+	}
+	req, _ := http.NewRequest(http.MethodDelete, s.URL+"/api/auto-adjust/seeds/nope", nil)
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete seed: %v %v", resp, err)
+	}
 }

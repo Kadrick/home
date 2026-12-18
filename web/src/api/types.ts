@@ -102,6 +102,35 @@ export interface AutoAdjustResult {
   samples?: number
 }
 
+/** 처음 정답 만들기(Claude 에게 몇 장 맡기기) 진행 상황 */
+export interface AutoAdjustBootstrap {
+  running: boolean
+  total: number
+  done: number
+  failed: number
+  error?: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+/** 자동 보정 학습 상태 (GET /api/auto-adjust/status) */
+export interface AutoAdjustStatus {
+  /** builtin = 자동 레벨만, command = 내 편집을 배우는 학습기 */
+  mode: 'builtin' | 'command'
+  method: string
+  /** 지금 모델이 배운 편집 수 */
+  samples: number
+  /** 지금 학습에 쓸 수 있는 편집 수 (내 편집 + Claude 정답) */
+  available: number
+  /** 그중 Claude 가 만든 정답 수 */
+  seeds: number
+  training: boolean
+  /** 처음 정답을 만들어 줄 모델. 없으면 꺼짐 */
+  teacher?: string
+  bootstrap?: AutoAdjustBootstrap
+  error?: string
+}
+
 export interface MediaPage {
   items: Media[]
   nextCursor: string | null
@@ -125,6 +154,10 @@ export interface MediaApi {
   remove(id: string): Promise<void>
   /** 사진을 분석해 자동 보정 값을 받습니다. 파일은 바뀌지 않습니다. */
   autoAdjust(id: string, signal?: AbortSignal): Promise<AutoAdjustResult>
+  /** 자동 보정 학습 상태 */
+  autoAdjustStatus(signal?: AbortSignal): Promise<AutoAdjustStatus>
+  /** 사진 count 장을 Claude 에게 맡겨 처음 정답을 만들고 학습합니다 (뒤에서 돌고 바로 돌아옴). */
+  bootstrapAutoAdjust(count: number): Promise<AutoAdjustBootstrap>
   /** 편집을 적용한 새 미디어를 만듭니다. 원본은 그대로 남습니다. */
   saveEdit(id: string, recipe: EditRecipe): Promise<Media>
   /** 원본 파일 주소. video/img/audio 태그의 src 로 바로 씁니다 (Range 지원). */

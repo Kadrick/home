@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/imageedit"
 	"github.com/Kadrick/home/backend/internal/media"
@@ -157,4 +159,70 @@ func (s *server) editError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		s.internalError(w, r, err)
 	}
+}
+
+// POST /api/auto-adjust/bootstrap  본문(선택): {"count":10} 또는 {"ids":["..."]}
+// 편집 기록이 없을 때, 사진 몇 장을 Teacher(Claude)에게 맡겨 처음 정답을 만들고 학습한다.
+// 뒤에서 돌므로 202 와 진행 상황을 바로 돌려주고, 진행은 GET /api/auto-adjust/status 의 bootstrap 에 있다.
+func (s *server) bootstrapAutoAdjust(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Count int      `json:"count"`
+		IDs   []string `json:"ids"`
+	}
+	if r.ContentLength != 0 {
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "invalid_request", "요청(JSON)을 읽지 못했습니다")
+			return
+		}
+	}
+	if req.Count == 0 {
+		req.Count = 10
+	}
+	st, err := s.autoadj.Bootstrap(r.Context(), req.IDs, req.Count)
+	switch {
+	case errors.Is(err, autoadjust.ErrBuiltin):
+		writeError(w, http.StatusConflict, "autoadjust_builtin",
+			"학습기가 꺼져 있습니다. .env 에 AUTOADJUST=command 와 AUTOADJUST_COMMAND 를 넣어 주세요")
+	case errors.Is(err, autoadjust.ErrNoTeacher):
+		writeError(w, http.StatusConflict, "no_teacher",
+			"처음 정답을 만들 모델이 꺼져 있습니다. .env 에 AUTOADJUST_TEACHER=claude 와 ANTHROPIC_API_KEY 를 넣어 주세요")
+	case errors.Is(err, autoadjust.ErrBootstrapping):
+		writeError(w, http.StatusConflict, "bootstrapping", "이미 처음 정답을 만드는 중입니다")
+	case errors.Is(err, autoadjust.ErrNoCandidates):
+		writeError(w, http.StatusConflict, "no_candidates", "정답을 받을 사진이 없습니다 (아직 편집하지 않은 JPEG·PNG·WebP 사진이 필요합니다)")
+	case errors.Is(err, media.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "고른 사진을 찾을 수 없습니다")
+	case errors.Is(err, imageedit.ErrUnsupported):
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_image", "JPEG, PNG, WebP 사진(편집본 아님)만 고를 수 있습니다")
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		writeJSON(w, http.StatusAccepted, st)
+	}
+}
+
+// GET /api/auto-adjust/seeds
+// Teacher 가 만든 처음 정답 목록 (사진 id, 이름, 값, 이유).
+func (s *server) listSeeds(w http.ResponseWriter, r *http.Request) {
+	seeds, err := s.autoadj.Seeds()
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if seeds == nil {
+		seeds = []autoadjust.Seed{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": seeds})
+}
+
+// DELETE /api/auto-adjust/seeds/{id}
+// 마음에 들지 않는 정답을 지운다. 다음 학습부터 빠진다.
+func (s *server) deleteSeed(w http.ResponseWriter, r *http.Request) {
+	if err := s.autoadj.DeleteSeed(chi.URLParam(r, "id")); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
