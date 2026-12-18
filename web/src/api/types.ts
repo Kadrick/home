@@ -18,6 +18,88 @@ export interface Media {
   camera?: MediaCamera | null
   /** 사진에서 읽은 촬영 설정 (사진 정리 API) */
   exif?: MediaExif | null
+  /** 사진마다 다는 자유 글 (예: "코믹월드 2일차 야외"). 없으면 '' */
+  caption?: string
+  /** 사진에 나온 모델 (합사면 여러 명, 넣은 순서) */
+  people?: PersonRef[]
+  /** 붙은 태그. source 가 auto 면 자동 태깅이 단 것 */
+  tags?: TagRef[]
+}
+
+/**
+ * 태그 종류. event 행사, work 작품(게임·애니), character 캐릭터(parentId 로 작품),
+ * general 자유 태그, category 자동 분류(영어 slug, 화면 이름은 번역)
+ */
+export type TagKind = 'event' | 'work' | 'character' | 'general' | 'category'
+
+/** 사진에 붙은 모델 */
+export interface PersonRef {
+  id: string
+  /** 활동명 */
+  name: string
+  /** 인스타그램 아이디 ('@' 없이). 없으면 '' */
+  instagram: string
+  /** X(트위터) 아이디. 없으면 '' */
+  x: string
+}
+
+/** 모델 목록의 한 줄 */
+export interface Person extends PersonRef {
+  note: string
+  mediaCount: number
+  /** 가장 최근 사진의 촬영(정렬 기준) 시각. 사진이 없으면 없음 */
+  lastAt?: string
+  createdAt: string
+}
+
+export interface PersonInput {
+  name: string
+  /** '@아이디'나 프로필 주소를 넣어도 서버가 아이디만 남깁니다 */
+  instagram: string
+  x: string
+  note: string
+}
+
+export type PeopleSort = 'name' | 'count' | 'recent'
+
+/** 사진에 붙은 태그 */
+export interface TagRef {
+  id: string
+  kind: TagKind
+  name: string
+  parentId?: string
+  /** 캐릭터의 작품 이름 */
+  parentName?: string
+  source: 'manual' | 'auto'
+  /** 자동 태그의 확신도 0~1 */
+  confidence?: number
+  /** 자동 태그를 단 분석기 이름 */
+  analyzer?: string
+}
+
+/** 태그 목록의 한 줄 */
+export interface Tag {
+  id: string
+  kind: TagKind
+  name: string
+  parentId?: string
+  mediaCount: number
+}
+
+export interface TagInput {
+  kind: TagKind
+  name: string
+  /** 캐릭터의 작품 태그 id */
+  parentId?: string
+}
+
+/** 사진 하나의 라벨을 통째로 바꿀 때 보내는 값 */
+export interface LabelsInput {
+  caption: string
+  /** 모델 id, 보여줄 순서대로 */
+  people: string[]
+  /** 태그 id. 빠진 자동 태그는 서버가 숨기고 다시 붙이지 않습니다 */
+  tags: string[]
 }
 
 export interface MediaCamera {
@@ -104,6 +186,10 @@ export interface MediaPage {
 
 export interface ListParams {
   type?: MediaType
+  /** 모델 id */
+  person?: string
+  /** 태그 id. 작품이면 그 캐릭터가 붙은 사진도 나옵니다 */
+  tag?: string
   cursor?: string
   limit?: number
 }
@@ -141,6 +227,18 @@ export interface MediaApi {
   galleryList(params: GalleryListParams, signal?: AbortSignal): Promise<GalleryPage>
   /** 공개한 사진 하나 (GET /api/gallery/{id}). 공개하지 않았으면 404 */
   galleryItem(id: string, signal?: AbortSignal): Promise<GalleryItem>
+  /** 모델 목록 (GET /api/people) */
+  people(sort: PeopleSort, signal?: AbortSignal): Promise<Person[]>
+  /** 모델 추가. 같은 이름이 있으면 409 duplicate */
+  createPerson(input: PersonInput): Promise<Person>
+  updatePerson(id: string, input: PersonInput): Promise<Person>
+  deletePerson(id: string): Promise<void>
+  /** 태그 목록. kind 가 없으면 전체 */
+  tags(kind?: TagKind, signal?: AbortSignal): Promise<Tag[]>
+  /** 태그 추가. 같은 태그가 이미 있으면 그것을 돌려줍니다 */
+  createTag(input: TagInput): Promise<Tag>
+  /** 사진의 캡션·모델·태그를 통째로 바꾸고 바뀐 미디어를 돌려줍니다 */
+  setLabels(id: string, input: LabelsInput): Promise<Media>
 }
 
 export class ApiError extends Error {
@@ -172,6 +270,12 @@ export interface GalleryItem {
   publishedAt: string
   thumbUrl: string
   imageUrl: string
+  /** 캡션 (공개 서버). 없으면 '' 이거나 없음 */
+  caption?: string
+  /** 모델 이름과 SNS (크레딧) */
+  people?: PersonRef[]
+  /** 행사·작품·캐릭터·일반 태그 (자동 분류는 빠짐) */
+  tags?: TagRef[]
 }
 
 export interface PublicStatus {

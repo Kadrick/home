@@ -238,6 +238,17 @@ export const GalleryIcon = ({ size = 18, className }: IconProps) =>
     </>,
   )
 
+export const PeopleIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" />
+      <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2" />
+    </>,
+  )
+
 export const SunIcon = ({ size = 18, className }: IconProps) =>
   base(
     size,

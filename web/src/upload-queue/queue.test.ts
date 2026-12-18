@@ -25,6 +25,13 @@ function fakeApi() {
     site: vi.fn(),
     galleryList: vi.fn(),
     galleryItem: vi.fn(),
+    people: vi.fn(),
+    createPerson: vi.fn(),
+    updatePerson: vi.fn(),
+    deletePerson: vi.fn(),
+    tags: vi.fn(),
+    createTag: vi.fn(),
+    setLabels: vi.fn(),
     upload: (file, options = {}) =>
       new Promise<Media>((resolve, reject) => {
         pending.push({ file, options, resolve, reject })

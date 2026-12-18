@@ -9,7 +9,7 @@ import { useStoredState } from '../lib/useStoredState'
 import { useUploads } from '../upload-queue/context'
 import { useUploadToasts } from '../upload-queue/useUploadToasts'
 import { useInstallPrompt } from '../pwa/useInstallPrompt'
-import { DownloadIcon, GalleryIcon, LibraryIcon, SidebarIcon, UploadIcon } from './Icon'
+import { DownloadIcon, GalleryIcon, LibraryIcon, PeopleIcon, SidebarIcon, UploadIcon } from './Icon'
 import { SettingsMenu } from './SettingsMenu'
 import { Tip } from './ui/Tip'
 import ui from './ui/ui.module.css'
@@ -58,6 +58,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/', label: 'nav.library', icon: LibraryIcon, end: true },
   { to: '/upload', label: 'nav.upload', icon: UploadIcon },
+  { to: '/people', label: 'nav.people', icon: PeopleIcon },
   { to: '/gallery', label: 'nav.gallery', icon: GalleryIcon },
 ]
 
