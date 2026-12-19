@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const clearAutoTags = `-- name: ClearAutoTags :exec
+DELETE FROM media_tags WHERE media_id = ? AND source = 'auto'
+`
+
+func (q *Queries) ClearAutoTags(ctx context.Context, mediaID string) error {
+	_, err := q.db.ExecContext(ctx, clearAutoTags, mediaID)
+	return err
+}
+
 const countAnalysisByStatus = `-- name: CountAnalysisByStatus :many
 SELECT status, COUNT(*) AS n FROM media_analysis GROUP BY status
 `

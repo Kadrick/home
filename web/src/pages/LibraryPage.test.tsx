@@ -130,3 +130,35 @@ describe('서버 상태', () => {
     expect(await screen.findByText('서버에 연결할 수 없어요')).toBeInTheDocument()
   })
 })
+
+describe('보관함 모델·태그로 거르기', () => {
+  it('작품 태그를 고르면 그 작품의 캐릭터 사진까지 모으고, 상세에서 돌아와도 조건이 남는다', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(api)
+    await screen.findByText('모두 12개')
+    const tagSelect = await screen.findByRole('combobox', { name: '태그' })
+    const work = within(tagSelect).getByRole('option', {
+      name: /^블루 아카이브 \(/,
+    }) as HTMLOptionElement
+    await user.selectOptions(tagSelect, work)
+    expect(router.state.location.search).toBe(`?tag=${work.value}`)
+    expect(await screen.findByText('모두 2개')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: '서울_야경_남산.jpg' }))
+    await screen.findByRole('heading', { name: '서울 야경 남산', level: 1 })
+    const back = screen
+      .getAllByRole('link', { name: '보관함' })
+      .find((a) => a.getAttribute('href') === `/?tag=${work.value}`)
+    expect(back).toBeDefined()
+    await user.click(back!)
+    expect(router.state.location.search).toBe(`?tag=${work.value}`)
+
+    await user.click(await screen.findByRole('link', { name: '조건 지우기' }))
+    expect(await screen.findByText('모두 12개')).toBeInTheDocument()
+  })
+
+  it('맞는 항목이 없으면 조건을 지우라고 안내한다', async () => {
+    renderApp(api, '/?type=video&person=person-001')
+    expect(await screen.findByText('조건에 맞는 항목이 없어요.')).toBeInTheDocument()
+  })
+})

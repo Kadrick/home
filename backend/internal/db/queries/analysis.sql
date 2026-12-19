@@ -29,3 +29,6 @@ SELECT status, COUNT(*) AS n FROM media_analysis GROUP BY status;
 -- name: RequeueFailedAnalysis :exec
 UPDATE media_analysis SET status = 'pending', updated_at = ?
 WHERE status = 'failed' AND attempts < ?;
+
+-- name: ClearAutoTags :exec
+DELETE FROM media_tags WHERE media_id = ? AND source = 'auto';

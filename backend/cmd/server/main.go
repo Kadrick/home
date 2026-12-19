@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Kadrick/home/backend/internal/autotag"
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
@@ -70,7 +71,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	catalogSvc := catalog.NewService(conn)
 	// 업로드한 사진에 '풍경', '인물' 같은 기본 태그를 백그라운드로 붙인다 (AUTOTAG_*).
+	// 결과는 태그 목록(media_tags)에 자동 태그로 들어간다.
 	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)
 	if err != nil {
 		return err
@@ -79,6 +82,7 @@ func run(log *slog.Logger) error {
 		Analyzer:      tagCfg.Build(log),
 		MinConfidence: tagCfg.MinConfidence,
 		Timeout:       tagCfg.Timeout,
+		Sink:          autotag.NewCatalogSink(conn, catalogSvc),
 		Logger:        log,
 	})
 	if tagSvc.Enabled() {
@@ -98,6 +102,7 @@ func run(log *slog.Logger) error {
 			Media:          mediaSvc,
 			Gallery:        gallerySvc,
 			Autotag:        tagSvc,
+			Catalog:        catalogSvc,
 			MaxUploadBytes: cfg.MaxUploadBytes,
 			Logger:         log,
 			WebUI:          web,
@@ -113,6 +118,7 @@ func run(log *slog.Logger) error {
 			Addr: addr,
 			Handler: httpapi.NewPublic(httpapi.PublicOptions{
 				Gallery: gallerySvc,
+				Catalog: catalogSvc,
 				Logger:  log.With("server", "gallery"),
 				WebUI:   web,
 			}),

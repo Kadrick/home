@@ -18,6 +18,8 @@ import { displayTitle, formatBytes, formatDateTime, splitName, typeLabel } from 
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 import { PublicToggle } from '../components/PublicToggle'
+import { LabelsPanel } from '../components/labels/LabelsPanel'
+import { filterFromKey, filterHref } from '../lib/libraryFilter'
 import { PageToolbar } from '../components/PageToolbar'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Tip } from '../components/ui/Tip'
@@ -123,7 +125,7 @@ export function MediaPage() {
   const top = (
     <PageToolbar
       start={
-        <Link to={from === 'all' ? '/' : `/?type=${from}`} className={s.back}>
+        <Link to={filterHref(filterFromKey(from))} className={s.back}>
           <ChevronLeftIcon />
           {t('media.back')}
         </Link>
@@ -233,6 +235,8 @@ export function MediaPage() {
               </>
             )}
           </dl>
+
+          <LabelsPanel key={media.id} media={media} />
 
           {isEditable(media) && (
             <div className={s.edit} role="group" aria-label={t('media.editGroup')}>

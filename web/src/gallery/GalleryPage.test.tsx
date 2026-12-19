@@ -104,3 +104,20 @@ describe('공개 갤러리 미리 보기 (관리 화면)', () => {
     expect(await screen.findByRole('dialog', { name: '사진 크게 보기' })).toBeInTheDocument()
   })
 })
+
+describe('공개 갤러리 크레딧', () => {
+  it('크게 보기에 캡션, 모델 이름과 SNS, 태그가 나오고 자동 분류는 안 나온다', async () => {
+    renderApp(api, '/photo/mock-001', publicRoutes)
+    const dialog = await screen.findByRole('dialog', { name: '사진 크게 보기' })
+    expect(
+      await within(dialog).findByText('코믹월드 끝나고 남산에서 야간 촬영'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('하루')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'IG @haru.cos' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/haru.cos/',
+    )
+    expect(dialog).toHaveTextContent('#호시노 · 블루 아카이브')
+    expect(dialog).not.toHaveTextContent('#야간')
+  })
+})
