@@ -2,7 +2,54 @@
 
 Windows/Linux/macOS에서 서버를 한 번에 설치하고 계속 실행되게 하는 배포 설정을 둡니다.
 
-설계는 [docs/deployment.md](../docs/deployment.md)를 참고하세요. 단일 실행 파일 + 서비스 등록을 기본으로 하고, 설정은 설치 후 웹 첫 실행 마법사에서 받습니다. Docker compose는 보조 경로입니다.
+설계는 [docs/deployment.md](../docs/deployment.md)를 참고하세요. 단일 실행 파일 + 서비스 등록을 기본으로 하고, 설정은 설치 후 웹 첫 실행 마법사에서 받습니다(마법사는 아직 없음). Docker compose는 보조 경로입니다.
+
+## Windows 에 설치하기 (지금 되는 방법)
+
+설치 파일(Setup.exe)과 웹 마법사가 생기기 전까지는 실행 파일 하나로 설치합니다.
+
+1. 실행 파일 만들기: 저장소에서 `dev.cmd build` → `backend\bin\home.exe`
+2. **관리자 권한 터미널**(시작 버튼 우클릭 → 터미널(관리자))에서 설치합니다.
+
+   ```powershell
+   .\backend\bin\home.exe service install --media-dir D:\media
+   ```
+
+   이 명령 하나가 하는 일:
+   - 설정 파일 `C:\ProgramData\HomeMedia\home.env` 만들기 (이미 있으면 준 값만 바꿈)
+   - 실행 파일을 `C:\Program Files\HomeMedia\home.exe` 로 복사
+   - Windows 서비스 `HomeMedia` 등록 (자동 시작, 비정상 종료 시 10초 뒤 다시 시작) 후 시작
+   - 방화벽 규칙: 집 내부망 + Tailscale 에서만 접속 허용 (`setup-firewall.ps1` 과 같은 규칙, `--no-firewall` 로 끔)
+3. 브라우저에서 `http://localhost:8080` 을 엽니다. 이제 로그인하지 않아도 부팅하면 서버가 켜집니다.
+
+### 설정 바꾸기
+
+관리자 터미널에서 (`C:\Program Files\HomeMedia\home.exe` 를 쓰거나, 그 폴더를 PATH 에 추가):
+
+```powershell
+home config show                          # 지금 설정 보기
+home config set MEDIA_DIR=E:/photos       # 값 바꾸기 (여러 개 가능: KEY=VALUE KEY=VALUE)
+home config set SERVER_PORT=9000
+home service restart                      # 바꾼 값 적용
+```
+
+메모장으로 `C:\ProgramData\HomeMedia\home.env` 를 직접 고쳐도 됩니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
+포트를 바꾸면 `home service install` 을 한 번 더 실행해 방화벽 규칙도 새 포트로 바꿉니다.
+
+### 그 밖의 명령
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `home service status` | `running` / `stopped` / `not installed` |
+| `home service stop` / `start` / `restart` | 서비스 멈추기·시작·다시 시작 |
+| `home service install` (다시) | 업데이트: 새 `home.exe` 로 다시 실행하면 멈춤 → 파일 교체 → 다시 등록·시작. 설정은 그대로 |
+| `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
+| `home config path` | 설정 파일 위치 |
+
+- 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)
+- 데이터(DB, 썸네일): 따로 정하지 않으면 `C:\ProgramData\HomeMedia\data`. 백업 대상입니다.
+- 서비스는 `LocalSystem` 계정으로 실행되어 어느 드라이브든 쓸 수 있습니다.
+- Linux(systemd)·macOS(launchd)도 같은 명령으로 등록됩니다 (`sudo home-media service install ...`). 설정 파일은 Linux `/etc/home-media/home.env`, macOS `/Library/Application Support/HomeMedia/home.env`.
 
 ## windows/
 

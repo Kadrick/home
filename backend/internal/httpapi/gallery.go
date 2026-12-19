@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/preview"
@@ -24,6 +25,7 @@ const (
 // 공개된 사진의 파생본만 보내며, 원본·파일명·촬영 위치는 절대 보내지 않는다.
 type galleryAPI struct {
 	g      *gallery.Service
+	cat    *catalog.Service // 캡션·모델(SNS 크레딧)·태그. 자동 분류 태그와 출처 정보는 내보내지 않는다
 	log    *slog.Logger
 	public bool // 공개 서버면 CDN·브라우저가 캐시하도록 public 캐시 헤더를 쓴다
 }
@@ -38,13 +40,31 @@ func (a *galleryAPI) routes(r chi.Router) {
 // galleryItem 은 공개 사진 하나의 API 모양이다.
 type galleryItem struct {
 	gallery.Item
+	catalog.PublicLabels
 	ThumbURL string `json:"thumbUrl"`
 	ImageURL string `json:"imageUrl"`
 }
 
-func toGalleryItem(it gallery.Item) galleryItem {
+func toGalleryItem(it gallery.Item, l catalog.PublicLabels) galleryItem {
 	base := "/api/gallery/" + it.ID
-	return galleryItem{Item: it, ThumbURL: base + "/thumb.jpg", ImageURL: base + "/display.jpg"}
+	if l.People == nil {
+		l.People = []catalog.PersonRef{}
+	}
+	if l.Tags == nil {
+		l.Tags = []catalog.TagRef{}
+	}
+	return galleryItem{Item: it, PublicLabels: l, ThumbURL: base + "/thumb.jpg", ImageURL: base + "/display.jpg"}
+}
+
+func (a *galleryAPI) labels(r *http.Request, items []gallery.Item) (map[string]catalog.PublicLabels, error) {
+	if a.cat == nil {
+		return map[string]catalog.PublicLabels{}, nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return a.cat.PublicLabelsFor(r.Context(), ids)
 }
 
 type galleryListResponse struct {
@@ -83,9 +103,14 @@ func (a *galleryAPI) list(w http.ResponseWriter, r *http.Request) {
 		internalError(a.log, w, r, err)
 		return
 	}
+	labels, err := a.labels(r, items)
+	if err != nil {
+		internalError(a.log, w, r, err)
+		return
+	}
 	resp := galleryListResponse{Items: make([]galleryItem, 0, len(items))}
 	for _, it := range items {
-		resp.Items = append(resp.Items, toGalleryItem(it))
+		resp.Items = append(resp.Items, toGalleryItem(it, labels[it.ID]))
 	}
 	if next != "" {
 		resp.NextCursor = &next
@@ -105,8 +130,13 @@ func (a *galleryAPI) get(w http.ResponseWriter, r *http.Request) {
 		internalError(a.log, w, r, err)
 		return
 	}
+	labels, err := a.labels(r, []gallery.Item{it})
+	if err != nil {
+		internalError(a.log, w, r, err)
+		return
+	}
 	a.cacheJSON(w, 300)
-	writeJSON(w, http.StatusOK, toGalleryItem(it))
+	writeJSON(w, http.StatusOK, toGalleryItem(it, labels[it.ID]))
 }
 
 // GET /api/gallery/{id}/thumb.jpg, /display.jpg
@@ -194,7 +224,7 @@ func (s *server) writePublicStatus(w http.ResponseWriter, r *http.Request, it ga
 	default:
 		resp := publicStatus{Public: public}
 		if public {
-			gi := toGalleryItem(it)
+			gi := toGalleryItem(it, catalog.PublicLabels{})
 			resp.Item = &gi
 		}
 		w.Header().Set("Cache-Control", "no-store")

@@ -10,6 +10,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Kadrick/home/backend/internal/autoadjust"
+	"github.com/Kadrick/home/backend/internal/autotag"
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/recommend"
@@ -19,6 +21,8 @@ import (
 type Options struct {
 	Media          *media.Service
 	Gallery        *gallery.Service
+	Autotag        *autotag.Service // nil 이면 자동 태깅 없음
+	Catalog        *catalog.Service
 	MaxUploadBytes int64
 	Logger         *slog.Logger
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
@@ -29,6 +33,8 @@ type Options struct {
 type server struct {
 	media     *media.Service
 	gallery   *gallery.Service
+	autotag   *autotag.Service
+	catalog   *catalog.Service
 	picker    *recommend.Picker
 	maxUpload int64
 	log       *slog.Logger
@@ -43,6 +49,8 @@ func New(opt Options) http.Handler {
 	s := &server{
 		media:     opt.Media,
 		gallery:   opt.Gallery,
+		autotag:   opt.Autotag,
+		catalog:   opt.Catalog,
 		picker:    recommend.NewPicker(opt.Media, recommend.DefaultRecent),
 		maxUpload: opt.MaxUploadBytes,
 		log:       opt.Logger,
@@ -78,9 +86,25 @@ func New(opt Options) http.Handler {
 			r.Delete("/{id}/public", s.unpublish)
 			r.Get("/{id}/auto-adjust", s.autoAdjust)
 			r.Post("/{id}/edits", s.createEdit)
+			r.Get("/{id}/analysis", s.getAnalysis)
+			r.Post("/{id}/analysis", s.reanalyze)
+			r.Put("/{id}/labels", s.setLabels)
+		})
+		r.Route("/people", func(r chi.Router) {
+			r.Get("/", s.listPeople)
+			r.Post("/", s.createPerson)
+			r.Get("/{id}", s.getPerson)
+			r.Put("/{id}", s.updatePerson)
+			r.Delete("/{id}", s.deletePerson)
+		})
+		r.Route("/tags", func(r chi.Router) {
+			r.Get("/", s.listTags)
+			r.Post("/", s.createTag)
+			r.Put("/{id}", s.updateTag)
+			r.Delete("/{id}", s.deleteTag)
 		})
 		// 공개 갤러리에 보이는 그대로 (관리 화면에서 미리 보기용)
-		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, log: opt.Logger}).routes)
+		r.Route("/gallery", (&galleryAPI{g: opt.Gallery, cat: opt.Catalog, log: opt.Logger}).routes)
 		r.Get("/site", siteInfo("admin"))
 		r.Route("/auto-adjust", func(r chi.Router) {
 			r.Get("/status", s.autoAdjustStatus)
@@ -89,6 +113,7 @@ func New(opt Options) http.Handler {
 			r.Get("/seeds", s.listSeeds)
 			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
+		r.Get("/autotag", s.autotagInfo)
 		r.Route("/recommendations", func(r chi.Router) {
 			r.Get("/random", s.randomRecommendation)
 			r.Get("/random/content", s.randomRecommendationContent)

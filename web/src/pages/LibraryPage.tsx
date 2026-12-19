@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, type MediaType } from '../api'
@@ -13,7 +13,9 @@ import ui from '../components/ui/ui.module.css'
 import { MediaRow, MediaRowHeader } from '../components/MediaRow'
 import { MediaTile } from '../components/MediaTile'
 import { useT } from '../i18n'
-import { groupByDay, isMediaType, typeLabel } from '../lib/format'
+import { groupByDay, typeLabel } from '../lib/format'
+import { kindLabel, tagLabel, TAG_KINDS } from '../lib/labels'
+import { filterHref, filterKey, readFilter, type LibraryFilter } from '../lib/libraryFilter'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploadQueue } from '../upload-queue/context'
 import s from './LibraryPage.module.css'
@@ -42,9 +44,9 @@ function hasFiles(e: DragEvent) {
 export function LibraryPage() {
   const t = useT()
   const [params] = useSearchParams()
-  const raw = params.get('type')
-  const type = isMediaType(raw) ? raw : undefined
-  const listKey = type ?? 'all'
+  const filter = readFilter(params)
+  const { type, person, tag } = filter
+  const listKey = filterKey(filter)
   const queue = useUploadQueue()
   const navigate = useNavigate()
   const [view, setView] = useStoredState('library-view', 'grid', VIEWS)
@@ -56,7 +58,7 @@ export function LibraryPage() {
   const query = useInfiniteQuery({
     queryKey: ['media', 'list', listKey],
     queryFn: ({ pageParam, signal }) =>
-      api.list({ type, cursor: pageParam, limit: PAGE_SIZE }, signal),
+      api.list({ type, person, tag, cursor: pageParam, limit: PAGE_SIZE }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   })
@@ -108,6 +110,15 @@ export function LibraryPage() {
         <button type="button" className="btn" onClick={() => void query.refetch()}>
           {t('common.retry')}
         </button>
+      </div>
+    )
+  } else if (items.length === 0 && (person || tag)) {
+    content = (
+      <div className={`${p.notice} ${s.day}`}>
+        <p>{t('library.emptyFiltered')}</p>
+        <Link to="/" className="btn btn-small">
+          {t('library.clearFilters')}
+        </Link>
       </div>
     )
   } else if (items.length === 0 && type) {
@@ -252,7 +263,7 @@ export function LibraryPage() {
               return (
                 <li key={f ?? 'all'}>
                   <Link
-                    to={f ? `/?type=${f}` : '/'}
+                    to={filterHref({ ...filter, type: f })}
                     className={s.filter}
                     aria-current={current ? 'page' : undefined}
                   >
@@ -269,6 +280,7 @@ export function LibraryPage() {
               )
             })}
           </ul>
+          <LabelFilters filter={filter} />
         </nav>
       </PageToolbar>
 
@@ -278,6 +290,86 @@ export function LibraryPage() {
         <div className={s.dropOverlay} aria-hidden="true">
           {t('library.dropHint')}
         </div>
+      )}
+    </div>
+  )
+}
+
+/** 모델·태그로 거르기. 고르면 주소(?person=&tag=)가 바뀝니다. */
+function LabelFilters({ filter }: { filter: LibraryFilter }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const people = useQuery({
+    queryKey: ['people', 'name'],
+    queryFn: ({ signal }) => api.people('name', signal),
+  })
+  const tags = useQuery({
+    queryKey: ['tags'],
+    queryFn: ({ signal }) => api.tags(undefined, signal),
+  })
+  const allTags = tags.data ?? []
+  const names = new Map(allTags.map((tag) => [tag.id, tag.name]))
+  // 목록을 아직 못 불러왔거나 아무것도 없으면 칸을 숨깁니다 (고른 값이 있으면 지울 수 있게 보입니다).
+  const showPeople = (people.data?.length ?? 0) > 0 || !!filter.person
+  const showTags = allTags.length > 0 || !!filter.tag
+  if (!showPeople && !showTags) return null
+
+  const set = (patch: Partial<LibraryFilter>) => void navigate(filterHref({ ...filter, ...patch }))
+
+  return (
+    <div className={s.labelFilters}>
+      {showPeople && (
+        <select
+          className={s.select}
+          aria-label={t('library.person')}
+          value={filter.person ?? ''}
+          data-active={filter.person ? '' : undefined}
+          onChange={(e) => set({ person: e.target.value || undefined })}
+        >
+          <option value="">{t('library.anyPerson')}</option>
+          {filter.person && !people.data?.some((p) => p.id === filter.person) && (
+            <option value={filter.person}>{filter.person}</option>
+          )}
+          {people.data?.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.mediaCount})
+            </option>
+          ))}
+        </select>
+      )}
+      {showTags && (
+        <select
+          className={s.select}
+          aria-label={t('library.tag')}
+          value={filter.tag ?? ''}
+          data-active={filter.tag ? '' : undefined}
+          onChange={(e) => set({ tag: e.target.value || undefined })}
+        >
+          <option value="">{t('library.anyTag')}</option>
+          {filter.tag && !names.has(filter.tag) && <option value={filter.tag}>{filter.tag}</option>}
+          {TAG_KINDS.map((kind) => {
+            const ofKind = allTags.filter((tag) => tag.kind === kind)
+            if (ofKind.length === 0) return null
+            return (
+              <optgroup key={kind} label={kindLabel(kind)}>
+                {ofKind.map((tag) => (
+                  <option key={tag.id} value={tag.id}>
+                    {tagLabel({
+                      ...tag,
+                      parentName: tag.parentId ? names.get(tag.parentId) : undefined,
+                    })}{' '}
+                    ({tag.mediaCount})
+                  </option>
+                ))}
+              </optgroup>
+            )
+          })}
+        </select>
+      )}
+      {(filter.person || filter.tag) && (
+        <Link to={filterHref({ type: filter.type })} className="btn btn-small btn-quiet">
+          {t('library.clearFilters')}
+        </Link>
       )}
     </div>
   )

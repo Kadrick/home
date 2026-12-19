@@ -48,10 +48,10 @@ describe('앱으로 설치', () => {
 })
 
 describe('메뉴', () => {
-  it('보관함, 올리기, 갤러리 메뉴가 하나씩만 있다 (휴대폰 아래 탭 막대도 같은 메뉴)', async () => {
+  it('보관함, 올리기, 모델, 갤러리 메뉴가 하나씩만 있다 (휴대폰 아래 탭 막대도 같은 메뉴)', async () => {
     renderApp(api, '/upload')
     const nav = screen.getByRole('navigation', { name: '주요 메뉴' })
-    expect(nav.querySelectorAll('a')).toHaveLength(3)
+    expect(nav.querySelectorAll('a')).toHaveLength(4)
     expect(screen.getByRole('link', { name: '올리기' })).toHaveAttribute('aria-current', 'page')
   })
 

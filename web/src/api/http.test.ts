@@ -29,6 +29,10 @@ describe('buildListQuery', () => {
       '?type=video&limit=24&cursor=abc',
     )
   })
+
+  it('모델·태그로 거른다', () => {
+    expect(buildListQuery({ person: 'p1', tag: 't 1' })).toBe('?person=p1&tag=t+1')
+  })
 })
 
 describe('contentUrl', () => {
@@ -76,6 +80,46 @@ describe('fetch 요청', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(httpApi.remove('a b')).resolves.toBeUndefined()
     expect(fetch).toHaveBeenCalledWith('/api/media/a%20b', { method: 'DELETE' })
+  })
+})
+
+describe('모델·태그·라벨', () => {
+  it('모델 목록은 items 를 꺼내고, 추가·라벨 저장은 JSON 을 보낸다', async () => {
+    const person = {
+      id: 'p1',
+      name: '하루',
+      instagram: 'haru',
+      x: '',
+      note: '',
+      mediaCount: 2,
+      createdAt: '',
+    }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, { items: [person] }))
+      .mockResolvedValueOnce(jsonResponse(201, person))
+      .mockResolvedValueOnce(jsonResponse(200, media))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(httpApi.people('count')).resolves.toEqual([person])
+    expect(fetch.mock.calls[0][0]).toBe('/api/people?sort=count')
+
+    await httpApi.createPerson({ name: '하루', instagram: '@haru', x: '', note: '' })
+    expect(fetch.mock.calls[1][0]).toBe('/api/people')
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST' })
+    expect(JSON.parse(fetch.mock.calls[1][1].body as string)).toMatchObject({ instagram: '@haru' })
+
+    await httpApi.setLabels('m 1', { caption: 'c', people: ['p1'], tags: [] })
+    expect(fetch.mock.calls[2][0]).toBe('/api/media/m%201/labels')
+    expect(fetch.mock.calls[2][1]).toMatchObject({ method: 'PUT' })
+  })
+
+  it('태그 목록은 kind 로 거른다', async () => {
+    const fetch = vi.fn().mockImplementation(async () => jsonResponse(200, { items: [] }))
+    vi.stubGlobal('fetch', fetch)
+    await httpApi.tags('character')
+    await httpApi.tags()
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual(['/api/tags?kind=character', '/api/tags'])
   })
 })
 

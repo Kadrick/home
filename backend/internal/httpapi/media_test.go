@@ -16,6 +16,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
@@ -52,11 +53,12 @@ func newTestServer(t *testing.T, maxUpload int64) *testServer {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cat := catalog.NewService(conn)
 	srv := httptest.NewServer(httpapi.New(httpapi.Options{
-		Media: svc, Gallery: gal, MaxUploadBytes: maxUpload, Logger: log, WebUI: web,
+		Media: svc, Gallery: gal, Catalog: cat, MaxUploadBytes: maxUpload, Logger: log, WebUI: web,
 	}))
 	t.Cleanup(srv.Close)
-	pub := httptest.NewServer(httpapi.NewPublic(httpapi.PublicOptions{Gallery: gal, Logger: log, WebUI: web}))
+	pub := httptest.NewServer(httpapi.NewPublic(httpapi.PublicOptions{Gallery: gal, Catalog: cat, Logger: log, WebUI: web}))
 	t.Cleanup(pub.Close)
 	return &testServer{Server: srv, mediaDir: mediaDir, public: pub}
 }

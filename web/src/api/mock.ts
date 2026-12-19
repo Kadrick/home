@@ -7,6 +7,7 @@ import { drawEdited, loadImage } from '../lib/edit/render'
 import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
+import { createMockCatalog } from './mockCatalog'
 import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
@@ -247,6 +248,15 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
     }
   }
 
+  // 모델·캡션·태그. 몇 장에는 처음부터 라벨을 붙여 둡니다.
+  const catalog = createMockCatalog((id) => find(id)?.media.createdAt)
+  catalog.seed((name) => entries.find((e) => e.media.name === name)?.media.id)
+  const mustFind = (id: string) => {
+    const entry = find(id)
+    if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+    return entry
+  }
+
   // 공개 갤러리에 올린 사진. 몇 장은 처음부터 공개해 둡니다.
   const published = new Map<string, GalleryItem>()
   const publish = (entry: Entry, at: number): GalleryItem => {
@@ -270,18 +280,19 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
     async list(params: ListParams, signal) {
       await delay(latency, signal)
       const limit = params.limit ?? 24
-      const filtered = entries.filter((e) => !params.type || e.media.type === params.type)
+      const filtered = entries.filter(
+        (e) =>
+          (!params.type || e.media.type === params.type) && catalog.matches(e.media.id, params),
+      )
       const start = params.cursor ? Number(params.cursor) : 0
       const page = filtered.slice(start, start + limit)
       const next = start + limit < filtered.length ? String(start + limit) : null
-      return { items: page.map((e) => e.media), nextCursor: next }
+      return { items: page.map((e) => catalog.decorate(e.media)), nextCursor: next }
     },
 
     async get(id, signal) {
       await delay(latency, signal)
-      const entry = find(id)
-      if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
-      return entry.media
+      return catalog.decorate(mustFind(id).media)
     },
 
     upload(file, { onProgress, signal } = {}) {
@@ -377,14 +388,54 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       const limit = params.limit ?? 30
       const start = params.cursor ? Number(params.cursor) : 0
       const next = start + limit < all.length ? String(start + limit) : null
-      return { items: all.slice(start, start + limit), nextCursor: next }
+      return {
+        items: all.slice(start, start + limit).map(catalog.decorateGallery),
+        nextCursor: next,
+      }
     },
 
     async galleryItem(id, signal) {
       await delay(latency, signal)
       const item = published.get(id)
       if (!item) throw new ApiError(404, 'not_found', '사진을 찾을 수 없어요.')
-      return item
+      return catalog.decorateGallery(item)
+    },
+
+    async people(sort, signal) {
+      await delay(latency, signal)
+      return catalog.people(sort)
+    },
+
+    async createPerson(input) {
+      await delay(latency)
+      return catalog.createPerson(input)
+    },
+
+    async updatePerson(id, input) {
+      await delay(latency)
+      return catalog.updatePerson(id, input)
+    },
+
+    async deletePerson(id) {
+      await delay(latency)
+      catalog.deletePerson(id)
+    },
+
+    async tags(kind, signal) {
+      await delay(latency, signal)
+      return catalog.tags(kind)
+    },
+
+    async createTag(input) {
+      await delay(latency)
+      return catalog.createTag(input)
+    },
+
+    async setLabels(id, input) {
+      await delay(latency)
+      const entry = mustFind(id)
+      catalog.setLabels(id, input)
+      return catalog.decorate(entry.media)
     },
 
     async health() {

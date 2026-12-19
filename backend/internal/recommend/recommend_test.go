@@ -53,12 +53,12 @@ func TestNextOnlyPicksRequestedKind(t *testing.T) {
 	}
 	p := recommend.NewPicker(svc, 5)
 
-	if _, err := p.Next(ctx, "wall", media.KindImage, nil); !errors.Is(err, media.ErrNotFound) {
+	if _, err := p.Next(ctx, "wall", media.RandomFilter{Kind: media.KindImage}, nil); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("no images: err = %v, want ErrNotFound", err)
 	}
 	img := saveImages(t, svc, 1)[0]
 	for range 3 {
-		m, err := p.Next(ctx, "wall", media.KindImage, nil)
+		m, err := p.Next(ctx, "wall", media.RandomFilter{Kind: media.KindImage}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +79,7 @@ func TestNextAvoidsRecentPerDevice(t *testing.T) {
 	for round := range 3 {
 		seen := map[string]bool{}
 		for range len(ids) {
-			m, err := p.Next(ctx, "wall", media.KindImage, nil)
+			m, err := p.Next(ctx, "wall", media.RandomFilter{Kind: media.KindImage}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +93,7 @@ func TestNextAvoidsRecentPerDevice(t *testing.T) {
 	// 다른 기기는 기록을 따로 가진다.
 	seen := map[string]bool{}
 	for range len(ids) {
-		m, err := p.Next(ctx, "kitchen", media.KindImage, nil)
+		m, err := p.Next(ctx, "kitchen", media.RandomFilter{Kind: media.KindImage}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestNextNeverRepeatsImmediately(t *testing.T) {
 
 	prev := ""
 	for i := range 30 {
-		m, err := p.Next(ctx, "", media.KindImage, nil)
+		m, err := p.Next(ctx, "", media.RandomFilter{Kind: media.KindImage}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,7 +132,7 @@ func TestNextHonoursExclude(t *testing.T) {
 
 	for i := range 10 {
 		// 기기마다 기록이 따로라서, 새 기기에서는 exclude 만으로 고른다.
-		m, err := p.Next(ctx, fmt.Sprintf("dev%d", i), media.KindImage, ids[:2])
+		m, err := p.Next(ctx, fmt.Sprintf("dev%d", i), media.RandomFilter{Kind: media.KindImage}, ids[:2])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,12 +155,12 @@ func TestNextSkipsImagesBrowsersCannotShow(t *testing.T) {
 		}
 	}
 	p := recommend.NewPicker(svc, 5)
-	if _, err := p.Next(ctx, "wall", media.KindImage, nil); !errors.Is(err, media.ErrNotFound) {
+	if _, err := p.Next(ctx, "wall", media.RandomFilter{Kind: media.KindImage}, nil); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("only heic/svg: err = %v, want ErrNotFound", err)
 	}
 	jpg := saveImages(t, svc, 1)[0]
 	for range 5 {
-		m, err := p.Next(ctx, "wall", media.KindImage, nil)
+		m, err := p.Next(ctx, "wall", media.RandomFilter{Kind: media.KindImage}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
