@@ -40,6 +40,11 @@ jobs:
       - name: gofmt
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: 자동 보정 학습기 Python 테스트
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install -r tools/autoadjust/requirements.txt
+          python3 -m unittest discover -s tools/autoadjust
       - name: 자동 태깅 Python 스크립트 테스트 (모델 없이)
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s tools/autotag

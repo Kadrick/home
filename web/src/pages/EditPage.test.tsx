@@ -46,6 +46,67 @@ describe('사진 편집', () => {
     expect(autoAdjust).toHaveBeenCalledTimes(2)
   })
 
+  it('자동 보정이 내 편집을 배운 값이면 몇 장을 배웠는지 알려 준다', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'autoAdjust').mockResolvedValueOnce({
+      adjust: { brightness: 0.3, contrast: -0.1, saturation: 0, warmth: 0 },
+      method: 'personal-v1',
+      samples: 12,
+    })
+    renderApp(api, '/media/mock-001/edit')
+    expect(
+      await screen.findByText(/사진을 분석해서 알맞게|밝기 분포와 색을 분석/),
+    ).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: '자동 보정' }))
+    expect(await screen.findByText(/내가 저장한 편집 12장을 배워서 맞췄어요/)).toBeInTheDocument()
+    expect(slider('밝기')).toHaveValue('30')
+    expect(slider('대비')).toHaveValue('-10')
+  })
+
+  it('배운 편집이 없으면 Claude 에게 처음 10장을 맡길 수 있다', async () => {
+    const user = userEvent.setup()
+    const bootstrap = vi.spyOn(api, 'bootstrapAutoAdjust')
+    renderApp(api, '/media/mock-001/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Claude에게 10장 맡기기' }))
+    expect(bootstrap).toHaveBeenCalledWith(10)
+    expect(await screen.findByText(/Claude가 정해 준 \d+장으로 먼저 배웠어요/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Claude에게 10장 맡기기' })).not.toBeInTheDocument()
+  })
+
+  it('학습기나 Claude 가 꺼져 있으면 Claude 버튼을 보이지 않는다', async () => {
+    vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
+      mode: 'builtin',
+      method: 'auto-levels-v1',
+      samples: 0,
+      available: 0,
+      seeds: 0,
+      training: false,
+    })
+    renderApp(api, '/media/mock-001/edit')
+    await screen.findByRole('button', { name: '자동 보정' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('button', { name: /Claude에게/ })).not.toBeInTheDocument()
+  })
+
+  it('Claude 가 정답을 만드는 중이면 진행 막대를 보여 준다', async () => {
+    vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
+      mode: 'command',
+      method: 'auto-levels-v1',
+      samples: 0,
+      available: 3,
+      seeds: 3,
+      training: false,
+      teacher: 'claude-opus-5-5',
+      bootstrap: { running: true, total: 10, done: 3, failed: 1 },
+    })
+    renderApp(api, '/media/mock-001/edit')
+    const bar = await screen.findByRole('progressbar', { name: 'Claude 처음 정답 만들기' })
+    expect(bar).toHaveAttribute('aria-valuenow', '40')
+    expect(screen.getByText(/\(4\/10\)/)).toBeInTheDocument()
+  })
+
   it('조정·회전·자르기 후 사본으로 저장하면 편집본 화면으로 간다', async () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')

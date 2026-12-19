@@ -1,0 +1,28 @@
+.box {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line, rgb(var(--ink-rgb) / 0.12));
+  border-radius: 0.75rem;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.track {
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--glow);
+  transition: width 200ms linear;
+}

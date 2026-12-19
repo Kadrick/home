@@ -175,6 +175,58 @@ func (q *Queries) ListDevices(ctx context.Context, type_ sql.NullString) ([]List
 	return items, nil
 }
 
+const listEditPairs = `-- name: ListEditPairs :many
+SELECT e.id AS edit_id, e.edit_recipe,
+       s.id AS source_id, s.name AS source_name, s.mime_type AS source_mime_type,
+       s.type AS source_type, s.path AS source_path
+FROM media e
+JOIN media s ON s.id = e.source_id
+WHERE e.edit_recipe IS NOT NULL
+ORDER BY e.id
+`
+
+type ListEditPairsRow struct {
+	EditID         string
+	EditRecipe     sql.NullString
+	SourceID       string
+	SourceName     string
+	SourceMimeType string
+	SourceType     string
+	SourcePath     string
+}
+
+// Edits with their sources (training data for auto adjust), oldest edit first.
+func (q *Queries) ListEditPairs(ctx context.Context) ([]ListEditPairsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEditPairs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEditPairsRow
+	for rows.Next() {
+		var i ListEditPairsRow
+		if err := rows.Scan(
+			&i.EditID,
+			&i.EditRecipe,
+			&i.SourceID,
+			&i.SourceName,
+			&i.SourceMimeType,
+			&i.SourceType,
+			&i.SourcePath,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMedia = `-- name: ListMedia :many
 SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version, caption FROM media
 WHERE (type = ?1 OR ?1 IS NULL)

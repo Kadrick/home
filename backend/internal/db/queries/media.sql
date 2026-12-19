@@ -100,3 +100,13 @@ WHERE substr(sort_at, 6, 5) = sqlc.arg('month_day')
   AND (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
 ORDER BY sort_at DESC, id DESC
 LIMIT sqlc.arg('limit');
+
+-- name: ListEditPairs :many
+-- Edits with their sources (training data for auto adjust), oldest edit first.
+SELECT e.id AS edit_id, e.edit_recipe,
+       s.id AS source_id, s.name AS source_name, s.mime_type AS source_mime_type,
+       s.type AS source_type, s.path AS source_path
+FROM media e
+JOIN media s ON s.id = e.source_id
+WHERE e.edit_recipe IS NOT NULL
+ORDER BY e.id;

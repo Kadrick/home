@@ -1,0 +1,377 @@
+// Package autoadjust 는 편집 화면의 "자동 보정" 값을 정한다.
+//
+// 기본(builtin)은 imageedit.AutoAdjust(자동 레벨) 그대로다. command 를 켜면 Python 학습기가
+// 사용자가 저장한 편집(원본 → 최종 슬라이더 값)을 배워서, 자동 레벨 값에 "내가 보통 더 고치는 만큼"을
+// 더해 돌려준다. 학습기가 없거나 느리거나 실패하면 언제나 자동 레벨 값으로 돌아간다.
+package autoadjust
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Kadrick/home/backend/internal/imageedit"
+	"github.com/Kadrick/home/backend/internal/media"
+)
+
+// Store 는 학습에 쓸 편집 기록과 사진을 준다 (*media.Service).
+type Store interface {
+	EditPairs(ctx context.Context) ([]media.EditPair, error)
+	FilePath(m media.Media) string
+	Get(ctx context.Context, id string) (media.Media, error)
+	List(ctx context.Context, opt media.ListOptions) ([]media.Media, string, error)
+}
+
+// Suggestion 은 편집 화면에 넣을 추천 값이다.
+type Suggestion struct {
+	Adjust imageedit.Adjust `json:"adjust"`
+	// Method 는 값을 정한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내 편집 학습) 등.
+	// 기본 성향을 켜면 "+skin-bright" 처럼 뒤에 붙는다.
+	Method string `json:"method"`
+	// Samples 는 학습에 쓴 편집 수다 (자동 레벨만 쓰면 0).
+	Samples int `json:"samples"`
+}
+
+// Metrics 는 학습 때 잰 교차 검증 결과다. 처음 보는 사진에서 슬라이더 값(-1~1) 평균 오차.
+type Metrics struct {
+	Folds       int     `json:"folds"`
+	BaselineMAE float64 `json:"baselineMae"` // 자동 레벨 값과 내 최종값의 차이
+	ModelMAE    float64 `json:"modelMae"`    // 학습한 추천과 내 최종값의 차이
+}
+
+// Status 는 학습 상태다 (GET /api/auto-adjust/status).
+type Status struct {
+	Mode      string   `json:"mode"`
+	Prior     string   `json:"prior,omitempty"`
+	Teacher   string   `json:"teacher,omitempty"` // 처음 정답을 만들어 줄 모델 (AUTOADJUST_TEACHER). 비면 꺼짐
+	Seeds     int      `json:"seeds"`             // Teacher 가 만든 정답 수 (내가 편집한 사진은 빼고 센다)
+	Method    string   `json:"method"`
+	Samples   int      `json:"samples"`   // 지금 모델이 배운 편집 수
+	Available int      `json:"available"` // 지금 학습에 쓸 수 있는 편집 수
+	Training  bool     `json:"training"`
+	TrainedAt *string  `json:"trainedAt"`
+	Metrics   *Metrics `json:"metrics,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	// Bootstrap 은 처음 정답 만들기 진행 상황이다 (한 번도 안 했으면 nil).
+	Bootstrap *BootstrapStatus `json:"bootstrap,omitempty"`
+}
+
+// ErrTraining 은 이미 학습 중일 때 돌려준다.
+var ErrTraining = errors.New("already training")
+
+// ErrBuiltin 은 학습기 없이(AUTOADJUST=builtin) 학습을 부탁했을 때 돌려준다.
+var ErrBuiltin = errors.New("AUTOADJUST is builtin: set AUTOADJUST=command to learn from edits")
+
+// Service 는 자동 보정 추천과 학습을 맡는다.
+type Service struct {
+	cfg   Config
+	store Store
+	cmd   *Command // nil 이면 builtin
+	log   *slog.Logger
+	// baseline 은 자동 레벨 계산 (테스트에서 바꿀 수 있게).
+	baseline func(data []byte, mimeType string) (imageedit.Adjust, error)
+
+	teacher  Teacher
+	previews Previewer
+	seeds    seedFile
+
+	training      atomic.Bool
+	bootstrapping atomic.Bool
+	boot          BootstrapStatus // s.mu 로 지킨다
+	mu            sync.Mutex
+	pending       int                         // 마지막 학습 뒤 저장한 색 편집 수
+	baselines     map[string]imageedit.Adjust // 원본 id → 자동 레벨 값 (학습 때 다시 계산하지 않게)
+	last          Status                      // 학습기에서 마지막으로 받은 상태
+}
+
+// New 는 Service 를 만든다. dataDir 아래 autoadjust/model.json 에 모델을 둔다.
+func New(cfg Config, store Store, dataDir string, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	s := &Service{cfg: cfg, store: store, log: log, baseline: imageedit.AutoAdjust, baselines: map[string]imageedit.Adjust{}}
+	if dataDir != "" {
+		s.seeds.path = filepath.Join(dataDir, "autoadjust", "seeds.json")
+	}
+	if cfg.Mode == "command" {
+		env := []string{
+			"AUTOADJUST_MODEL_PATH=" + filepath.Join(dataDir, "autoadjust", "model.json"),
+			"AUTOADJUST_PRIOR=" + cfg.Prior,
+			"PYTHONIOENCODING=utf-8", // Windows 에서 한글 경로·로그가 깨지지 않게
+		}
+		s.cmd = NewCommand(cfg.Command, env, log)
+	}
+	s.last = Status{Mode: cfg.Mode, Prior: cfg.Prior, Method: imageedit.AutoMethod}
+	return s
+}
+
+// Close 는 학습기 프로세스를 끝낸다.
+func (s *Service) Close() error {
+	if s.cmd == nil {
+		return nil
+	}
+	return s.cmd.Close()
+}
+
+// Suggest 는 사진(data, 원본 src) 의 자동 보정 값을 정한다.
+func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Suggestion, error) {
+	base, err := s.baseline(data, src.MimeType)
+	if err != nil {
+		return Suggestion{}, err
+	}
+	s.mu.Lock()
+	s.baselines[src.ID] = base
+	s.mu.Unlock()
+	fallback := Suggestion{Adjust: base, Method: imageedit.AutoMethod}
+	if s.cmd == nil {
+		return fallback, nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, s.cfg.SuggestTimeout)
+	defer cancel()
+	var resp Suggestion
+	err = s.cmd.Call(cctx, map[string]any{"op": "suggest", "image": s.store.FilePath(src), "baseline": base}, &resp)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Suggestion{}, ctx.Err()
+		}
+		s.log.Warn("autoadjust suggest failed, using auto levels", "id", src.ID, "err", err)
+		return fallback, nil
+	}
+	return resp, nil
+}
+
+// EditSaved 는 편집을 저장했을 때 부른다. 색을 바꾼 편집이 RetrainEvery 개 쌓이면 뒤에서 다시 학습한다.
+func (s *Service) EditSaved(r imageedit.Recipe) {
+	if s.cmd == nil || r.Adjust.IsZero() {
+		return
+	}
+	s.mu.Lock()
+	s.pending++
+	due := s.pending >= s.cfg.RetrainEvery
+	s.mu.Unlock()
+	if due {
+		go s.trainInBackground("edits saved")
+	}
+}
+
+// Start 는 서버가 뜰 때 부른다. 모델이 아직 배우지 못한 편집이 있으면 뒤에서 학습한다.
+func (s *Service) Start(ctx context.Context) {
+	if s.cmd == nil {
+		return
+	}
+	go func() {
+		st := s.Status(ctx)
+		if st.Error == "" && st.Available > st.Samples {
+			s.trainInBackground("startup")
+		}
+	}()
+}
+
+func (s *Service) trainInBackground(reason string) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.TrainTimeout)
+	defer cancel()
+	st, err := s.Train(ctx)
+	switch {
+	case errors.Is(err, ErrTraining):
+	case err != nil:
+		s.log.Warn("autoadjust training failed", "reason", reason, "err", err)
+	default:
+		args := []any{"reason", reason, "samples", st.Samples, "method", st.Method}
+		if st.Metrics != nil {
+			args = append(args, "baseline_mae", st.Metrics.BaselineMAE, "model_mae", st.Metrics.ModelMAE)
+		}
+		s.log.Info("autoadjust trained", args...)
+	}
+}
+
+type sample struct {
+	Image    string           `json:"image"`
+	Baseline imageedit.Adjust `json:"baseline"`
+	Target   imageedit.Adjust `json:"target"`
+	seed     bool             // Teacher 가 만든 정답
+}
+
+// samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
+// 자르기·프레임만 한 편집은 "색은 이대로 좋다"는 뜻인지 알 수 없어서 뺀다.
+func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, error) {
+	pairs, err := s.store.EditPairs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	latest := map[string]int{}
+	var order []media.EditPair
+	for _, p := range pairs {
+		var r imageedit.Recipe
+		if json.Unmarshal([]byte(p.Recipe), &r) != nil || r.Adjust.IsZero() {
+			continue
+		}
+		if p.Source.Type != media.KindImage || !imageedit.Supported(p.Source.MimeType) {
+			continue
+		}
+		if i, ok := latest[p.Source.ID]; ok {
+			order[i] = p
+			continue
+		}
+		latest[p.Source.ID] = len(order)
+		order = append(order, p)
+	}
+	seeds, err := s.seeds.load()
+	if err != nil {
+		s.log.Warn("autoadjust: read seeds", "err", err)
+	}
+	out := make([]sample, 0, len(order)+len(seeds))
+	for _, p := range order {
+		var r imageedit.Recipe
+		_ = json.Unmarshal([]byte(p.Recipe), &r)
+		sm := sample{Image: s.store.FilePath(p.Source), Target: r.Adjust}
+		if withBaseline {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			base, err := s.baselineOf(p.Source, sm.Image)
+			if err != nil {
+				s.log.Warn("autoadjust: skip edit", "edit", p.EditID, "source", p.Source.ID, "err", err)
+				continue
+			}
+			sm.Baseline = base
+		}
+		out = append(out, sm)
+	}
+	// Teacher 의 정답은 내가 편집하지 않은 사진에만 쓴다 (같은 사진은 내 편집이 이긴다).
+	for _, sd := range seeds {
+		if _, mine := latest[sd.SourceID]; mine {
+			continue
+		}
+		m, err := s.store.Get(ctx, sd.SourceID)
+		if err != nil {
+			continue // 지운 사진
+		}
+		out = append(out, sample{Image: s.store.FilePath(m), Baseline: sd.Baseline, Target: sd.Adjust, seed: true})
+	}
+	return out, nil
+}
+
+// edits 는 samples 중 내가 직접 편집한 것의 수다.
+func edits(samples []sample) int {
+	n := 0
+	for _, sm := range samples {
+		if !sm.seed {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Service) baselineOf(src media.Media, path string) (imageedit.Adjust, error) {
+	s.mu.Lock()
+	base, ok := s.baselines[src.ID]
+	s.mu.Unlock()
+	if ok {
+		return base, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return imageedit.Adjust{}, err
+	}
+	base, err = s.baseline(data, src.MimeType)
+	if err != nil {
+		return imageedit.Adjust{}, err
+	}
+	s.mu.Lock()
+	s.baselines[src.ID] = base
+	s.mu.Unlock()
+	return base, nil
+}
+
+type modelStatus struct {
+	Samples   int      `json:"samples"`
+	Method    string   `json:"method"`
+	TrainedAt *string  `json:"trainedAt"`
+	Metrics   *Metrics `json:"metrics"`
+}
+
+func (s *Service) remember(ms modelStatus) Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last.Samples, s.last.Method, s.last.TrainedAt = ms.Samples, ms.Method, ms.TrainedAt
+	s.last.Metrics = nil
+	if ms.Metrics != nil && ms.Metrics.Folds > 0 {
+		s.last.Metrics = ms.Metrics
+	}
+	s.last.Error = ""
+	return s.last
+}
+
+// Train 은 지금까지의 편집으로 다시 학습한다. 이미 학습 중이면 ErrTraining.
+func (s *Service) Train(ctx context.Context) (Status, error) {
+	if s.cmd == nil {
+		return Status{}, ErrBuiltin
+	}
+	if !s.training.CompareAndSwap(false, true) {
+		return Status{}, ErrTraining
+	}
+	defer s.training.Store(false)
+	s.mu.Lock()
+	s.pending = 0
+	s.mu.Unlock()
+
+	samples, err := s.samples(ctx, true)
+	if err != nil {
+		return Status{}, fmt.Errorf("collect edits: %w", err)
+	}
+	var ms modelStatus
+	if err := s.cmd.Call(ctx, map[string]any{"op": "train", "samples": samples}, &ms); err != nil {
+		s.mu.Lock()
+		s.last.Error = err.Error()
+		s.mu.Unlock()
+		return Status{}, err
+	}
+	st := s.remember(ms)
+	st.Available = len(samples)
+	return st, nil
+}
+
+// Status 는 학습 상태를 돌려준다. 학습 중이면 학습기에 묻지 않고 마지막 상태를 쓴다.
+func (s *Service) Status(ctx context.Context) Status {
+	var st Status
+	if s.cmd != nil && !s.training.Load() {
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		var ms modelStatus
+		err := s.cmd.Call(cctx, map[string]any{"op": "status"}, &ms)
+		cancel()
+		if err != nil {
+			s.mu.Lock()
+			s.last.Error = err.Error()
+			st = s.last
+			s.mu.Unlock()
+		} else {
+			st = s.remember(ms)
+		}
+	} else {
+		s.mu.Lock()
+		st = s.last
+		s.mu.Unlock()
+	}
+	st.Training = s.training.Load()
+	if samples, err := s.samples(ctx, false); err == nil {
+		st.Available = len(samples)
+		st.Seeds = len(samples) - edits(samples)
+	}
+	if s.teacher != nil && s.previews != nil {
+		st.Teacher = s.teacher.Name()
+	}
+	s.mu.Lock()
+	if s.boot.StartedAt != nil {
+		b := s.boot
+		st.Bootstrap = &b
+	}
+	s.mu.Unlock()
+	return st
+}
