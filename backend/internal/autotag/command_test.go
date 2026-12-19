@@ -1,0 +1,104 @@
+package autotag
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// 테스트 실행 파일 자신을 가짜 분석 프로그램으로 띄운다 (Python 없이 프로토콜만 확인).
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("AUTOTAG_FAKE_COMMAND"); mode != "" {
+		fakeCommand(mode)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeCommand(mode string) {
+	fmt.Fprintln(os.Stderr, "fake analyzer ready")
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		var req commandRequest
+		json.Unmarshal(sc.Bytes(), &req)
+		switch {
+		case mode == "slow":
+			time.Sleep(time.Hour)
+		case mode == "crash":
+			os.Exit(3)
+		case strings.Contains(req.Image, "bad"):
+			fmt.Printf(`{"id":%d,"error":"cannot read image"}`+"\n", req.ID)
+		default:
+			fmt.Println("Loading weights... (noise on stdout)")
+			fmt.Printf(`{"id":%d,"labels":[{"tag":"landscape","confidence":0.8},{"tag":"%s","confidence":0.6}]}`+"\n",
+				req.ID, req.Vocabulary[0].Tag)
+		}
+	}
+}
+
+func fakeCommandAnalyzer(t *testing.T, mode string, timeout time.Duration) *Command {
+	t.Helper()
+	t.Setenv("AUTOTAG_FAKE_COMMAND", mode)
+	c := &Command{Args: []string{os.Args[0], "-test.run=^$"}, Timeout: timeout}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func TestCommandReusesProcess(t *testing.T) {
+	c := fakeCommandAnalyzer(t, "ok", 10*time.Second)
+	ctx := context.Background()
+	pid := 0
+	for range 3 {
+		got, err := c.Analyze(ctx, Image{Path: "/x.jpg"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].Tag != "landscape" || got[1].Tag != Vocabulary[0].Tag {
+			t.Fatalf("got %+v", got)
+		}
+		if pid == 0 {
+			pid = c.proc.Process.Pid
+		} else if c.proc.Process.Pid != pid {
+			t.Fatal("process should be reused")
+		}
+	}
+	if _, err := c.Analyze(ctx, Image{Path: "/bad.jpg"}); err == nil || !strings.Contains(err.Error(), "cannot read") {
+		t.Fatalf("want analyzer error, got %v", err)
+	}
+	// 오류 응답 뒤에도 같은 프로세스로 계속된다
+	if _, err := c.Analyze(ctx, Image{Path: "/x.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCommandTimeoutRestarts(t *testing.T) {
+	c := fakeCommandAnalyzer(t, "slow", 300*time.Millisecond)
+	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil || !strings.Contains(err.Error(), "no response") {
+		t.Fatalf("got %v", err)
+	}
+	if c.proc != nil {
+		t.Fatal("timed-out process should be stopped")
+	}
+}
+
+func TestCommandCrash(t *testing.T) {
+	c := fakeCommandAnalyzer(t, "crash", 10*time.Second)
+	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil || !strings.Contains(err.Error(), "exited") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil {
+		t.Fatal("still crashing, want error (after restart)")
+	}
+}
+
+func TestCommandMissingProgram(t *testing.T) {
+	c := &Command{Args: []string{"/no/such/program"}}
+	if _, err := c.Analyze(context.Background(), Image{}); err == nil {
+		t.Fatal("want error")
+	}
+}

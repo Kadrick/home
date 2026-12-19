@@ -39,6 +39,16 @@ type Media struct {
 	Caption      string
 }
 
+type MediaAnalysis struct {
+	MediaID   string
+	Status    string
+	Analyzer  string
+	Labels    string
+	Error     string
+	Attempts  int64
+	UpdatedAt string
+}
+
 type MediaPerson struct {
 	MediaID  string
 	PersonID string

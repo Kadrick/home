@@ -146,6 +146,7 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no_files", `"files" 필드에 파일이 없습니다`)
 		return
 	}
+	s.queueAutotag(r.Context(), saved)
 	writeJSON(w, http.StatusCreated, uploadResponse{Items: saved})
 }
 
