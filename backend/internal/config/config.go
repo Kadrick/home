@@ -21,6 +21,7 @@ type Config struct {
 	GalleryPort    int    // GALLERY_PORT: 공개 갤러리 서버(읽기 전용) 포트. 0 이면 끈다
 	MediaDir       string // MEDIA_DIR: 업로드한 원본 파일을 둘 폴더 (절대 경로로 바뀜)
 	DataDir        string // DATA_DIR: SQLite 등 서버 데이터 폴더 (절대 경로로 바뀜)
+	LogDir         string // LOG_DIR: 서비스로 실행할 때 로그 파일 폴더 (절대 경로로 바뀜)
 	MaxUploadBytes int64  // MAX_UPLOAD_MB: 업로드 요청 하나의 최대 크기
 }
 
@@ -34,7 +35,10 @@ func Load() (Config, error) {
 }
 
 // FromEnv 는 getenv 로 값을 읽어 Config 를 만든다. 테스트에서 쓰기 쉽게 분리했다.
-func FromEnv(getenv func(string) string) (Config, error) {
+func FromEnv(getenv func(string) string) (Config, error) { return fromEnv(getenv, "") }
+
+// fromEnv 는 base 폴더를 기준으로 상대 경로를 푼다. base 가 비어 있으면 현재 폴더 기준이다.
+func fromEnv(getenv func(string) string, base string) (Config, error) {
 	port, err := intVar(getenv, "SERVER_PORT", 8080)
 	if err != nil {
 		return Config{}, err
@@ -67,11 +71,15 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if maxMB < 1 {
 		return Config{}, fmt.Errorf("MAX_UPLOAD_MB: must be at least 1")
 	}
-	mediaDir, err := absDir(getenv, "MEDIA_DIR", "./media")
+	mediaDir, err := absDir(getenv, base, "MEDIA_DIR", "./media")
 	if err != nil {
 		return Config{}, err
 	}
-	dataDir, err := absDir(getenv, "DATA_DIR", "./data")
+	dataDir, err := absDir(getenv, base, "DATA_DIR", "./data")
+	if err != nil {
+		return Config{}, err
+	}
+	logDir, err := absDir(getenv, base, "LOG_DIR", "./logs")
 	if err != nil {
 		return Config{}, err
 	}
@@ -82,6 +90,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		GalleryPort:    galleryPort,
 		MediaDir:       mediaDir,
 		DataDir:        dataDir,
+		LogDir:         logDir,
 		MaxUploadBytes: int64(maxMB) << 20,
 	}, nil
 }
@@ -121,10 +130,13 @@ func intVar(getenv func(string) string, key string, def int) (int, error) {
 	return n, nil
 }
 
-func absDir(getenv func(string) string, key, def string) (string, error) {
+func absDir(getenv func(string) string, base, key, def string) (string, error) {
 	v := getenv(key)
 	if v == "" {
 		v = def
+	}
+	if base != "" && !filepath.IsAbs(v) {
+		v = filepath.Join(base, v)
 	}
 	abs, err := filepath.Abs(v)
 	if err != nil {

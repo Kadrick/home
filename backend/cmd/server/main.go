@@ -1,168 +1,93 @@
-// Command server 는 홈 미디어 서버(API + 내장 웹 화면)를 실행한다.
+// Command server 는 홈 미디어 서버(API + 내장 웹 화면)를 실행하고,
+// OS 서비스(Windows 서비스 / systemd / launchd)로 등록·관리하는 명령도 함께 제공한다.
+//
+//	home                         서버 실행 (현재 폴더 .env, 개발용)
+//	home run [--config FILE]     서버 실행 (설정 파일, 서비스가 부르는 명령)
+//	home service install ...     서비스 등록 + 시작
+//	home config set KEY=VALUE    설정 바꾸기
+//
+// 자세한 사용법: home help, docs/deployment.md
 package main
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"log/slog"
-	"net/http"
+	"io"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"syscall"
-	"time"
-
-	"github.com/Kadrick/home/backend/internal/autotag"
-	"github.com/Kadrick/home/backend/internal/catalog"
-	"github.com/Kadrick/home/backend/internal/config"
-	"github.com/Kadrick/home/backend/internal/db"
-	"github.com/Kadrick/home/backend/internal/gallery"
-	"github.com/Kadrick/home/backend/internal/httpapi"
-	"github.com/Kadrick/home/backend/internal/media"
-	"github.com/Kadrick/home/backend/internal/webui"
 )
 
+// version 은 릴리스 빌드에서 -ldflags "-X main.version=v1.2.3" 으로 넣는다.
+var version = "dev"
+
 func main() {
-	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
-	if err := run(log); err != nil {
-		log.Error("server stopped", "err", err)
-		os.Exit(1)
-	}
+	os.Exit(cli(os.Args[1:], defaultDeps()))
 }
 
-func run(log *slog.Logger) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
-	}
+const usage = `Home Media Server
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+Usage:
+  home                          Run the server with ./.env (development)
+  home run [--config FILE]      Run the server with a config file (used by the service)
 
-	conn, err := db.Open(ctx, filepath.Join(cfg.DataDir, "media.db"))
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
+  home service install [options]   Install as a service that starts on boot, then start it
+      --config FILE        Config file (default: %s)
+      --media-dir DIR      Where uploaded media is stored, e.g. D:\media
+      --data-dir DIR       Database and thumbnails
+      --port N             Admin server port (default 8080)
+      --no-copy            Run the service from this file instead of copying it to %s
+      --no-firewall        Windows: do not add the firewall rule (home network + Tailscale only)
+  home service uninstall        Stop and remove the service (media and data are kept)
+  home service start|stop|restart|status
 
-	mediaSvc, err := media.NewService(conn, cfg.MediaDir, log)
-	if err != nil {
-		return err
-	}
+  home config path              Print the config file location
+  home config show              Print the settings in effect
+  home config set KEY=VALUE...  Change settings, then run: home service restart
+      keys: %s
 
-	// 예전에 올린 사진(또는 추출기가 바뀐 뒤)의 촬영 정보를 백그라운드로 채운다.
-	go func() {
-		start := time.Now()
-		n, err := mediaSvc.BackfillMetadata(ctx)
-		if err != nil && !errors.Is(err, context.Canceled) {
-			log.Warn("photo metadata backfill stopped", "done", n, "err", err)
-			return
-		}
-		if n > 0 {
-			log.Info("photo metadata backfilled", "count", n, "dur", time.Since(start).Round(time.Millisecond))
-		}
-	}()
+  home version
 
-	gallerySvc, err := gallery.New(conn, mediaSvc, cfg.MediaDir, log)
-	if err != nil {
-		return err
-	}
-	catalogSvc := catalog.NewService(conn)
-	// 업로드한 사진에 '풍경', '인물' 같은 기본 태그를 백그라운드로 붙인다 (AUTOTAG_*).
-	// 결과는 태그 목록(media_tags)에 자동 태그로 들어간다.
-	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)
-	if err != nil {
-		return err
-	}
-	tagSvc := autotag.New(conn, mediaSvc, gallerySvc, autotag.Options{
-		Analyzer:      tagCfg.Build(log),
-		MinConfidence: tagCfg.MinConfidence,
-		Timeout:       tagCfg.Timeout,
-		Sink:          autotag.NewCatalogSink(conn, catalogSvc),
-		Logger:        log,
-	})
-	if tagSvc.Enabled() {
-		log.Info("autotag enabled", "analyzer", tagSvc.AnalyzerName(), "min_confidence", tagCfg.MinConfidence)
-		go func() {
-			if err := tagSvc.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("autotag stopped", "err", err)
-			}
-		}()
-	}
-	web := webui.Handler(webui.Dist())
+Install, service and config set need an Administrator terminal on Windows (sudo on Linux/macOS).
+`
 
-	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
-	servers := []*http.Server{{
-		Addr: cfg.Addr(),
-		Handler: httpapi.New(httpapi.Options{
-			Media:          mediaSvc,
-			Gallery:        gallerySvc,
-			Autotag:        tagSvc,
-			Catalog:        catalogSvc,
-			MaxUploadBytes: cfg.MaxUploadBytes,
-			Logger:         log,
-			WebUI:          web,
-		}),
-		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-	}}
-	// 공개 갤러리 서버: 공개한 사진의 파생본만 보이는 읽기 전용 서버. 인터넷(Cloudflare Tunnel 등)에 연다.
-	// 보내는 것이 작은 JPEG 뿐이라 시간 제한을 짧게 둬서 느린 연결이 서버를 붙잡지 못하게 한다.
-	if addr := cfg.GalleryListenAddr(); addr != "" {
-		servers = append(servers, &http.Server{
-			Addr: addr,
-			Handler: httpapi.NewPublic(httpapi.PublicOptions{
-				Gallery: gallerySvc,
-				Catalog: catalogSvc,
-				Logger:  log.With("server", "gallery"),
-				WebUI:   web,
-			}),
-			ReadHeaderTimeout: 5 * time.Second,
-			ReadTimeout:       10 * time.Second,
-			WriteTimeout:      2 * time.Minute,
-			IdleTimeout:       time.Minute,
-			MaxHeaderBytes:    32 << 10,
-		})
-	}
-
-	errc := make(chan error, len(servers))
-	for i, srv := range servers {
-		go func() {
-			if i == 0 {
-				log.Info("server started",
-					"addr", srv.Addr, "media_dir", cfg.MediaDir, "data_dir", cfg.DataDir,
-					"max_upload_mb", cfg.MaxUploadBytes>>20)
-			} else {
-				log.Info("public gallery server started", "addr", srv.Addr)
-			}
-			errc <- srv.ListenAndServe()
-		}()
-	}
-
-	select {
-	case err := <-errc:
-		shutdown(servers)
-		return err
-	case <-ctx.Done():
-	}
-	log.Info("shutting down")
-	return shutdown(servers)
+func printUsage(w io.Writer) {
+	fmt.Fprintf(w, usage, defaultConfigPathForHelp(), defaultInstallPathForHelp(), keysForHelp())
 }
 
-// shutdown 은 모든 서버를 멈춘다 (진행 중인 요청은 10초까지 기다린다).
-func shutdown(servers []*http.Server) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	var errs []error
-	for _, srv := range servers {
-		if err := srv.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errs = append(errs, err)
-		}
+// cli 는 명령을 실행하고 종료 코드를 돌려준다. 테스트에서 deps 를 바꿔 끼운다.
+func cli(args []string, d deps) int {
+	if len(args) == 0 {
+		return d.runDev()
 	}
-	return errors.Join(errs...)
+	var err error
+	switch args[0] {
+	case "run":
+		err = cmdRun(args[1:], d)
+	case "service":
+		err = cmdService(args[1:], d)
+	case "config":
+		err = cmdConfig(args[1:], d)
+	case "version", "--version", "-v":
+		fmt.Fprintln(d.stdout, version)
+	case "help", "--help", "-h":
+		printUsage(d.stdout)
+	default:
+		fmt.Fprintf(d.stderr, "unknown command %q\n\n", args[0])
+		printUsage(d.stderr)
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(d.stderr, "error:", err)
+		if ue, ok := err.(usageError); ok && ue.showUsage {
+			fmt.Fprintln(d.stderr)
+			printUsage(d.stderr)
+		}
+		return 1
+	}
+	return 0
 }
+
+type usageError struct {
+	msg       string
+	showUsage bool
+}
+
+func (e usageError) Error() string { return e.msg }

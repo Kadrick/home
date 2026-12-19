@@ -42,16 +42,16 @@ curl -fsSL https://raw.githubusercontent.com/Kadrick/home/main/deploy/install.sh
 ```
 
 - CPU 종류(amd64/arm64)에 맞는 파일을 GitHub Release에서 받고, 체크섬을 확인합니다.
-- 전용 사용자 `homemedia`를 만들고 systemd 서비스로 등록·시작합니다 (`Restart=on-failure`).
+- 전용 사용자 `home-media`를 만들고 systemd 서비스로 등록·시작합니다 (`Restart=on-failure`).
 - 끝나면 마법사 주소를 출력합니다. 다른 PC에서 접속하는 경우를 위해 **일회용 설정 토큰**이 붙은 주소를 보여줍니다 (아래 "보안").
-- 같은 내용을 `.deb` / `.rpm` 패키지로도 제공합니다 (`apt install ./homemedia_x.y.z_amd64.deb`).
+- 같은 내용을 `.deb` / `.rpm` 패키지로도 제공합니다 (`apt install ./home-media_x.y.z_amd64.deb`).
 - 스크립트를 다시 실행하면 업데이트, `install.sh --uninstall`이면 제거입니다.
 
 ### macOS: Homebrew
 
 ```bash
-brew install kadrick/tap/homemedia
-brew services start homemedia
+brew install kadrick/tap/home-media
+brew services start home-media
 ```
 
 - `brew services`가 launchd에 등록해서 로그인할 때 자동 실행됩니다. 업데이트는 `brew upgrade`.
@@ -75,14 +75,16 @@ docker compose -f deploy/docker-compose.yml up -d
 
 | OS | 실행 파일 | 설정 파일 | 서버 데이터 기본값 |
 | --- | --- | --- | --- |
-| Windows | `C:\Program Files\HomeMedia\homemedia.exe` | `C:\ProgramData\HomeMedia\homemedia.env` | `C:\ProgramData\HomeMedia\data` |
-| Linux | `/usr/local/bin/homemedia` | `/etc/homemedia/homemedia.env` | `/var/lib/homemedia` |
-| macOS (brew) | `$(brew --prefix)/bin/homemedia` | `$(brew --prefix)/etc/homemedia.env` | `$(brew --prefix)/var/homemedia` |
+| Windows | `C:\Program Files\HomeMedia\home.exe` | `C:\ProgramData\HomeMedia\home.env` | `C:\ProgramData\HomeMedia\data` |
+| Linux | `/usr/local/bin/home-media` | `/etc/home-media/home.env` | `/var/lib/home-media` |
+| macOS | `/usr/local/bin/home-media` | `/Library/Application Support/HomeMedia/home.env` | 설정 파일 옆 `data` |
 
 - 설정 파일 형식은 지금 쓰는 `.env`와 같은 `KEY=VALUE`입니다. 변수 이름은 [server-setup.md](server-setup.md)의 표를 그대로 씁니다.
-- 값을 읽는 순서: **환경 변수 → `--config`로 지정한 파일(없으면 위 OS 기본 위치) → 현재 폴더 `.env` → 기본값**. 개발할 때는 지금처럼 현재 폴더 `.env`만 쓰면 됩니다.
+- `home run`(서비스가 부르는 명령)의 값 읽는 순서: **환경 변수 → `--config`로 지정한 파일(없으면 위 OS 기본 위치) → 기본값**. 상대 경로와 경로 기본값은 설정 파일 위치 기준입니다.
+- 인자 없이 `home`만 실행하면 예전처럼 현재 폴더 `.env`를 읽습니다(개발용, `dev.sh`/`dev.cmd`가 쓰는 방식).
+- 로그는 서비스로 실행할 때만 `LOG_DIR/server.log`에 씁니다 (10MB 넘으면 `server.log.1`로 한 벌 보관).
 - 마법사와 설정 화면은 이 파일을 고쳐 씁니다 (임시 파일에 쓰고 바꿔치기해서 중간에 깨지지 않게).
-- 미디어 기본 폴더: Windows `D:\HomeMedia`(D 드라이브가 있으면) 또는 `C:\HomeMedia`, Linux `/srv/homemedia`, macOS `~/Movies/HomeMedia`.
+- 미디어 기본 폴더: Windows `D:\HomeMedia`(D 드라이브가 있으면) 또는 `C:\HomeMedia`, Linux `/srv/home-media`, macOS `~/Movies/HomeMedia`.
 
 ## 웹 첫 실행 마법사
 
@@ -96,7 +98,7 @@ docker compose -f deploy/docker-compose.yml up -d
 | 4. 완료 | 요약 보여주고 저장 | |
 
 - **폴더 고르기**: 브라우저의 파일 선택 창은 서버 PC 폴더를 고를 수 없어서, 서버가 폴더 목록을 보여주는 API(`/api/setup/dirs`)를 설정 모드에서만 엽니다.
-- **권한 문제**: Linux에서 `homemedia` 사용자가 쓸 수 없는 폴더를 고르면, 실행할 명령(`sudo chown -R homemedia: /경로`)을 그대로 보여주고 "다시 확인" 버튼을 둡니다.
+- **권한 문제**: Linux에서 `home-media` 사용자가 쓸 수 없는 폴더를 고르면, 실행할 명령(`sudo chown -R home-media: /경로`)을 그대로 보여주고 "다시 확인" 버튼을 둡니다.
 - **포트 변경**: 저장 후 서버가 스스로 종료하고 서비스 관리자가 다시 띄웁니다. 화면은 새 포트 주소로 이동합니다. Windows에서는 방화벽 규칙도 새 포트로 바꿉니다.
 - 마법사가 끝난 뒤에도 같은 항목을 관리자 **설정 페이지**에서 바꿀 수 있습니다. 미디어 폴더를 바꿀 때 기존 파일을 옮길지는 그때 정합니다.
 
@@ -105,7 +107,7 @@ docker compose -f deploy/docker-compose.yml up -d
 설정 모드에서는 아무나 관리자 계정을 만들 수 있으면 안 됩니다.
 
 - 같은 PC(`localhost`)에서 접속하면 바로 열립니다. Windows·macOS 설치 후 자동으로 열리는 브라우저가 이 경우입니다.
-- 다른 PC에서 접속하면 **일회용 설정 토큰**이 필요합니다. 토큰은 서버가 처음 뜰 때 만들어 로그와 `homemedia setup-url` 명령으로 보여주고, 마법사가 끝나면 지워집니다.
+- 다른 PC에서 접속하면 **일회용 설정 토큰**이 필요합니다. 토큰은 서버가 처음 뜰 때 만들어 로그와 `home setup-url` 명령으로 보여주고, 마법사가 끝나면 지워집니다.
 - 리버스 프록시 뒤에서는 `TRUSTED_PROXIES`에 있는 프록시가 보낸 주소만 믿습니다.
 
 ## 명령어
@@ -113,14 +115,19 @@ docker compose -f deploy/docker-compose.yml up -d
 실행 파일 하나가 서버와 관리 명령을 같이 합니다. 설치 프로그램과 스크립트도 이 명령을 부릅니다.
 
 ```
-homemedia                      서버 실행 (서비스가 부르는 명령)
-homemedia service install      서비스 등록   (--config 경로 지정 가능)
-homemedia service uninstall    서비스 제거   (미디어·데이터는 남김)
-homemedia service start|stop|restart|status
-homemedia setup-url            마법사 주소(토큰 포함) 출력
-homemedia config path          쓰고 있는 설정 파일 위치 출력
-homemedia version
+home                           서버 실행 (현재 폴더 .env, 개발용)
+home run [--config FILE]       서버 실행 (서비스가 부르는 명령)
+home service install           설정 파일 만들기 + 실행 파일 복사 + 서비스 등록·시작 (다시 실행하면 업데이트)
+    --media-dir DIR --data-dir DIR --port N --config FILE --no-copy --no-firewall
+home service uninstall         서비스 제거   (미디어·데이터·설정은 남김)
+home service start|stop|restart|status
+home config path|show          설정 파일 위치 / 지금 설정
+home config set KEY=VALUE...   설정 바꾸기 (검사 후 저장)
+home setup-url                 마법사 주소(토큰 포함) 출력   ← 마법사와 같이 추가 예정
+home version
 ```
+
+Linux·macOS 에서는 실행 파일 이름이 `home-media` 입니다 (`/usr/local/bin/home` 이 다른 프로그램과 헷갈리지 않게).
 
 화면 없는 서버에서 마법사 없이 설치하려면 옵션으로 값을 주고 `--unattended`를 붙입니다. 관리자 비밀번호는 `HOMEMEDIA_ADMIN_PASSWORD` 환경 변수로 받습니다.
 
@@ -140,13 +147,13 @@ Windows 서비스는 처음에는 `LocalSystem` 계정으로 실행해 어떤 �
 3. Linux `.deb`/`.rpm` (GoReleaser nfpm), 체크섬 파일
 4. Windows 러너에서 Inno Setup으로 `HomeMedia-Setup.exe`
 5. Homebrew formula를 `Kadrick/homebrew-tap` 저장소에 자동 반영
-6. Docker 이미지를 `ghcr.io/kadrick/homemedia`에 올림
+6. Docker 이미지를 `ghcr.io/kadrick/home-media`에 올림
 7. 모두 GitHub Release에 첨부
 
 ## 구현 순서
 
-1. **설정 파일 위치·읽는 순서**: OS 기본 위치, `--config`, 설정 모드 판단 (백엔드)
-2. **서비스 명령**: `homemedia service ...` (kardianos/service)
+1. **설정 파일 위치·읽는 순서**: OS 기본 위치, `--config` ✅
+2. **서비스 명령**: `home service ...`, `home config ...` (kardianos/service) ✅ 사용법은 [deploy/](../deploy/README.md)
 3. **웹 마법사**: 설정 모드 API + `/setup` 화면 (백엔드·웹). 관리자 계정은 로그인 기능과 같이 정합니다.
 4. **설치 수단**: `install.sh`(Linux/macOS), Inno Setup 스크립트(Windows), Dockerfile·compose
 5. **릴리스 자동화**: GoReleaser + GitHub Actions, Homebrew tap
