@@ -8,6 +8,11 @@ import {
   type Media,
   type MediaApi,
   type GalleryItem,
+  type LabelsInput,
+  type Person,
+  type PersonInput,
+  type Tag,
+  type TagInput,
   type GalleryListParams,
   type GalleryPage,
   type MediaPage,
@@ -51,6 +56,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function buildListQuery(params: ListParams): string {
   const q = new URLSearchParams()
   if (params.type) q.set('type', params.type)
+  if (params.person) q.set('person', params.person)
+  if (params.tag) q.set('tag', params.tag)
   if (params.limit) q.set('limit', String(params.limit))
   if (params.cursor) q.set('cursor', params.cursor)
   const s = q.toString()
@@ -127,6 +134,24 @@ export const httpApi: MediaApi = {
     request<GalleryPage>(`/gallery${buildGalleryQuery(params)}`, { signal }),
   galleryItem: (id, signal) =>
     request<GalleryItem>(`/gallery/${encodeURIComponent(id)}`, { signal }),
+  people: async (sort, signal) =>
+    (await request<{ items: Person[] }>(`/people?sort=${sort}`, { signal })).items,
+  createPerson: (input: PersonInput) => sendJSON<Person>('POST', '/people', input),
+  updatePerson: (id, input) => sendJSON<Person>('PUT', `/people/${encodeURIComponent(id)}`, input),
+  deletePerson: (id) => request<void>(`/people/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  tags: async (kind, signal) =>
+    (await request<{ items: Tag[] }>(`/tags${kind ? `?kind=${kind}` : ''}`, { signal })).items,
+  createTag: (input: TagInput) => sendJSON<Tag>('POST', '/tags', input),
+  setLabels: (id, input: LabelsInput) =>
+    sendJSON<Media>('PUT', `/media/${encodeURIComponent(id)}/labels`, input),
+}
+
+function sendJSON<T>(method: string, path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }
 
 export function buildGalleryQuery(params: GalleryListParams): string {

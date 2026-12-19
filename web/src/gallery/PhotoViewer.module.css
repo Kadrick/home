@@ -91,3 +91,66 @@
     animation: none;
   }
 }
+
+/* 사진 아래 캡션·모델 크레딧 */
+.credits {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 4rem max(0.9rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+  text-align: center;
+}
+
+.caption {
+  max-width: 60rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.creditLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.people {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+}
+
+.person {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.personName {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.person a {
+  color: var(--text-soft);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.person a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+@media (max-width: 40rem) {
+  .credits {
+    padding-inline: 1rem;
+  }
+}

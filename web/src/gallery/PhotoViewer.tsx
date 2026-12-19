@@ -6,6 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icon'
 import type { GalleryLinkState } from './GalleryPage'
 import { fitInside, useGalleryList, useViewportSize } from './useGallery'
 import { useT } from '../i18n'
+import { instagramUrl, tagLabel, xUrl } from '../lib/labels'
 import s from './PhotoViewer.module.css'
 
 function CloseIcon() {
@@ -93,7 +94,12 @@ export function PhotoViewer() {
   }
 
   const pad = viewport.width < 640 ? 8 : 72
-  const size = item ? fitInside(item, viewport.width - pad * 2, viewport.height - pad * 2) : null
+  const credits = item && hasCredits(item)
+  // 아래에 캡션·크레딧 줄이 있으면 사진이 그 줄에 가리지 않게 그만큼 줄입니다.
+  const creditsH = credits ? (viewport.width < 640 ? 96 : 64) : 0
+  const size = item
+    ? fitInside(item, viewport.width - pad * 2, viewport.height - pad * 2 - creditsH)
+    : null
   const missing = single.error instanceof ApiError && single.error.status === 404
 
   return (
@@ -135,6 +141,8 @@ export function PhotoViewer() {
         ) : null}
       </div>
 
+      {item && credits && <Credits item={item} />}
+
       <button
         ref={closeRef}
         type="button"
@@ -163,6 +171,48 @@ export function PhotoViewer() {
         >
           <ChevronRightIcon size={28} />
         </button>
+      )}
+    </div>
+  )
+}
+
+function hasCredits(item: GalleryItem) {
+  return !!item.caption || (item.people?.length ?? 0) > 0 || (item.tags?.length ?? 0) > 0
+}
+
+/** 사진 아래 캡션, 모델 이름과 SNS(크레딧), 작품·캐릭터·행사 태그 */
+function Credits({ item }: { item: GalleryItem }) {
+  const t = useT()
+  const people = item.people ?? []
+  const tags = item.tags ?? []
+  return (
+    <div className={s.credits}>
+      {item.caption && <p className={s.caption}>{item.caption}</p>}
+      {(people.length > 0 || tags.length > 0) && (
+        <p className={s.creditLine}>
+          {people.length > 0 && (
+            <span className={s.people} aria-label={t('gallery.credits')}>
+              {people.map((p) => (
+                <span key={p.id} className={s.person}>
+                  <span className={s.personName}>{p.name}</span>
+                  {p.instagram && (
+                    <a href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer">
+                      IG @{p.instagram}
+                    </a>
+                  )}
+                  {p.x && (
+                    <a href={xUrl(p.x)} target="_blank" rel="noopener noreferrer">
+                      X @{p.x}
+                    </a>
+                  )}
+                </span>
+              ))}
+            </span>
+          )}
+          {tags.length > 0 && (
+            <span className={s.tags}>{tags.map((tag) => `#${tagLabel(tag)}`).join(' ')}</span>
+          )}
+        </p>
       )}
     </div>
   )

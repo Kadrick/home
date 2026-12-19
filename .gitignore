@@ -91,3 +91,7 @@ desktop.ini
 !.vscode/extensions.json
 *.swp
 *~
+
+# Python
+__pycache__/
+*.pyc
