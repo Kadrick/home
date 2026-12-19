@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/db/dbq"
 )
 
@@ -55,6 +56,12 @@ type Media struct {
 
 	// 사진에서 읽은 정보 (photos.go). 모르면 null 이다.
 	PhotoInfo
+
+	// 사진 정리 라벨 (catalog). Caption 은 항상 채워지고, People·Tags 는
+	// API 가 catalog 에서 읽어 채운다 (그 전에는 빈 목록).
+	Caption string              `json:"caption"`
+	People  []catalog.PersonRef `json:"people"`
+	Tags    []catalog.TagRef    `json:"tags"`
 
 	SHA256 string `json:"-"`
 	Path   string `json:"-"` // MEDIA_DIR 기준 상대 경로 ('/' 구분)
@@ -235,6 +242,8 @@ type ListOptions struct {
 	Device string // 기기 키 (Device.ID). DeviceUnknown 이면 기기를 모르는 미디어. 빈 값이면 전체.
 	From   string // 'YYYY', 'YYYY-MM', 'YYYY-MM-DD' (포함). 빈 값이면 제한 없음.
 	To     string // 같은 모양 (포함). 예: From=To="2024-05" 는 2024년 5월 전체.
+	Person string // 모델 id. 빈 값이면 전체.
+	Tag    string // 태그 id. 작품 태그면 그 작품의 캐릭터 태그가 붙은 것도 포함한다.
 	Cursor string // 이전 페이지의 nextCursor
 	Limit  int
 }
@@ -252,7 +261,10 @@ func (s *Service) List(ctx context.Context, opt ListOptions) (items []Media, nex
 
 	var rows []dbq.Media
 	if opt.Sort == SortTaken {
-		p := dbq.ListMediaByTakenParams{Type: typ, Device: device, RangeFrom: from, RangeUntil: until, Limit: limit}
+		p := dbq.ListMediaByTakenParams{
+			Type: typ, Device: device, RangeFrom: from, RangeUntil: until,
+			Person: optional(opt.Person), Tag: optional(opt.Tag), Limit: limit,
+		}
 		if opt.Cursor != "" {
 			sortAt, id, ok := decodeCursor(opt.Cursor)
 			if !ok {
@@ -264,6 +276,7 @@ func (s *Service) List(ctx context.Context, opt ListOptions) (items []Media, nex
 	} else {
 		rows, err = s.q.ListMedia(ctx, dbq.ListMediaParams{
 			Type: typ, Device: device, RangeFrom: from, RangeUntil: until,
+			Person: optional(opt.Person), Tag: optional(opt.Tag),
 			Cursor: sql.NullString{String: opt.Cursor, Valid: opt.Cursor != ""},
 			Limit:  limit,
 		})
@@ -324,8 +337,19 @@ func fromRow(row dbq.Media) (Media, error) {
 		CreatedAt: createdAt,
 		SourceID:  row.SourceID.String,
 		PhotoInfo: photoInfoFromRow(row),
+		Caption:   row.Caption,
+		People:    []catalog.PersonRef{},
+		Tags:      []catalog.TagRef{},
 		SHA256:    row.Sha256,
 		Path:      row.Path,
 		SortAt:    row.SortAt,
 	}, nil
+}
+
+// optional 은 빈 문자열을 "조건 없음"(NULL)으로 바꾼다.
+func optional(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
 }

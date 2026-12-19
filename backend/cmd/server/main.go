@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
@@ -69,6 +70,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	catalogSvc := catalog.NewService(conn)
 	web := webui.Handler(webui.Dist())
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
@@ -77,6 +79,7 @@ func run(log *slog.Logger) error {
 		Handler: httpapi.New(httpapi.Options{
 			Media:          mediaSvc,
 			Gallery:        gallerySvc,
+			Catalog:        catalogSvc,
 			MaxUploadBytes: cfg.MaxUploadBytes,
 			Logger:         log,
 			WebUI:          web,
@@ -92,6 +95,7 @@ func run(log *slog.Logger) error {
 			Addr: addr,
 			Handler: httpapi.NewPublic(httpapi.PublicOptions{
 				Gallery: gallerySvc,
+				Catalog: catalogSvc,
 				Logger:  log.With("server", "gallery"),
 				WebUI:   web,
 			}),

@@ -12,7 +12,11 @@ WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
   AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
   AND (sort_at >= sqlc.narg('range_from') OR sqlc.narg('range_from') IS NULL)
   AND (sort_at < sqlc.narg('range_until') OR sqlc.narg('range_until') IS NULL)
-  AND (id < sqlc.narg('cursor') OR sqlc.narg('cursor') IS NULL)
+  AND (sqlc.narg('person') IS NULL OR media.id IN (SELECT media_id FROM media_people WHERE person_id = sqlc.narg('person')))
+  AND (sqlc.narg('tag') IS NULL OR media.id IN (
+        SELECT mt.media_id FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
+        WHERE mt.source != 'rejected' AND (t.id = sqlc.narg('tag') OR t.parent_id = sqlc.narg('tag'))))
+  AND (media.id < sqlc.narg('cursor') OR sqlc.narg('cursor') IS NULL)
 ORDER BY id DESC
 LIMIT sqlc.arg('limit');
 
@@ -23,9 +27,13 @@ WHERE (type = sqlc.narg('type') OR sqlc.narg('type') IS NULL)
   AND (sqlc.narg('device') IS NULL OR device_key = sqlc.narg('device') OR (sqlc.narg('device') = '' AND device_key IS NULL))
   AND (sort_at >= sqlc.narg('range_from') OR sqlc.narg('range_from') IS NULL)
   AND (sort_at < sqlc.narg('range_until') OR sqlc.narg('range_until') IS NULL)
+  AND (sqlc.narg('person') IS NULL OR media.id IN (SELECT media_id FROM media_people WHERE person_id = sqlc.narg('person')))
+  AND (sqlc.narg('tag') IS NULL OR media.id IN (
+        SELECT mt.media_id FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
+        WHERE mt.source != 'rejected' AND (t.id = sqlc.narg('tag') OR t.parent_id = sqlc.narg('tag'))))
   AND (sqlc.narg('cursor_sort') IS NULL
        OR sort_at < sqlc.narg('cursor_sort')
-       OR (sort_at = sqlc.narg('cursor_sort') AND id < sqlc.narg('cursor_id')))
+       OR (sort_at = sqlc.narg('cursor_sort') AND media.id < sqlc.narg('cursor_id')))
 ORDER BY sort_at DESC, id DESC
 LIMIT sqlc.arg('limit');
 
