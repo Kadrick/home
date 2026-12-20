@@ -125,5 +125,7 @@ export function toRecipe(r: EditRecipe): EditRecipe {
           settings: frameText(r.frame.settings),
         }
       : null,
+    resize: r.resize ?? null,
+    output: r.output ?? null,
   }
 }

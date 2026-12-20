@@ -14,6 +14,7 @@ import { isEditable } from '../lib/edit/editable'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
 import { useT } from '../i18n'
+import { formatMegapixels, formatPixels, mediaPixels } from '../lib/edit/output'
 import { displayTitle, formatBytes, formatDateTime, splitName, typeLabel } from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
@@ -190,6 +191,7 @@ export function MediaPage() {
   }
 
   const media = query.data
+  const pixels = mediaPixels(media)
   const src = api.contentUrl(media)
 
   return (
@@ -218,6 +220,15 @@ export function MediaPage() {
             <dd>{splitName(media.name).ext.toLowerCase() || t('common.none')}</dd>
             <dt>{t('media.size')}</dt>
             <dd>{formatBytes(media.size)}</dd>
+            {pixels && (
+              <>
+                <dt>{t('media.pixels')}</dt>
+                <dd>
+                  {formatPixels(pixels)} px
+                  {formatMegapixels(pixels) && ` (${formatMegapixels(pixels)})`}
+                </dd>
+              </>
+            )}
             <dt>{t('media.format')}</dt>
             <dd>{media.mimeType}</dd>
             <dt>{t('media.uploaded')}</dt>

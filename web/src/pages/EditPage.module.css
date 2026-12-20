@@ -33,7 +33,7 @@
 
 @media (min-width: 64rem) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-columns: minmax(0, 1fr) 21rem;
     align-items: start;
   }
 }
@@ -412,4 +412,190 @@
   .panel {
     padding: 1.25rem;
   }
+}
+
+/* 원본 정보 한 줄: 가로×세로 · 파일 크기 · 형식 */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-top: 0.5rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 도구 탭 (Ark UI Tabs) ---------- */
+.tabs {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.tabList {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--room-deep);
+}
+
+.tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.1rem;
+  padding: 0.3rem 0.2rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.tab:hover,
+.tab[data-selected] {
+  color: var(--text);
+}
+
+.tab[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tab[data-focus-visible] {
+  outline: 2px solid var(--glow);
+  outline-offset: 1px;
+}
+
+.tabIndicator {
+  z-index: 0;
+  width: var(--width);
+  height: var(--height);
+  border-radius: 0.5rem;
+  background: var(--raised);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    inset 0 0 0 1px var(--overlay);
+  transition-duration: 0.28s;
+  transition-timing-function: var(--ease-out);
+}
+
+.tabPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.tabPanel:focus-visible {
+  outline: none;
+}
+
+.tabPanel > .group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* 회전·반전: 세 칸 같은 폭, 아이콘 위 글자 */
+.toolRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.toolRow > :global(.btn) {
+  flex-direction: column;
+  gap: 0.2rem;
+  height: auto;
+  min-height: 3.25rem;
+  padding: 0.4rem 0.25rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* 자주 쓰는 크기: 두 칸 */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.presets .chip {
+  display: grid;
+  justify-items: start;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.6rem;
+  text-align: left;
+}
+
+.presets .chipSub {
+  margin-left: 0;
+  font-size: 0.75rem;
+}
+
+/* 픽셀 크기 입력: 가로 ⇄ 세로 px */
+.pixelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.4rem;
+}
+
+.swap {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: 1.05rem;
+}
+
+.unit {
+  padding-bottom: 0.65rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--glow);
+  background: rgb(var(--glow-rgb, 169 184 255) / 0.14);
+  color: var(--text);
+}
+
+.chipSub {
+  margin-left: 0.35rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.longField {
+  max-width: 14rem;
+}
+
+/* 저장 줄 위: 저장할 사진의 크기와 형식 */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryLabel {
+  color: var(--text-soft);
+  font-weight: 700;
 }

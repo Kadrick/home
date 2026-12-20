@@ -118,6 +118,7 @@ export const en: Messages = {
   'media.type': 'Type',
   'media.ext': 'Extension',
   'media.size': 'Size',
+  'media.pixels': 'Dimensions',
   'media.format': 'Format',
   'media.uploaded': 'Uploaded',
   'media.uploadedTime': 'Uploaded',

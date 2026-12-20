@@ -9,6 +9,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"  // 크기 읽기
+	_ "image/jpeg" // 크기 읽기
+	_ "image/png"  // 크기 읽기
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -16,11 +21,13 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/db/dbq"
 	"github.com/Kadrick/home/backend/internal/exifmeta"
+	_ "golang.org/x/image/webp" // 크기 읽기
 )
 
 // metaVersion 은 메타데이터 추출기 버전이다. 추출 규칙을 바꾸면 올려서,
 // 서버 시작 때 예전 버전으로 읽은 미디어를 다시 읽게 한다.
-const metaVersion = 1
+// 2: 가로·세로를 EXIF 대신 파일 머리(실제 픽셀)에서 읽는다 (편집본·PNG 도 크기가 맞게).
+const metaVersion = 2
 
 // sortLayout 은 sort_at 형식이다. 길이가 고정이라 문자열 순서가 시간 순서와 같다.
 const sortLayout = "2006-01-02T15:04:05.000"
@@ -170,7 +177,25 @@ func (s *Service) readMeta(m Media) (exifmeta.Meta, error) {
 	if err != nil {
 		return exifmeta.Meta{}, err
 	}
-	return exifmeta.Extract(f, info.Size())
+	meta, err := exifmeta.Extract(f, info.Size())
+	// EXIF 의 크기 값은 편집하면서 그대로 옮겨져 틀릴 수 있다. 브라우저가 그릴 수 있는 형식은
+	// 파일 머리에서 실제 픽셀 크기를 읽는다 (방향을 바로잡기 전 크기, EXIF 와 같은 기준).
+	if w, h, ok := pixelSize(f); ok {
+		meta.Width, meta.Height = w, h
+	}
+	return meta, err
+}
+
+// pixelSize 는 JPEG·PNG·GIF·WebP 의 실제 가로·세로를 읽는다.
+func pixelSize(f io.ReadSeeker) (int, int, bool) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, false
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, 0, false
+	}
+	return cfg.Width, cfg.Height, true
 }
 
 // BackfillMetadata 는 아직 사진 정보를 읽지 않은(또는 예전 버전으로 읽은) 미디어를 모두 처리한다.

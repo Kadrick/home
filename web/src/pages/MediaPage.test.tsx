@@ -23,6 +23,16 @@ describe('상세 보기', () => {
     )
   })
 
+  it('사진은 파일 크기와 함께 가로×세로 픽셀을 보여준다', async () => {
+    renderApp(api, '/media/mock-001')
+    await screen.findByRole('heading', { name: '서울 야경 남산', level: 1 })
+    const term = screen.getByText('가로×세로', { selector: 'dt' })
+    expect(term.nextElementSibling).toHaveTextContent('1,200 × 1,600 px (1.9MP)')
+    expect(screen.getByText('크기', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      /MB|KB/,
+    )
+  })
+
   it('영상은 재생 컨트롤이 있는 플레이어로 보여준다', async () => {
     const { container } = renderApp(api, '/media/mock-004')
     await screen.findByRole('heading', { name: '제주 협재해변 드론', level: 1 })

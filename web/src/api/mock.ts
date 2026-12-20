@@ -13,6 +13,7 @@ import {
   ApiError,
   UploadCanceledError,
   type AutoAdjustStatus,
+  type EditFormat,
   type EditRecipe,
   type ListParams,
   type Media,
@@ -164,6 +165,7 @@ function seed(now: number): Entry[] {
         mimeType,
         size: Math.round(size),
         createdAt: new Date(now - daysAgo * DAY).toISOString(),
+        ...(PHOTO_DIMS[name] ? { width: PHOTO_DIMS[name][0], height: PHOTO_DIMS[name][1] } : {}),
         ...MOCK_PHOTO_INFO[name],
       },
       url: PHOTO_DIMS[name] ? resizeScene(url, PHOTO_DIMS[name]) : url,
@@ -501,15 +503,21 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       await delay(latency * 2)
       const entry = find(id)
       if (!entry) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
-      const url = (await renderMockEdit(entry.url, recipe)) ?? entry.url
+      const format =
+        recipe.output?.format ?? (entry.media.mimeType === 'image/png' ? 'png' : 'jpeg')
+      const rendered = await renderMockEdit(entry.url, recipe, format)
+      const url = rendered?.url ?? entry.url
       counter += 1
       const base = entry.media.name.replace(/\.[^.]*$/, '').replace(/ 편집본$/, '')
+      const ext = format === 'jpeg' ? 'jpg' : format
       const media: Media = {
         id: `mock-${String(counter).padStart(3, '0')}`,
-        name: `${base} 편집본.jpg`,
-        mimeType: 'image/jpeg',
+        name: `${base} 편집본.${ext}`,
+        mimeType: `image/${format}`,
         type: 'image',
-        size: Math.round(entry.media.size * 0.9),
+        size: rendered?.size ?? Math.round(entry.media.size * 0.9),
+        width: rendered?.width ?? recipe.resize?.width ?? null,
+        height: rendered?.height ?? recipe.resize?.height ?? null,
         createdAt: new Date().toISOString(),
         sourceId: entry.media.id,
       }
@@ -525,7 +533,11 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 }
 
 /** 목업 저장: 서버 대신 브라우저에서 편집을 적용한 이미지를 만듭니다. canvas 가 없으면 null. */
-async function renderMockEdit(src: string, recipe: EditRecipe): Promise<string | null> {
+async function renderMockEdit(
+  src: string,
+  recipe: EditRecipe,
+  format: EditFormat,
+): Promise<{ url: string; size: number; width: number; height: number } | null> {
   if (!src || typeof document === 'undefined') return null
   try {
     const img = await loadImage(src)
@@ -543,16 +555,28 @@ async function renderMockEdit(src: string, recipe: EditRecipe): Promise<string |
       applyToPixels(data.data, recipe.adjust)
       ctx.putImageData(data, 0, 0)
     }
-    let out = canvas
+    let photo = canvas
+    if (recipe.resize) {
+      photo = document.createElement('canvas')
+      photo.width = recipe.resize.width
+      photo.height = recipe.resize.height
+      const pctx = photo.getContext('2d')!
+      pctx.imageSmoothingQuality = 'high'
+      pctx.drawImage(canvas, 0, 0, photo.width, photo.height)
+    }
+    let out = photo
     if (recipe.frame) {
       await loadFrameFonts(recipe.frame.font)
       out = document.createElement('canvas')
-      if (!drawFrame(out, canvas.width, canvas.height, recipe.frame, 1, canvas)) return null
+      if (!drawFrame(out, photo.width, photo.height, recipe.frame, 1, photo)) return null
     }
+    const quality = (recipe.output?.quality ?? (format === 'webp' ? 90 : 92)) / 100
     const blob = await new Promise<Blob | null>((resolve) =>
-      out.toBlob(resolve, 'image/jpeg', 0.92),
+      out.toBlob(resolve, `image/${format}`, quality),
     )
-    return blob ? URL.createObjectURL(blob) : null
+    return blob
+      ? { url: URL.createObjectURL(blob), size: blob.size, width: out.width, height: out.height }
+      : null
   } catch {
     return null
   }

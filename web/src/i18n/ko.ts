@@ -120,6 +120,7 @@ export const ko = {
   'media.type': '종류',
   'media.ext': '확장자',
   'media.size': '크기',
+  'media.pixels': '가로×세로',
   'media.format': '형식',
   'media.uploaded': '올린 날',
   'media.uploadedTime': '올린 시간',
