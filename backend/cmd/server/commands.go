@@ -40,6 +40,7 @@ type deps struct {
 	configPath     string                            // 기본 설정 파일 위치
 	installPath    string                            // 실행 파일을 복사해 둘 위치
 	sleep          func(time.Duration)
+	resolver       pathResolver // 명령(AUTOTAG_COMMAND 등)의 경로를 절대 경로로 풀 때
 }
 
 func defaultDeps() deps {
@@ -54,6 +55,7 @@ func defaultDeps() deps {
 		configPath:  config.DefaultFilePath(),
 		installPath: defaultInstallPath(),
 		sleep:       time.Sleep,
+		resolver:    defaultResolver(),
 	}
 	if runtime.GOOS == "windows" {
 		d.firewall = windowsFirewall
@@ -139,9 +141,14 @@ func cmdConfig(args []string, d deps) error {
 			}
 			updates[strings.ToUpper(strings.TrimSpace(k))] = strings.TrimSpace(v)
 		}
+		changed, err := normalizeCommandUpdates(updates, d.resolver)
+		if err != nil {
+			return err
+		}
 		if err := config.Set(*cfgPath, updates); err != nil {
 			return adminHint(err)
 		}
+		printCommandChanges(d.stdout, changed)
 		fmt.Fprintf(d.stdout, "Saved %s\nRun \"home service restart\" to apply.\n", *cfgPath)
 		if _, ok := updates["SERVER_PORT"]; ok && d.firewall != nil {
 			fmt.Fprintln(d.stdout, "Port changed: run \"home service install\" again to update the firewall rule.")
@@ -262,6 +269,12 @@ func serviceInstall(d deps, o installOptions) error {
 	if err := config.Set(o.configPath, updates); err != nil {
 		return adminHint(err)
 	}
+	// 자동 태깅·보정 명령을 서비스(시스템 계정)에서도 찾을 수 있게 절대 경로로 바꿔 둔다.
+	changed, err := normalizeConfigCommands(o.configPath, d.resolver)
+	if err != nil {
+		return adminHint(err)
+	}
+	printCommandChanges(d.stdout, changed)
 	cfg, err := config.LoadFile(o.configPath)
 	if err != nil {
 		return err
@@ -334,6 +347,18 @@ func serviceInstall(d deps, o installOptions) error {
 Change a setting:  home config set MEDIA_DIR=D:/media   then  home service restart
 `, cfg.Port, target, o.configPath, cfg.MediaDir, cfg.DataDir, cfg.LogDir)
 	return nil
+}
+
+// printCommandChanges 는 절대 경로로 바꾼 명령을 알려준다. 명령 키만 다루므로 비밀값은 나오지 않는다.
+func printCommandChanges(w io.Writer, changed map[string]string) {
+	keys := make([]string, 0, len(changed))
+	for k := range changed {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(w, "%s: saved with full paths so the service can find it: %s\n", k, changed[k])
+	}
 }
 
 func waitStopped(d deps, svc svcControl) {

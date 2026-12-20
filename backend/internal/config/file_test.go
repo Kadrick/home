@@ -115,7 +115,7 @@ func TestSetRejectsBadValuesWithoutWriting(t *testing.T) {
 		{"SERVER_PORT": "abc"},
 		{"SERVER_PORT": "70000"},
 		{"NOT_A_KEY": "1"},
-		{"MEDIA_DIR": `a"b`},
+		{"MEDIA_DIR": "a'b"},
 		{"GALLERY_PORT": "8080"}, // 관리 포트와 같으면 안 됨
 	} {
 		if err := Set(path, u); err == nil {
@@ -155,4 +155,50 @@ func read(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestExportFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	write(t, path, "AUTOTAG_ANALYZERS=off\nAUTOADJUST=command\nANTHROPIC_API_KEY=from-file\n")
+	// t.Setenv 로 테스트가 끝나면 원래 값으로 돌려놓는다.
+	t.Setenv("AUTOTAG_ANALYZERS", "")
+	t.Setenv("AUTOADJUST", "")
+	t.Setenv("ANTHROPIC_API_KEY", "from-env")
+
+	if err := ExportFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv("AUTOTAG_ANALYZERS"); got != "off" {
+		t.Errorf("비어 있는 환경 변수는 파일 값으로 채워야 합니다: %q", got)
+	}
+	if got := os.Getenv("AUTOADJUST"); got != "command" {
+		t.Errorf("AUTOADJUST = %q", got)
+	}
+	if got := os.Getenv("ANTHROPIC_API_KEY"); got != "from-env" {
+		t.Errorf("이미 있는 환경 변수가 이겨야 합니다: %q", got)
+	}
+	if err := ExportFile(filepath.Join(t.TempDir(), "nope.env")); err == nil {
+		t.Error("없는 파일은 오류여야 합니다")
+	}
+}
+
+func TestSetAcceptsFeatureKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	err := Set(path, map[string]string{
+		"AUTOTAG_ANALYZERS":  "builtin,claude",
+		"AUTOADJUST":         "command",
+		"AUTOADJUST_COMMAND": `py "C:/My Files/autoadjust.py"`,
+		"AUTOADJUST_TEACHER": "claude",
+		"ANTHROPIC_API_KEY":  "sk-test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vals, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vals["AUTOADJUST_COMMAND"] != `py "C:/My Files/autoadjust.py"` || vals["ANTHROPIC_API_KEY"] != "sk-test" {
+		t.Errorf("vals = %v", vals)
+	}
 }

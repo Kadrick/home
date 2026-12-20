@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/autoadjust"
+	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/kardianos/service"
 )
@@ -101,6 +103,12 @@ func newHarness(t *testing.T) *harness {
 		configPath:  h.cfgPath,
 		installPath: filepath.Join(dir, "Program Files", "HomeMedia", "home.exe"),
 		sleep:       func(time.Duration) {},
+		resolver: pathResolver{
+			cwd:       dir,
+			lookPath:  func(p string) (string, error) { return "", os.ErrNotExist },
+			pythonExe: func(string) (string, error) { return "", os.ErrNotExist },
+			exists:    fileExists,
+		},
 	}
 	return h
 }
@@ -327,5 +335,44 @@ func TestOpenLogFileRotates(t *testing.T) {
 	}
 	if fi, err := os.Stat(path + ".1"); err != nil || fi.Size() != logRotateBytes+1 {
 		t.Errorf("예전 로그는 .1 로 옮겨야 합니다: %v", err)
+	}
+}
+
+// 서비스로 실행할 때 home.env 의 자동 태깅·보정 설정과 API 키가 환경 변수로 보여야 한다
+// (serve 가 autotag/autoadjust.ConfigFromEnv(os.Getenv) 로 읽고, Anthropic SDK 도 환경 변수를 읽는다).
+func TestPrepareServiceEnv(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, config.FileName)
+	if err := os.WriteFile(path, []byte("AUTOTAG_ANALYZERS=off\nAUTOADJUST_TEACHER=claude\nANTHROPIC_API_KEY=k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"AUTOTAG_ANALYZERS", "AUTOADJUST_TEACHER", "ANTHROPIC_API_KEY"} {
+		t.Setenv(k, "")
+	}
+	wd, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(wd) })
+
+	if _, err := prepareServiceEnv(path); err != nil {
+		t.Fatal(err)
+	}
+	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tagCfg.Analyzers) != 0 {
+		t.Errorf("AUTOTAG_ANALYZERS=off 가 적용돼야 합니다: %+v", tagCfg)
+	}
+	adjCfg, err := autoadjust.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adjCfg.Teacher != "claude" || os.Getenv("ANTHROPIC_API_KEY") != "k" {
+		t.Errorf("자동 보정 teacher·API 키가 적용돼야 합니다: %+v", adjCfg)
+	}
+	// 명령의 상대 경로가 설정 파일 폴더 기준이 되도록 현재 폴더를 옮긴다.
+	got, _ := os.Getwd()
+	want, _ := filepath.EvalSymlinks(dir)
+	if got, _ = filepath.EvalSymlinks(got); got != want {
+		t.Errorf("현재 폴더 = %q, want %q", got, want)
 	}
 }
