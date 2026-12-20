@@ -103,6 +103,12 @@ func newHarness(t *testing.T) *harness {
 		configPath:  h.cfgPath,
 		installPath: filepath.Join(dir, "Program Files", "HomeMedia", "home.exe"),
 		sleep:       func(time.Duration) {},
+		resolver: pathResolver{
+			cwd:       dir,
+			lookPath:  func(p string) (string, error) { return "", os.ErrNotExist },
+			pythonExe: func(string) (string, error) { return "", os.ErrNotExist },
+			exists:    fileExists,
+		},
 	}
 	return h
 }
@@ -346,7 +352,7 @@ func TestPrepareServiceEnv(t *testing.T) {
 	wd, _ := os.Getwd()
 	t.Cleanup(func() { os.Chdir(wd) })
 
-	if err := prepareServiceEnv(path); err != nil {
+	if _, err := prepareServiceEnv(path); err != nil {
 		t.Fatal(err)
 	}
 	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)

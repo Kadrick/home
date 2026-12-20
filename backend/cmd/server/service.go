@@ -72,7 +72,8 @@ type program struct {
 }
 
 func (p *program) Start(s service.Service) error {
-	if err := prepareServiceEnv(p.configPath); err != nil {
+	notes, err := prepareServiceEnv(p.configPath)
+	if err != nil {
 		return err
 	}
 	cfg, err := config.LoadFile(p.configPath)
@@ -85,6 +86,9 @@ func (p *program) Start(s service.Service) error {
 	}
 	p.closeLog = closeLog
 	log.Info("starting", "version", version, "config", p.configPath)
+	for _, n := range notes {
+		log.Warn("command setting", "note", n)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
@@ -104,15 +108,19 @@ func (p *program) Start(s service.Service) error {
 // prepareServiceEnv 는 설정 파일 값을 환경 변수로 올리고, 현재 폴더를 설정 파일 폴더로 바꾼다.
 // 서비스는 현재 폴더가 C:\Windows\System32 (systemd 는 /) 라서, 자동 태깅·보정 명령의 상대 경로가
 // 엉뚱한 곳을 가리키지 않게 설정 파일 폴더를 기준으로 삼는다.
-func prepareServiceEnv(configPath string) error {
+// 명령의 프로그램을 서비스 계정이 못 찾으면 Python 설치 위치에서 찾아 바꾸고, 그 내용을 notes 로 돌려준다.
+func prepareServiceEnv(configPath string) (notes []string, err error) {
 	abs, err := filepath.Abs(configPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := config.ExportFile(abs); err != nil {
-		return err
+		return nil, err
 	}
-	return os.Chdir(filepath.Dir(abs))
+	if err := os.Chdir(filepath.Dir(abs)); err != nil {
+		return nil, err
+	}
+	return fixServiceCommands(exec.LookPath, pythonSearchDirs()), nil
 }
 
 func (p *program) Stop(s service.Service) error {
