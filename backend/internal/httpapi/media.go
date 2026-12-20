@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/storage"
 )
 
 const (
@@ -109,6 +110,8 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 				"업로드 최대 크기("+strconv.FormatInt(s.maxUpload>>20, 10)+"MB)를 넘었습니다")
 		case errors.Is(err, errBadMultipart):
 			writeError(w, http.StatusBadRequest, "invalid_upload", "multipart 본문 형식이 잘못됐습니다")
+		case errors.Is(err, storage.ErrUnavailable):
+			s.fileError(w, r, err)
 		case errors.Is(err, io.ErrUnexpectedEOF):
 			writeError(w, http.StatusBadRequest, "upload_interrupted", "업로드가 중간에 끊겼습니다")
 		default:
@@ -171,7 +174,7 @@ func (s *server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.internalError(w, r, err)
+		s.fileError(w, r, err)
 		return
 	}
 	// 공개 목록은 DB 가 함께 지운다. 남은 파생본 파일만 정리한다.
@@ -189,21 +192,12 @@ func (s *server) mediaContent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f, err := os.Open(s.media.FilePath(m))
-	if errors.Is(err, os.ErrNotExist) {
-		writeError(w, http.StatusNotFound, "file_missing", "원본 파일이 디스크에 없습니다")
-		return
-	}
+	f, err := s.media.Open(r.Context(), m)
 	if err != nil {
-		s.internalError(w, r, err)
+		s.fileError(w, r, err)
 		return
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
 
 	disposition := "inline"
 	if m.Type == media.KindOther || r.URL.Query().Get("download") == "1" {
@@ -217,7 +211,8 @@ func (s *server) mediaContent(w http.ResponseWriter, r *http.Request) {
 	// 업로드된 파일(예: SVG, HTML)을 직접 열어도 스크립트가 실행되지 않게 막는다.
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "sandbox")
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	// 원본은 바뀌지 않으므로 올린 시각을 수정 시각으로 쓴다 (원격 저장소도 같은 값).
+	http.ServeContent(w, r, "", m.CreatedAt, f)
 }
 
 func (s *server) lookup(w http.ResponseWriter, r *http.Request) (media.Media, bool) {
@@ -231,6 +226,20 @@ func (s *server) lookup(w http.ResponseWriter, r *http.Request) (media.Media, bo
 		return media.Media{}, false
 	}
 	return m, true
+}
+
+// fileError 는 원본 파일을 열거나 읽지 못했을 때의 응답이다.
+func (s *server) fileError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		writeError(w, http.StatusNotFound, "file_missing", "원본 파일이 저장소에 없습니다")
+	case errors.Is(err, storage.ErrUnavailable):
+		s.log.Error("storage unavailable", "method", r.Method, "path", r.URL.Path, "err", err)
+		writeError(w, http.StatusServiceUnavailable, "storage_unavailable",
+			"사진 저장소("+s.media.Store().Kind()+")에 연결하지 못했습니다. 저장소 PC·서버가 켜져 있는지 확인해 주세요")
+	default:
+		s.internalError(w, r, err)
+	}
 }
 
 func (s *server) internalError(w http.ResponseWriter, r *http.Request, err error) {

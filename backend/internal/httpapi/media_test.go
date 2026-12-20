@@ -21,6 +21,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/webui"
 )
 
@@ -33,6 +34,12 @@ type testServer struct {
 
 func newTestServer(t *testing.T, maxUpload int64) *testServer {
 	t.Helper()
+	return newTestServerWith(t, maxUpload, nil)
+}
+
+// newTestServerWith 는 원본을 store 에 두는 서버다 (nil 이면 MEDIA_DIR).
+func newTestServerWith(t *testing.T, maxUpload int64, store storage.Store) *testServer {
+	t.Helper()
 	dir := t.TempDir()
 	conn, err := db.Open(context.Background(), filepath.Join(dir, "media.db"))
 	if err != nil {
@@ -41,7 +48,7 @@ func newTestServer(t *testing.T, maxUpload int64) *testServer {
 	t.Cleanup(func() { conn.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mediaDir := filepath.Join(dir, "media")
-	svc, err := media.NewService(conn, mediaDir, log)
+	svc, err := media.NewServiceWith(conn, mediaDir, log, media.Options{Store: store, CacheBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

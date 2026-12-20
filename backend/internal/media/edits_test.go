@@ -36,7 +36,9 @@ func TestEditPairs(t *testing.T) {
 		p.Source.MimeType != src.MimeType || p.Source.Type != src.Type || p.Source.Name != "a.jpg" {
 		t.Fatalf("pair = %+v (source %+v)", p, src)
 	}
-	if s.FilePath(p.Source) != s.FilePath(src) {
+	p1, _, err1 := s.LocalPath(ctx, p.Source)
+	p2, _, err2 := s.LocalPath(ctx, src)
+	if err1 != nil || err2 != nil || p1 != p2 {
 		t.Fatal("file path differs")
 	}
 

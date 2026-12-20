@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -24,7 +23,11 @@ import (
 // Store 는 학습에 쓸 편집 기록과 사진을 준다 (*media.Service).
 type Store interface {
 	EditPairs(ctx context.Context) ([]media.EditPair, error)
-	FilePath(m media.Media) string
+	// ReadFile 은 원본 파일 내용이다.
+	ReadFile(ctx context.Context, m media.Media) ([]byte, error)
+	// LocalPath 는 학습기 프로그램에 넘길 이 PC 의 파일 경로다. 원격 저장소면 사본을 내려받고,
+	// release 를 부를 때까지 그 사본을 지우지 않는다.
+	LocalPath(ctx context.Context, m media.Media) (path string, release func(), err error)
 	Get(ctx context.Context, id string) (media.Media, error)
 	List(ctx context.Context, opt media.ListOptions) ([]media.Media, string, error)
 }
@@ -136,7 +139,16 @@ func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Su
 	cctx, cancel := context.WithTimeout(ctx, s.cfg.SuggestTimeout)
 	defer cancel()
 	var resp Suggestion
-	err = s.cmd.Call(cctx, map[string]any{"op": "suggest", "image": s.store.FilePath(src), "baseline": base}, &resp)
+	image, release, err := s.store.LocalPath(cctx, src)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Suggestion{}, ctx.Err()
+		}
+		s.log.Warn("autoadjust: original not available, using auto levels", "id", src.ID, "err", err)
+		return fallback, nil
+	}
+	err = s.cmd.Call(cctx, map[string]any{"op": "suggest", "image": image, "baseline": base}, &resp)
+	release()
 	if err != nil {
 		if ctx.Err() != nil {
 			return Suggestion{}, ctx.Err()
@@ -196,6 +208,7 @@ type sample struct {
 	Baseline imageedit.Adjust `json:"baseline"`
 	Target   imageedit.Adjust `json:"target"`
 	seed     bool             // Teacher 가 만든 정답
+	src      media.Media      // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
 }
 
 // samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
@@ -230,12 +243,12 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 	for _, p := range order {
 		var r imageedit.Recipe
 		_ = json.Unmarshal([]byte(p.Recipe), &r)
-		sm := sample{Image: s.store.FilePath(p.Source), Target: r.Adjust}
+		sm := sample{src: p.Source, Target: r.Adjust}
 		if withBaseline {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			base, err := s.baselineOf(p.Source, sm.Image)
+			base, err := s.baselineOf(ctx, p.Source)
 			if err != nil {
 				s.log.Warn("autoadjust: skip edit", "edit", p.EditID, "source", p.Source.ID, "err", err)
 				continue
@@ -253,9 +266,36 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		if err != nil {
 			continue // 지운 사진
 		}
-		out = append(out, sample{Image: s.store.FilePath(m), Baseline: sd.Baseline, Target: sd.Adjust, seed: true})
+		out = append(out, sample{src: m, Baseline: sd.Baseline, Target: sd.Adjust, seed: true})
 	}
 	return out, nil
+}
+
+// withImages 는 samples 의 Image 에 학습기가 읽을 파일 경로를 채운다. 원본을 못 가져온 것은 뺀다.
+// 학습이 끝나면 release 를 불러야 원격 저장소의 사본을 정리할 수 있다.
+func (s *Service) withImages(ctx context.Context, samples []sample) ([]sample, func(), error) {
+	var releases []func()
+	release := func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	out := samples[:0]
+	for _, sm := range samples {
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, func() {}, err
+		}
+		p, rel, err := s.store.LocalPath(ctx, sm.src)
+		if err != nil {
+			s.log.Warn("autoadjust: skip sample, original not available", "source", sm.src.ID, "err", err)
+			continue
+		}
+		releases = append(releases, rel)
+		sm.Image = p
+		out = append(out, sm)
+	}
+	return out, release, nil
 }
 
 // edits 는 samples 중 내가 직접 편집한 것의 수다.
@@ -269,14 +309,14 @@ func edits(samples []sample) int {
 	return n
 }
 
-func (s *Service) baselineOf(src media.Media, path string) (imageedit.Adjust, error) {
+func (s *Service) baselineOf(ctx context.Context, src media.Media) (imageedit.Adjust, error) {
 	s.mu.Lock()
 	base, ok := s.baselines[src.ID]
 	s.mu.Unlock()
 	if ok {
 		return base, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := s.store.ReadFile(ctx, src)
 	if err != nil {
 		return imageedit.Adjust{}, err
 	}
@@ -326,6 +366,11 @@ func (s *Service) Train(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, fmt.Errorf("collect edits: %w", err)
 	}
+	samples, release, err := s.withImages(ctx, samples)
+	if err != nil {
+		return Status{}, fmt.Errorf("collect edits: %w", err)
+	}
+	defer release()
 	var ms modelStatus
 	if err := s.cmd.Call(ctx, map[string]any{"op": "train", "samples": samples}, &ms); err != nil {
 		s.mu.Lock()

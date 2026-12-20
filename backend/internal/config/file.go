@@ -15,13 +15,15 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/Kadrick/home/backend/internal/storage"
 )
 
 // FileName 은 서비스로 설치했을 때 쓰는 설정 파일 이름이다.
 const FileName = "home.env"
 
 // Keys 는 설정 파일에 쓸 수 있는 키 목록이다. 오타로 엉뚱한 키가 들어가지 않게 이것만 받는다.
-var Keys = []string{
+var Keys = append([]string{
 	"BIND_ADDR", "SERVER_PORT", "GALLERY_PORT", "GALLERY_BIND_ADDR",
 	"PUBLIC_URL", "TRUSTED_PROXIES",
 	"MEDIA_DIR", "DATA_DIR", "LOG_DIR", "MAX_UPLOAD_MB",
@@ -32,7 +34,8 @@ var Keys = []string{
 	"AUTOADJUST_TEACHER", "AUTOADJUST_TEACHER_MODEL", "AUTOADJUST_TEACHER_STYLE",
 	// Claude API 키 (자동 태깅 claude, 자동 보정 teacher). Anthropic SDK 가 환경 변수에서 읽는다
 	"ANTHROPIC_API_KEY",
-}
+	// 원본 사진 저장소 (internal/storage): STORAGE=local(기본)|s3|ftp, S3_*, FTP_*
+}, storage.EnvKeys...)
 
 // pathKeys 는 경로 값을 갖는 키다. Windows 의 \ 는 / 로 바꿔 저장한다 (.env 파서가 \ 를 이스케이프로 볼 수 있어서).
 var pathKeys = []string{"MEDIA_DIR", "DATA_DIR", "LOG_DIR"}
@@ -153,6 +156,9 @@ func Set(path string, updates map[string]string) error {
 	if _, err := fromFileValues(abs, vals, noEnv); err != nil {
 		return err
 	}
+	if _, err := storage.ConfigFromEnv(func(k string) string { return vals[k] }); err != nil {
+		return err
+	}
 
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return err
@@ -252,6 +258,12 @@ DATA_DIR=
 LOG_DIR=
 
 MAX_UPLOAD_MB=4096
+
+# Where original photos are kept: local (MEDIA_DIR, default), s3 (S3-compatible: AWS, R2, B2, MinIO, NAS)
+# or ftp (FTP server on another PC). See .env.example in the repository, e.g.
+#   STORAGE=ftp  FTP_ADDR=192.168.0.20  FTP_USER=home  FTP_PASSWORD=...  FTP_DIR=/photos
+# After switching, run:  home storage check   then:  home storage migrate
+STORAGE=
 
 # Auto tagging and auto adjust (see .env.example in the repository for details), e.g.
 #   AUTOTAG_ANALYZERS=builtin,claude

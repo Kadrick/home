@@ -123,6 +123,8 @@ home service uninstall         서비스 제거   (미디어·데이터·설정�
 home service start|stop|restart|status
 home config path|show          설정 파일 위치 / 지금 설정
 home config set KEY=VALUE...   설정 바꾸기 (검사 후 저장)
+home storage check             원본 저장소(STORAGE=local|s3|ftp) 연결·쓰기 확인  → docs/storage.md
+home storage migrate [--delete-local]   원격으로 바꾼 뒤 MEDIA_DIR 에 남은 원본 올리기
 home setup-url                 마법사 주소(토큰 포함) 출력   ← 마법사와 같이 추가 예정
 home version
 ```

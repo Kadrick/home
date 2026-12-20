@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,10 +78,21 @@ type fakeStore struct {
 	dir    string
 	pairs  []media.EditPair
 	photos []media.Media // List 가 돌려줄 사진 (최신 것 먼저)
+
+	held atomic.Int32 // LocalPath 로 빌려 가고 아직 돌려주지 않은 수
 }
 
 func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) { return f.pairs, nil }
 func (f *fakeStore) FilePath(m media.Media) string                       { return filepath.Join(f.dir, m.Path) }
+func (f *fakeStore) ReadFile(_ context.Context, m media.Media) ([]byte, error) {
+	return os.ReadFile(f.FilePath(m))
+}
+func (f *fakeStore) LocalPath(_ context.Context, m media.Media) (string, func(), error) {
+	p := f.FilePath(m) // 로컬 저장소처럼 파일이 있는지는 보지 않는다
+	f.held.Add(1)
+	var once sync.Once
+	return p, func() { once.Do(func() { f.held.Add(-1) }) }, nil
+}
 
 func (f *fakeStore) Get(_ context.Context, id string) (media.Media, error) {
 	for _, m := range f.photos {
@@ -191,6 +204,9 @@ func TestCommandSuggestAndTrain(t *testing.T) {
 	if got.Method != "personal-v1" || got.Adjust != (imageedit.Adjust{Brightness: 0.1, Contrast: 0.2}) {
 		t.Fatalf("suggest = %+v", got)
 	}
+	if n := store.held.Load(); n != 0 {
+		t.Fatalf("%d local copies not released after suggest", n)
+	}
 
 	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
 	store.add(t, "s2", `{"rotate":90,"adjust":{}}`, media.KindImage, "image/jpeg")          // 색은 안 바꿈 → 뺀다
@@ -223,8 +239,11 @@ func TestCommandSuggestAndTrain(t *testing.T) {
 		Baseline: imageedit.Adjust{Contrast: 0.2},
 		Target:   imageedit.Adjust{Brightness: 0.4, Saturation: -0.1},
 	}
-	if len(sent) != 1 || sent[0] != want {
+	if len(sent) != 1 || sent[0].Image != want.Image || sent[0].Baseline != want.Baseline || sent[0].Target != want.Target {
 		t.Fatalf("sent = %+v", sent)
+	}
+	if n := store.held.Load(); n != 0 {
+		t.Fatalf("%d local copies not released after training", n)
 	}
 
 	got, _ = s.Suggest(ctx, jpegMedia("a"), []byte("x"))

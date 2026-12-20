@@ -14,7 +14,6 @@ import (
 	_ "image/jpeg" // 크기 읽기
 	_ "image/png"  // 크기 읽기
 	"io"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -118,7 +117,7 @@ func (s *Service) applyMetadata(ctx context.Context, m *Media) error {
 	var meta exifmeta.Meta
 	var readErr error
 	if m.Type == KindImage {
-		meta, readErr = s.readMeta(*m)
+		meta, readErr = s.readMeta(ctx, *m)
 		if errors.Is(readErr, exifmeta.ErrNoMetadata) {
 			readErr = nil
 		}
@@ -167,17 +166,13 @@ func (s *Service) applyMetadata(ctx context.Context, m *Media) error {
 	return readErr
 }
 
-func (s *Service) readMeta(m Media) (exifmeta.Meta, error) {
-	f, err := os.Open(s.FilePath(m))
+func (s *Service) readMeta(ctx context.Context, m Media) (exifmeta.Meta, error) {
+	f, err := s.Open(ctx, m)
 	if err != nil {
 		return exifmeta.Meta{}, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return exifmeta.Meta{}, err
-	}
-	meta, err := exifmeta.Extract(f, info.Size())
+	meta, err := exifmeta.Extract(f, f.Size())
 	// EXIF 의 크기 값은 편집하면서 그대로 옮겨져 틀릴 수 있다. 브라우저가 그릴 수 있는 형식은
 	// 파일 머리에서 실제 픽셀 크기를 읽는다 (방향을 바로잡기 전 크기, EXIF 와 같은 기준).
 	if w, h, ok := pixelSize(f); ok {
