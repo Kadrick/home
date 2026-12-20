@@ -4,10 +4,12 @@
     max(var(--gutter), env(safe-area-inset-left));
 }
 
-/* 글이 많은 화면(올리기 등)은 가운데로 모읍니다. */
+/*
+ * 글이 많은 화면(올리기 등)은 너무 넓어지지 않게 폭만 줄입니다.
+ * 다른 화면(보관함·모델)처럼 왼쪽 위에서 시작하도록 가운데로 모으지는 않습니다.
+ */
 .narrow {
   max-width: 60rem;
-  margin-inline: auto;
 }
 
 /*

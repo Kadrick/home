@@ -39,3 +39,11 @@ describe('화면 위쪽 여백 (--page-top)', () => {
     expect(mediaCss).toMatch(/--stage-h:\s*calc\(100dvh - var\(--page-top\)/)
   })
 })
+
+describe('좁은 화면 틀 (.narrow, 올리기)', () => {
+  it('폭만 줄이고 다른 화면처럼 왼쪽에서 시작합니다', () => {
+    const narrow = block(pageCss, '.narrow')
+    expect(narrow).toMatch(/max-width:\s*60rem/)
+    expect(narrow).not.toMatch(/margin(-inline|-left)?:[^;]*auto/)
+  })
+})
