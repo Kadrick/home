@@ -12,6 +12,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
+	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
@@ -24,6 +25,9 @@ import (
 
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	if cfg.Role == config.RoleBackup {
+		return serveBackupReceiver(ctx, log, cfg)
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
@@ -114,6 +118,25 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	autoAdj.Start(ctx)
 
+	// 매일 백업 (BACKUP_URL 등): 다른 PC(ROLE=backup 으로 띄운 home)로 DB 사본과 새 원본을 보낸다.
+	bkCfg, err := backup.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	var bkSched *backup.Scheduler
+	if bkCfg.Enabled() {
+		target, err := bkCfg.BuildTarget()
+		if err != nil {
+			return err
+		}
+		bkSched = backup.NewScheduler(&backup.Runner{
+			DB: conn, DataDir: cfg.DataDir, Source: backup.MediaSource{Media: mediaSvc},
+			Target: target, Keep: bkCfg.Keep, Log: log.With("component", "backup"),
+		}, bkCfg.Hour, bkCfg.Minute)
+		log.Info("backup enabled", "target", target.Describe(), "daily_at", bkCfg.Schedule(), "keep", bkCfg.Keep)
+		go bkSched.Run(ctx)
+	}
+
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
 		Addr: cfg.Addr(),
@@ -126,6 +149,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			Logger:         log,
 			WebUI:          web,
 			AutoAdjust:     autoAdj,
+			Backup:         backupAPI(bkSched),
 		}),
 		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -172,6 +196,20 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	log.Info("shutting down")
 	return shutdown(servers)
+}
+
+// backupAPI 는 백업이 꺼져 있을 때 nil 인터페이스를 돌려준다 (nil *Scheduler 를 넣지 않게).
+func backupAPI(s *backup.Scheduler) httpapi.BackupControl {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// serveBackupReceiver 는 ROLE=backup 일 때다: 미디어 서버 대신 백업 수신기만 띄운다.
+// 받는 쪽에 필요한 값은 BACKUP_DIR(받아 둘 폴더)과 BACKUP_TOKEN 뿐이다.
+func serveBackupReceiver(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	return backup.Serve(ctx, log, cfg.Addr(), os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_TOKEN"))
 }
 
 // shutdown 은 모든 서버를 멈춘다 (진행 중인 요청은 10초까지 기다린다).
