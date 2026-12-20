@@ -133,7 +133,7 @@ func (s *Service) ensure(ctx context.Context, m media.Media) (dims, error) {
 	}
 	ch := s.group.DoChan(m.ID, func() (any, error) {
 		// 요청한 쪽이 끊겨도 끝까지 만들어 둔다 (다음 요청이 그대로 쓴다).
-		return s.generate(m)
+		return s.generate(context.WithoutCancel(ctx), m)
 	})
 	select {
 	case res := <-ch:
@@ -159,12 +159,12 @@ func (s *Service) displayDims(id string) (dims, error) {
 	return dims{cfg.Width, cfg.Height}, nil
 }
 
-func (s *Service) generate(m media.Media) (dims, error) {
+func (s *Service) generate(ctx context.Context, m media.Media) (dims, error) {
 	s.slots <- struct{}{}
 	defer func() { <-s.slots }()
 
 	start := time.Now()
-	data, err := os.ReadFile(s.media.FilePath(m))
+	data, err := s.media.ReadFile(ctx, m)
 	if err != nil {
 		return dims{}, fmt.Errorf("read original: %w", err)
 	}

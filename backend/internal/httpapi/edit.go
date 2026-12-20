@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 
 	"github.com/go-chi/chi/v5"
 
@@ -131,13 +130,9 @@ func (s *server) loadEditable(w http.ResponseWriter, r *http.Request) (media.Med
 		s.editError(w, r, imageedit.ErrUnsupported)
 		return m, nil, false
 	}
-	data, err := os.ReadFile(s.media.FilePath(m))
-	if errors.Is(err, os.ErrNotExist) {
-		writeError(w, http.StatusNotFound, "file_missing", "원본 파일이 디스크에 없습니다")
-		return m, nil, false
-	}
+	data, err := s.media.ReadFile(r.Context(), m)
 	if err != nil {
-		s.internalError(w, r, err)
+		s.fileError(w, r, err)
 		return m, nil, false
 	}
 	return m, data, true

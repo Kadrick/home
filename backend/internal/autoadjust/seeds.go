@@ -215,7 +215,7 @@ func (s *Service) runBootstrap(picks []media.Media) {
 
 // grade 는 사진 한 장을 Teacher 에게 맡긴다. 보내는 것은 EXIF 를 지운 크게 보기용 파생본(긴 변 2048px)뿐이다.
 func (s *Service) grade(ctx context.Context, m media.Media) (Seed, error) {
-	base, err := s.baselineOf(m, s.store.FilePath(m))
+	base, err := s.baselineOf(ctx, m)
 	if err != nil {
 		return Seed{}, fmt.Errorf("auto levels: %w", err)
 	}

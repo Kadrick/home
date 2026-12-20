@@ -1,8 +1,10 @@
 // Package media 는 미디어 파일 저장과 메타데이터 관리를 맡는다.
-// 파일은 MEDIA_DIR 아래 디스크에, 메타데이터는 SQLite 에 둔다.
+// 원본 파일은 저장소 어댑터(internal/storage: 기본은 MEDIA_DIR 폴더, 설정으로 S3·FTP)에,
+// 메타데이터는 SQLite 에 둔다.
 package media
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -10,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path"
@@ -21,6 +24,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/db/dbq"
+	"github.com/Kadrick/home/backend/internal/storage"
 )
 
 // 미디어 종류.
@@ -64,7 +68,7 @@ type Media struct {
 	Tags    []catalog.TagRef    `json:"tags"`
 
 	SHA256 string `json:"-"`
-	Path   string `json:"-"` // MEDIA_DIR 기준 상대 경로 ('/' 구분)
+	Path   string `json:"-"` // 저장소 키 = MEDIA_DIR 기준 상대 경로 ('/' 구분)
 	SortAt string `json:"-"` // 정렬·날짜 묶음 기준 (서버 현지 시각)
 }
 
@@ -75,16 +79,45 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	loc      *time.Location // 날짜 묶음에 쓰는 시간대 (기본: 서버 현지 시간대)
+
+	store storage.Store // 원본을 두는 곳
+	// 원격 저장소(S3·FTP)일 때만 쓴다.
+	legacy storage.Store  // 원격으로 바꾸기 전에 MEDIA_DIR 에 올린 원본 (옮기기 전까지 여기서 읽는다)
+	cache  *storage.Cache // MEDIA_DIR/cache: 원본 사본 (외부 프로그램에 경로를 넘기거나 방금 올린 사진)
 }
 
-// NewService 는 Service 를 만들고 저장 폴더를 준비한다.
-// 이전 실행에서 남은 임시 업로드 파일은 지운다.
+// Options 는 NewServiceWith 의 선택 사항이다.
+type Options struct {
+	// Store 는 원본을 둘 저장소다. 비우면 mediaDir 폴더(storage.Local)다.
+	Store storage.Store
+	// CacheBytes 는 원격 저장소일 때 MEDIA_DIR/cache 에 둘 원본 사본의 최대 크기다.
+	CacheBytes int64
+}
+
+// NewService 는 원본을 mediaDir 폴더에 두는 Service 를 만든다.
 func NewService(conn *sql.DB, mediaDir string, log *slog.Logger) (*Service, error) {
-	s := &Service{q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local}
+	return NewServiceWith(conn, mediaDir, log, Options{})
+}
+
+// NewServiceWith 는 Service 를 만들고 저장 폴더를 준비한다.
+// 이전 실행에서 남은 임시 업로드 파일은 지운다.
+func NewServiceWith(conn *sql.DB, mediaDir string, log *slog.Logger, opt Options) (*Service, error) {
+	s := &Service{q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local, store: opt.Store}
+	if s.store == nil {
+		s.store = storage.NewLocal(mediaDir)
+	}
+	dirs := []string{s.tmpDir()}
+	if _, local := s.store.(storage.LocalPather); local {
+		dirs = append(dirs, filepath.Join(mediaDir, "originals"))
+	} else {
+		s.legacy = storage.NewLocal(mediaDir)
+		s.cache = storage.NewCache(filepath.Join(mediaDir, "cache"), opt.CacheBytes)
+		dirs = append(dirs, s.cache.Dir())
+	}
 	if err := os.RemoveAll(s.tmpDir()); err != nil {
 		return nil, fmt.Errorf("clean tmp dir: %w", err)
 	}
-	for _, dir := range []string{s.tmpDir(), filepath.Join(mediaDir, "originals")} {
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("create %s: %w", dir, err)
 		}
@@ -94,9 +127,89 @@ func NewService(conn *sql.DB, mediaDir string, log *slog.Logger) (*Service, erro
 
 func (s *Service) tmpDir() string { return filepath.Join(s.mediaDir, "tmp") }
 
-// FilePath 는 미디어 원본 파일의 실제 경로다.
-func (s *Service) FilePath(m Media) string {
-	return filepath.Join(s.mediaDir, filepath.FromSlash(m.Path))
+// Store 는 원본을 두는 저장소다.
+func (s *Service) Store() storage.Store { return s.store }
+
+// Open 은 원본 파일을 연다. 없으면 fs.ErrNotExist 를 감싼 오류, 저장소에 닿지 못하면
+// storage.ErrUnavailable 을 감싼 오류다.
+func (s *Service) Open(ctx context.Context, m Media) (storage.Object, error) {
+	if s.cache != nil {
+		if p, ok := s.cache.Lookup(m.Path); ok {
+			if obj, err := openLocal(p); err == nil {
+				return obj, nil
+			}
+		}
+	}
+	obj, err := s.store.Open(ctx, m.Path)
+	if errors.Is(err, fs.ErrNotExist) && s.legacy != nil {
+		if lobj, lerr := s.legacy.Open(ctx, m.Path); lerr == nil {
+			return lobj, nil
+		}
+	}
+	return obj, err
+}
+
+// ReadFile 은 원본 파일 전체를 읽는다.
+func (s *Service) ReadFile(ctx context.Context, m Media) ([]byte, error) {
+	obj, err := s.Open(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	defer obj.Close()
+	var buf bytes.Buffer
+	if n := obj.Size(); n > 0 && n < 1<<31 {
+		buf.Grow(int(n) + 1)
+	}
+	if _, err := buf.ReadFrom(obj); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// LocalPath 는 원본 파일이 있는 이 PC 의 경로다. 외부 프로그램(자동 보정 학습기 등)에 넘길 때 쓴다.
+// 원격 저장소면 MEDIA_DIR/cache 에 사본을 내려받아 그 경로를 돌려준다. 다 쓰면 release 를 부른다
+// (그 전까지는 사본이 정리되지 않는다).
+func (s *Service) LocalPath(ctx context.Context, m Media) (path string, release func(), err error) {
+	noop := func() {}
+	if lp, ok := s.store.(storage.LocalPather); ok {
+		p, err := lp.LocalPath(m.Path)
+		return p, noop, err
+	}
+	p, release, err := s.cache.Fetch(ctx, s.store, m.Path)
+	if errors.Is(err, fs.ErrNotExist) && s.legacy != nil {
+		if lpath, lerr := s.legacy.(storage.LocalPather).LocalPath(m.Path); lerr == nil {
+			if _, serr := os.Stat(lpath); serr == nil {
+				return lpath, noop, nil
+			}
+		}
+	}
+	return p, release, err
+}
+
+// put 은 임시 파일 tmpPath 를 key 로 저장한다. 성공하면 tmpPath 는 옮겨지거나 지워진다.
+func (s *Service) put(ctx context.Context, key, tmpPath string, size int64) error {
+	if mv, ok := s.store.(storage.FileMover); ok {
+		return mv.MoveFile(ctx, key, tmpPath)
+	}
+	f, err := os.Open(tmpPath)
+	if err != nil {
+		return err
+	}
+	err = s.store.Put(ctx, key, f, size)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	// 방금 올린 사진은 곧 썸네일·촬영 정보·태깅이 읽으므로, 다시 내려받지 않게 사본으로 둔다.
+	if s.cache == nil || s.cache.Add(key, tmpPath) != nil {
+		os.Remove(tmpPath)
+	}
+	return nil
+}
+
+func openLocal(p string) (storage.Object, error) {
+	dir, name := filepath.Split(p)
+	return storage.NewLocal(dir).Open(context.Background(), name)
 }
 
 // Save 는 r 의 내용을 원본 파일로 저장하고 메타데이터를 기록한다.
@@ -155,12 +268,8 @@ func (s *Service) Save(ctx context.Context, name string, r io.Reader) (Media, er
 		Path:      path.Join("originals", now.Format("2006"), now.Format("01"), id.String()+ext),
 	}
 
-	dst := s.FilePath(m)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return Media{}, fmt.Errorf("create media dir: %w", err)
-	}
-	if err := os.Rename(tmpPath, dst); err != nil {
-		return Media{}, fmt.Errorf("move upload: %w", err)
+	if err := s.put(ctx, m.Path, tmpPath, m.Size); err != nil {
+		return Media{}, fmt.Errorf("store upload (%s): %w", s.store.Kind(), err)
 	}
 	keepTmp = true // 이미 옮겼으므로 지울 임시 파일이 없다
 
@@ -175,7 +284,7 @@ func (s *Service) Save(ctx context.Context, name string, r io.Reader) (Media, er
 		CreatedAt: m.CreatedAt.Format(time.RFC3339Nano),
 	})
 	if err != nil {
-		os.Remove(dst)
+		s.removeFile(context.WithoutCancel(ctx), m, true)
 		return Media{}, fmt.Errorf("save metadata: %w", err)
 	}
 	// 촬영 정보는 못 읽어도 업로드는 성공으로 둔다 (다음 시작 때 다시 시도).
@@ -309,6 +418,13 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if s.legacy != nil {
+		// 원격 저장소는 꺼져 있을 수 있다: 먼저 지워 보고, 닿지 않으면 목록에서도 지우지 않는다
+		// (지운 줄 알았는데 원격에 파일만 남는 일을 막는다).
+		if err := s.store.Delete(ctx, m.Path); err != nil {
+			return fmt.Errorf("delete original (%s): %w", s.store.Kind(), err)
+		}
+	}
 	n, err := s.q.DeleteMedia(ctx, id)
 	if err != nil {
 		return err
@@ -316,11 +432,26 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	if err := os.Remove(s.FilePath(m)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		// DB 에서는 이미 지워졌으니 실패로 돌려주지 않고 기록만 남긴다.
-		s.log.Warn("remove media file", "id", id, "err", err)
-	}
+	s.removeFile(ctx, m, s.legacy == nil) // 원격은 위에서 이미 지웠다
 	return nil
+}
+
+// removeFile 은 원본 파일(과 사본·옮기기 전 파일)을 지운다.
+// DB 에서는 이미 지워졌으니 실패해도 오류로 돌려주지 않고 기록만 남긴다.
+func (s *Service) removeFile(ctx context.Context, m Media, primary bool) {
+	if primary {
+		if err := s.store.Delete(ctx, m.Path); err != nil {
+			s.log.Warn("remove media file", "id", m.ID, "storage", s.store.Kind(), "err", err)
+		}
+	}
+	if s.legacy != nil {
+		if err := s.legacy.Delete(ctx, m.Path); err != nil {
+			s.log.Warn("remove local media file", "id", m.ID, "err", err)
+		}
+	}
+	if s.cache != nil {
+		s.cache.Remove(m.Path)
+	}
 }
 
 func fromRow(row dbq.Media) (Media, error) {

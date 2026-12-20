@@ -43,6 +43,12 @@ Usage:
   home config set KEY=VALUE...  Change settings, then run: home service restart
       keys: %s
 
+  home storage check [--config FILE | --dotenv]
+                                Check that the photo storage (STORAGE=local|s3|ftp) is reachable and writable
+  home storage migrate [--config FILE | --dotenv] [--delete-local]
+                                After switching to STORAGE=s3 or ftp: upload originals that are still in MEDIA_DIR
+                                (safe to run again; --delete-local frees the local copy once uploaded)
+
   home version
 
 Install, service and config set need an Administrator terminal on Windows (sudo on Linux/macOS).
@@ -65,6 +71,8 @@ func cli(args []string, d deps) int {
 		err = cmdService(args[1:], d)
 	case "config":
 		err = cmdConfig(args[1:], d)
+	case "storage":
+		err = cmdStorage(args[1:], d)
 	case "version", "--version", "-v":
 		fmt.Fprintln(d.stdout, version)
 	case "help", "--help", "-h":

@@ -28,7 +28,7 @@
 ├── backend/      # Go API 서버 (cmd/server 가 진입점, tools/dev 가 dev.sh·dev.cmd 의 본체)
 ├── web/          # React + TypeScript 웹 페이지
 ├── deploy/       # docker compose, 설치 파일, 서비스 등록 스크립트
-├── docs/         # 설계 문서, 기능 명세
+├── docs/         # 설계 문서, 기능 명세 (원본 저장소 설정: docs/storage.md)
 ├── .env.example  # 환경 변수 예시 (복사해서 .env 로 사용)
 └── README.md
 ```

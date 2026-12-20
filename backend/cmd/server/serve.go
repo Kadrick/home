@@ -18,6 +18,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/webui"
 )
 
@@ -33,10 +34,31 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	defer conn.Close()
 
-	mediaSvc, err := media.NewService(conn, cfg.MediaDir, log)
+	// 원본 사진을 둘 곳: 기본은 MEDIA_DIR, STORAGE=s3|ftp 면 원격 저장소 (썸네일·DB 는 이 PC 에 남는다).
+	stCfg, err := storage.ConfigFromEnv(os.Getenv)
 	if err != nil {
 		return err
 	}
+	store, err := stCfg.Build(cfg.MediaDir)
+	if err != nil {
+		return err
+	}
+	mediaSvc, err := media.NewServiceWith(conn, cfg.MediaDir, log, media.Options{Store: store, CacheBytes: stCfg.CacheBytes})
+	if err != nil {
+		return err
+	}
+	// 저장소 PC·NAS 가 꺼져 있어도 서버는 뜬다 (갤러리 썸네일은 이 PC 에 있다). 대신 바로 알린다.
+	go func() {
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := store.Check(cctx); err != nil {
+			if ctx.Err() == nil {
+				log.Error("photo storage is not reachable: uploads and originals will fail until it is", "storage", store.Describe(), "err", err)
+			}
+			return
+		}
+		log.Info("photo storage ready", "storage", store.Describe())
+	}()
 
 	// 예전에 올린 사진(또는 추출기가 바뀐 뒤)의 촬영 정보를 백그라운드로 채운다.
 	go func() {
@@ -133,7 +155,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		go func() {
 			if i == 0 {
 				log.Info("server started",
-					"addr", srv.Addr, "media_dir", cfg.MediaDir, "data_dir", cfg.DataDir,
+					"addr", srv.Addr, "media_dir", cfg.MediaDir, "data_dir", cfg.DataDir, "storage", store.Kind(),
 					"max_upload_mb", cfg.MaxUploadBytes>>20, "auto_adjust", adjCfg.Mode)
 			} else {
 				log.Info("public gallery server started", "addr", srv.Addr)
