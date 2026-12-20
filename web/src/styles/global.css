@@ -56,6 +56,17 @@
   color-scheme: dark;
 }
 
+/* 화면 맨 위와 제목 사이 숨 쉴 자리 (테마와 상관없음). 스크롤하면 같이 올라가서, 붙는 막대는 그대로 얇습니다. */
+:root {
+  --page-top: 0.25rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --page-top: clamp(1rem, 0.5rem + 1vw, 2rem);
+  }
+}
+
 [data-theme='light'] {
   --room: #f5f5f5;
   --room-deep: #ebebeb;
