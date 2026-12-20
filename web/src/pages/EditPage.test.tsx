@@ -22,6 +22,14 @@ beforeEach(() => {
 
 const slider = (name: string) => screen.getByRole('slider', { name: new RegExp(`^${name}`) })
 
+/** 도구 탭을 엽니다. 자르기 탭은 사진을 불러온 뒤에 열립니다. */
+async function openTab(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const tab = await screen.findByRole('tab', { name })
+  await vi.waitFor(() => expect(tab).toBeEnabled())
+  await user.click(tab)
+  expect(tab).toHaveAttribute('aria-selected', 'true')
+}
+
 describe('사진 편집', () => {
   it('상세 화면에서 자동 보정을 누르면 분석한 값이 바로 적용된다', async () => {
     const user = userEvent.setup()
@@ -117,13 +125,12 @@ describe('사진 편집', () => {
     fireEvent.change(slider('밝기'), { target: { value: '25' } })
     expect(screen.getByText('+25')).toBeInTheDocument()
 
+    await openTab(user, '자르기')
     await user.click(screen.getByRole('button', { name: '오른쪽으로' }))
-    await user.click(screen.getByRole('button', { name: '자르기' }))
     // 90° 돌린 사진은 세로(300 x 400)라서 비율 이름도 세로로 보인다
     const ratios = screen.getByRole('radiogroup', { name: '자르기 비율' })
     expect(within(ratios).getByRole('radio', { name: '3:4' })).toBeInTheDocument()
     await user.click(within(ratios).getByRole('radio', { name: '1:1' }))
-    await user.click(screen.getByRole('button', { name: '자르기 끝내기' }))
 
     await user.click(save)
     expect(saveEdit).toHaveBeenCalledWith('mock-001', {
@@ -132,6 +139,8 @@ describe('사진 편집', () => {
       crop: { x: 0, y: 0.125, width: 1, height: 0.75 },
       adjust: { brightness: 0.25, contrast: 0, saturation: 0, warmth: 0 },
       frame: null,
+      resize: null,
+      output: null,
     })
 
     const created = await saveEdit.mock.results[0].value
@@ -149,6 +158,7 @@ describe('사진 편집', () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')
     renderApp(api, '/media/mock-001/edit')
+    await openTab(user, '자르기')
     await user.click(await screen.findByRole('button', { name: '좌우 반전' }))
     await user.click(screen.getByRole('button', { name: '오른쪽으로' }))
     await user.click(screen.getByRole('button', { name: '사본으로 저장' }))
@@ -163,6 +173,7 @@ describe('사진 편집', () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')
     renderApp(api, '/media/mock-001/edit')
+    await openTab(user, '프레임')
     const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
     const positions = screen.getByRole('radiogroup', { name: 'EXIF 정보 위치' })
     expect(within(kinds).getByRole('radio', { name: '없음' })).toBeChecked()
@@ -218,13 +229,131 @@ describe('사진 편집', () => {
         textScale: 0.7,
         padding: 0,
       },
+      resize: null,
+      output: null,
     })
+  })
+
+  it('패널은 탭으로 나뉘어 한 번에 한 묶음만 보이고, 원본 크기와 파일 크기를 보여 준다', async () => {
+    const user = userEvent.setup()
+    renderApp(api, '/media/mock-001/edit')
+    const info = await screen.findByLabelText('원본 정보')
+    await vi.waitFor(() => expect(info).toHaveTextContent('400 × 300 px'))
+    expect(info).toHaveTextContent(/MB|KB/)
+    expect(info).toHaveTextContent('JPEG')
+
+    // 처음엔 색 탭만: 프레임·자르기 도구는 없다
+    expect(slider('밝기')).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: '프레임 종류' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: '자르기 비율' })).not.toBeInTheDocument()
+    await openTab(user, '프레임')
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('slider', { name: /^밝기/ })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('radiogroup', { name: '프레임 종류' })).toBeInTheDocument()
+    // 저장 줄은 탭과 상관없이 늘 보이고, 저장할 크기·형식을 알려 준다
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('400 × 300 px')
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('JPEG 92')
+  })
+
+  it('픽셀 크기로 자르면 그 비율로 틀을 맞추고 그 크기로 저장한다', async () => {
+    const user = userEvent.setup()
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    renderApp(api, '/media/mock-001/edit')
+    await openTab(user, '자르기')
+    // 지금 자른 영역(전체)이 입력 칸의 안내 값으로 보인다
+    const width = screen.getByRole('textbox', { name: '가로' })
+    const height = screen.getByRole('textbox', { name: '세로' })
+    expect(width).toHaveAttribute('placeholder', '400')
+    expect(height).toHaveAttribute('placeholder', '300')
+
+    // 200 x 200: 정사각형으로 가운데를 잘라 줄여서 저장
+    await user.type(width, '200')
+    await user.type(height, '2x00') // 숫자가 아닌 글자는 빠진다
+    expect(height).toHaveValue('200')
+    expect(screen.getByText(/자른 영역 300 × 300 px → 200 × 200 px로 줄여서/)).toBeInTheDocument()
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('200 × 200 px')
+
+    // 가로·세로 바꾸기, 자주 쓰는 크기
+    await user.click(screen.getByRole('button', { name: /인스타 세로/ }))
+    expect(screen.getByRole('button', { name: /인스타 세로/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(screen.getByRole('button', { name: '가로 세로 바꾸기' }))
+    expect(width).toHaveValue('1350')
+    expect(screen.getByText(/키워서/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '사본으로 저장' }))
+    const recipe = saveEdit.mock.calls[0][1]
+    expect(recipe.resize).toEqual({ width: 1350, height: 1080 })
+    // 1350:1080 = 1.25 → 400 x 300 사진에서 375 x 300
+    expect(recipe.crop?.width).toBeCloseTo(375 / 400, 3)
+    expect(recipe.crop?.height).toBe(1)
+  })
+
+  it('비율을 고르면 픽셀 크기 지정이 풀린다', async () => {
+    const user = userEvent.setup()
+    renderApp(api, '/media/mock-001/edit')
+    await openTab(user, '자르기')
+    await user.click(screen.getByRole('button', { name: /정사각형/ }))
+    expect(screen.getByRole('button', { name: '크기 지정 끄기' })).toBeInTheDocument()
+    const ratios = screen.getByRole('radiogroup', { name: '자르기 비율' })
+    await user.click(within(ratios).getByRole('radio', { name: '4:3' }))
+    expect(screen.queryByRole('button', { name: '크기 지정 끄기' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '가로' })).toHaveValue('')
+  })
+
+  it('저장 형식·품질과 긴 변 크기를 골라 변환만 해도 저장할 수 있다', async () => {
+    const user = userEvent.setup()
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    const { router } = renderApp(api, '/media/mock-001/edit')
+    const save = await screen.findByRole('button', { name: '사본으로 저장' })
+    await openTab(user, '형식·크기')
+    const formats = screen.getByRole('radiogroup', { name: '저장 형식' })
+    expect(within(formats).getByRole('radio', { name: 'JPEG' })).toBeChecked()
+    expect(save).toBeDisabled()
+
+    await user.click(within(formats).getByRole('radio', { name: 'WebP' }))
+    expect(save).toBeEnabled()
+    expect(screen.getByText(/촬영 정보\(EXIF\)는 빠져요/)).toBeInTheDocument()
+    expect(slider('품질')).toHaveValue('90')
+    fireEvent.change(slider('품질'), { target: { value: '75' } })
+
+    // 긴 변 직접 입력: 원본보다 크면 키우지 않는다
+    const long = screen.getByRole('textbox', { name: /긴 변 직접 입력/ })
+    await user.type(long, '1000')
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('400 × 300 px')
+    await user.clear(long)
+    await user.type(long, '200')
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('200 × 150 px')
+    expect(screen.getByLabelText('저장할 사진')).toHaveTextContent('WebP 75')
+
+    // PNG 는 품질이 없다
+    await user.click(within(formats).getByRole('radio', { name: 'PNG' }))
+    expect(screen.queryByRole('slider', { name: /^품질/ })).not.toBeInTheDocument()
+    await user.click(within(formats).getByRole('radio', { name: 'WebP' }))
+
+    await user.click(save)
+    expect(saveEdit).toHaveBeenCalledWith(
+      'mock-001',
+      expect.objectContaining({
+        crop: null,
+        resize: { width: 200, height: 150 },
+        output: { format: 'webp', quality: 90 },
+      }),
+    )
+    const created = await saveEdit.mock.results[0].value
+    expect(created.name).toBe('서울_야경_남산 편집본.webp')
+    expect(created.mimeType).toBe('image/webp')
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/media/${created.id}`))
   })
 
   it('테두리 없이 사진 위에 글자만 얹거나, 글자 없이 테두리만 넣을 수 있다', async () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')
     renderApp(api, '/media/mock-001/edit')
+    await openTab(user, '프레임')
     const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
     const positions = screen.getByRole('radiogroup', { name: 'EXIF 정보 위치' })
     const save = screen.getByRole('button', { name: '사본으로 저장' })
@@ -272,6 +401,7 @@ describe('사진 편집', () => {
   it('EXIF 가 없는 사진은 직접 적으라고 안내한다', async () => {
     const user = userEvent.setup()
     renderApp(api, '/media/mock-009/edit')
+    await openTab(user, '프레임')
     const kinds = await screen.findByRole('radiogroup', { name: '프레임 종류' })
     await user.click(within(kinds).getByRole('radio', { name: '검은색' }))
     expect(screen.getByRole('textbox', { name: '카메라' })).toHaveValue('')

@@ -128,6 +128,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 - `takenAt`: 카메라에 설정된 현지 시각. 카메라가 시간대를 기록했으면 `+09:00` 같은 시간대가 붙고, 아니면 시간대 없이 옵니다.
 - `orientation`: EXIF 회전 값(1~8). 6, 8이면 세로 사진입니다.
+- `width`·`height`: 파일의 실제 픽셀 크기(방향을 바로잡기 전). JPEG·PNG·GIF·WebP 는 파일 머리에서 읽고(편집본은 EXIF 크기 값이 원본 그대로라 믿지 않음), 그 밖의 형식(HEIC·RAW)은 EXIF 값입니다. 추출 규칙이 바뀐 2판(`meta_version` 2)이라 서버를 켜면 예전 파일도 다시 읽습니다.
 
 ### 사진 정리 (목록 옵션과 묶음)
 
@@ -173,11 +174,15 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   "flipH": false,
   "crop": { "x": 0.1, "y": 0, "width": 0.8, "height": 1 },
   "adjust": { "brightness": 0.1, "contrast": 0.2, "saturation": 0.1, "warmth": -0.05 },
-  "frame": { "background": "white", "position": "bottom", "align": "center", "padding": 1, "camera": "Sony ILCE-7M4", "lens": "FE 24-70mm F2.8 GM II", "settings": "35mm  f/2.8  1/250s  ISO 200", "font": "barlow", "textScale": 1 }
+  "frame": { "background": "white", "position": "bottom", "align": "center", "padding": 1, "camera": "Sony ILCE-7M4", "lens": "FE 24-70mm F2.8 GM II", "settings": "35mm  f/2.8  1/250s  ISO 200", "font": "barlow", "textScale": 1 },
+  "resize": { "width": 1080, "height": 1350 },
+  "output": { "format": "webp", "quality": 85 }
 }
 ```
 
-- 적용 순서: EXIF 방향 바로잡기 → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 색 보정 → EXIF 프레임.
+- 적용 순서: EXIF 방향 바로잡기 → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 색 보정 → EXIF 프레임.
+- `resize`(선택): 자른 사진을 정확히 이 픽셀 크기로 바꿉니다(Catmull-Rom, 키우기도 됨). 한 변 1~16000, 전체 1억 2천만 화소까지. 프레임은 바꾼 사진 바깥에 둘러지므로 최종 크기는 프레임만큼 큽니다. 비율이 자른 영역과 다르면 늘어나므로 웹은 비율을 맞춰서 보냅니다("픽셀 크기로 자르기", "긴 변 맞추기").
+- `output`(선택): 저장 형식 `jpeg`·`png`·`webp`, `quality` 1~100(0·생략은 기본값 JPEG 92, WebP 90, PNG 는 무시). 없으면 예전처럼 PNG 는 PNG, 나머지는 JPEG 92. WebP 는 libwebp 를 Go 로 옮긴 `github.com/gen2brain/webp`로 만들고(cgo 없음, 시스템에 libwebp 가 있으면 그걸 씀), PNG·WebP 에는 EXIF·색 프로필이 들어가지 않습니다. 투명한 PNG 를 JPEG 로 바꾸면 흰 바탕에 얹습니다. 형식이나 크기만 바꿔도(색·자르기 없이) 새 편집본이 됩니다.
 - `frame`(선택): 사진 둘레에 테두리를 두고 촬영 정보를 적습니다.
   - `background`(프레임 종류): `white`, `black`, `none`. `none`은 테두리 없이 사진 가장자리를 살짝 어둡게 하고 그 위에 흰 글자를 얹습니다.
   - `position`(정보 위치): `bottom`(기본, 사진 아래 띠), `top`(사진 위 띠), `none`(글자 없이 테두리만). 테두리도 글자도 없는 조합은 `invalid_edit`입니다.
@@ -186,7 +191,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - `font`는 `barlow`(기본)·`serif`(Crimson Text)·`mono`(IBM Plex Mono)·`go`, `textScale`은 글자 크기 배율 `0.5~2`(기본 1, 글자는 사진 긴 변의 1.6%·1.25%이고 띠 높이도 같이 바뀜).
   - 글자는 웹이 사진의 EXIF로 채워 보내고 사용자가 고칠 수 있습니다. 글꼴 파일은 `internal/imageedit/fonts/`와 `web/src/assets/fonts/`에 같은 파일이 있고(테스트로 확인), 영문·숫자·기호만 찍히고 한글 등은 빠집니다. 배치 계산은 `web/src/lib/edit/frame.ts`와 같습니다.
 - `adjust` 값은 모두 `-1~1`, `0`이면 그대로. 색 계산식은 웹 미리보기(`web/src/lib/edit/colorMatrix.ts`)와 같아서 미리보기와 저장 결과의 색이 같습니다.
-- JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
+- JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
 - 자동 보정(`auto-levels-v1`)은 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 아래 학습기를 켜면 이 값에 "내가 보통 더 고치는 만큼"을 더합니다.
 - 큰 사진은 한 장에 수백 MB 메모리를 쓰므로 편집은 동시에 2개까지만 돌립니다. 1억 2천만 화소가 넘으면 `413 image_too_large`.

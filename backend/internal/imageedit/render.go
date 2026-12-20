@@ -10,6 +10,8 @@ import (
 	"image/png"
 	"math"
 
+	"github.com/gen2brain/webp"
+	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // WebP 읽기
 )
 
@@ -23,8 +25,11 @@ var ErrTooLarge = errors.New("image too large")
 // 이 크기의 NRGBA 한 장이 약 480MB 이므로 서버 메모리를 지키는 상한이기도 하다.
 const MaxPixels = 120_000_000
 
-// JPEGQuality 는 편집본 JPEG 품질이다.
+// JPEGQuality 는 편집본 JPEG 의 기본 품질이다.
 const JPEGQuality = 92
+
+// WebPQuality 는 WebP 의 기본 품질이다.
+const WebPQuality = 90
 
 // Supported 는 편집할 수 있는 MIME 형식인지 알려준다.
 func Supported(mimeType string) bool {
@@ -60,6 +65,9 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 	if r.Crop != nil {
 		img = crop(img, *r.Crop)
 	}
+	if r.Resize != nil {
+		img = resize(img, r.Resize.Width, r.Resize.Height)
+	}
 	if !r.Adjust.IsZero() {
 		applyColor(img, r.Adjust.Matrix())
 	}
@@ -68,23 +76,81 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 			return Output{}, err
 		}
 	}
+	return encode(img, mimeType, meta, r.Output)
+}
 
+// OutputFor 는 원본 형식과 고른 형식으로 실제 저장 형식·품질을 정한다.
+// 고르지 않으면 PNG 는 PNG(투명도 유지), 나머지는 JPEG 다.
+func OutputFor(mimeType string, o *OutputFormat) OutputFormat {
+	out := OutputFormat{Format: FormatJPEG}
+	if o != nil {
+		out = *o
+	} else if mimeType == "image/png" {
+		out.Format = FormatPNG
+	}
+	switch out.Format {
+	case FormatPNG:
+		out.Quality = 0
+	case FormatWebP:
+		if out.Quality == 0 {
+			out.Quality = WebPQuality
+		}
+	default:
+		if out.Quality == 0 {
+			out.Quality = JPEGQuality
+		}
+	}
+	return out
+}
+
+// encode 는 고른 형식으로 저장한다. JPEG 는 원본 JPEG 의 EXIF·색 프로필을 옮긴다.
+// PNG·WebP 에는 메타데이터를 넣지 않는다 (촬영 정보가 빠진다).
+func encode(img *image.NRGBA, mimeType string, meta jpegMeta, o *OutputFormat) (Output, error) {
 	var buf bytes.Buffer
 	out := Output{Width: img.Rect.Dx(), Height: img.Rect.Dy()}
-	if mimeType == "image/png" {
+	f := OutputFor(mimeType, o)
+	switch f.Format {
+	case FormatPNG:
 		enc := png.Encoder{CompressionLevel: png.DefaultCompression}
 		if err := enc.Encode(&buf, img); err != nil {
 			return Output{}, fmt.Errorf("encode png: %w", err)
 		}
 		out.Data, out.MimeType, out.Ext = buf.Bytes(), "image/png", ".png"
-		return out, nil
+	case FormatWebP:
+		if err := webp.Encode(&buf, img, webp.Options{Quality: f.Quality, Method: webp.DefaultMethod}); err != nil {
+			return Output{}, fmt.Errorf("encode webp: %w", err)
+		}
+		out.Data, out.MimeType, out.Ext = buf.Bytes(), "image/webp", ".webp"
+	default:
+		img = flattenOnWhite(img)
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: f.Quality}); err != nil {
+			return Output{}, fmt.Errorf("encode jpeg: %w", err)
+		}
+		out.Data = insertSegments(buf.Bytes(), meta.segments)
+		out.MimeType, out.Ext = "image/jpeg", ".jpg"
 	}
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: JPEGQuality}); err != nil {
-		return Output{}, fmt.Errorf("encode jpeg: %w", err)
-	}
-	out.Data = insertSegments(buf.Bytes(), meta.segments)
-	out.MimeType, out.Ext = "image/jpeg", ".jpg"
 	return out, nil
+}
+
+// flattenOnWhite 는 투명한 부분을 흰 바탕에 얹는다 (JPEG 는 투명도가 없어서 검게 나오는 것을 막는다).
+func flattenOnWhite(img *image.NRGBA) *image.NRGBA {
+	if img.Opaque() {
+		return img
+	}
+	dst := image.NewNRGBA(img.Rect)
+	draw.Draw(dst, dst.Rect, image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Rect, img, img.Rect.Min, draw.Over)
+	return dst
+}
+
+// resize 는 w x h 로 크기를 바꾼다. 줄일 때와 키울 때 모두 Catmull-Rom 으로 부드럽게 옮긴다.
+func resize(img *image.NRGBA, w, h int) *image.NRGBA {
+	if img.Rect.Dx() == w && img.Rect.Dy() == h {
+		return img
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(dst, dst.Rect, img, img.Rect, xdraw.Src, nil)
+	return dst
 }
 
 func decode(data []byte, mimeType string) (*image.NRGBA, jpegMeta, error) {

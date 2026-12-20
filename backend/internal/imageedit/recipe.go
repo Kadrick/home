@@ -11,7 +11,7 @@ import (
 	"math"
 )
 
-// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 색 보정 → 프레임이다.
+// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임이다.
 type Recipe struct {
 	// Rotate 는 시계 방향 회전 각도(0, 90, 180, 270)다.
 	Rotate int `json:"rotate"`
@@ -23,7 +23,36 @@ type Recipe struct {
 	Adjust Adjust `json:"adjust"`
 	// Frame 은 맨 마지막에 두르는 EXIF 프레임이다. nil 이면 두르지 않는다.
 	Frame *Frame `json:"frame,omitempty"`
+	// Resize 는 자른 사진을 이 픽셀 크기로 바꾼다 (프레임은 그 바깥에 둘러진다). nil 이면 그대로다.
+	// 가로세로 비율이 자른 영역과 다르면 그대로 늘리거나 줄이므로, 웹은 비율을 맞춰서 보낸다.
+	Resize *Size `json:"resize,omitempty"`
+	// Output 은 저장할 파일 형식이다. nil 이면 PNG 는 PNG, 나머지는 JPEG(품질 92)다.
+	Output *OutputFormat `json:"output,omitempty"`
 }
+
+// Size 는 픽셀 크기다.
+type Size struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+// OutputFormat 은 저장 형식과 품질이다.
+type OutputFormat struct {
+	// Format 은 jpeg, png, webp 중 하나다.
+	Format string `json:"format"`
+	// Quality 는 JPEG·WebP 품질(1~100)이다. 0 이면 기본값(JPEG 92, WebP 90). PNG 는 무시한다.
+	Quality int `json:"quality,omitempty"`
+}
+
+// 저장 형식
+const (
+	FormatJPEG = "jpeg"
+	FormatPNG  = "png"
+	FormatWebP = "webp"
+)
+
+// MaxSide 는 Resize 로 만들 수 있는 한 변의 최대 픽셀 수다 (WebP 한계 16383 보다 작게).
+const MaxSide = 16000
 
 // Crop 은 0~1 비율로 나타낸 자를 영역이다.
 type Crop struct {
@@ -70,6 +99,24 @@ func (r Recipe) Validate() error {
 			return bad("adjust.%s 는 -1 ~ 1 이어야 합니다", name)
 		}
 	}
+	if z := r.Resize; z != nil {
+		if z.Width < 1 || z.Height < 1 || z.Width > MaxSide || z.Height > MaxSide {
+			return bad("resize 는 1 ~ %d 픽셀이어야 합니다", MaxSide)
+		}
+		if int64(z.Width)*int64(z.Height) > MaxPixels {
+			return bad("resize 크기가 너무 큽니다")
+		}
+	}
+	if o := r.Output; o != nil {
+		switch o.Format {
+		case FormatJPEG, FormatPNG, FormatWebP:
+		default:
+			return bad("output.format 은 jpeg, png, webp 중 하나여야 합니다")
+		}
+		if o.Quality < 0 || o.Quality > 100 {
+			return bad("output.quality 는 1 ~ 100 이어야 합니다")
+		}
+	}
 	if r.Frame != nil {
 		if err := r.Frame.validate(); err != nil {
 			return err
@@ -90,7 +137,11 @@ func (r Recipe) Validate() error {
 }
 
 // IsNoop 은 아무것도 바꾸지 않는 편집인지 알려준다.
+// 형식·품질이나 크기를 고른 편집(변환)은 픽셀이 같아도 새 파일을 만드는 것이므로 바뀐 것으로 본다.
 func (r Recipe) IsNoop() bool {
+	if r.Resize != nil || r.Output != nil {
+		return false
+	}
 	full := r.Crop == nil || (r.Crop.X <= cropEpsilon && r.Crop.Y <= cropEpsilon &&
 		r.Crop.Width >= 1-cropEpsilon && r.Crop.Height >= 1-cropEpsilon)
 	return r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Frame == nil

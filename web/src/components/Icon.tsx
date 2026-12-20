@@ -192,6 +192,21 @@ export const FlipIcon = ({ size = 18, className }: IconProps) =>
 export const CropIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />)
 
+/** 크기 바꾸기 (대각선 양쪽 화살표) */
+export const ResizeIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />)
+
+/** 자로 잰 크기 */
+export const RulerIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="2.5" y="7.5" width="19" height="9" rx="1.5" />
+      <path d="M6.5 7.5v3M10.5 7.5v4.5M14.5 7.5v3M18.5 7.5v4.5" />
+    </>,
+  )
+
 export const FrameIcon = ({ size = 18, className }: IconProps) =>
   base(
     size,

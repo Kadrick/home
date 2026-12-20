@@ -18,6 +18,11 @@ export interface Media {
   camera?: MediaCamera | null
   /** 사진에서 읽은 촬영 설정 (사진 정리 API) */
   exif?: MediaExif | null
+  /** 파일의 실제 픽셀 가로·세로 (EXIF 방향을 적용하기 전). 모르면 null 이거나 없습니다. */
+  width?: number | null
+  height?: number | null
+  /** EXIF 방향 1~8. 5~8 이면 화면에서는 가로·세로가 바뀝니다. */
+  orientation?: number | null
   /** 사진마다 다는 자유 글 (예: "코믹월드 2일차 야외"). 없으면 '' */
   caption?: string
   /** 사진에 나온 모델 (합사면 여러 명, 넣은 순서) */
@@ -164,13 +169,32 @@ export interface EditCrop {
   height: number
 }
 
-/** 편집 내용. 적용 순서: 회전(시계 방향) → 좌우 반전 → 자르기 → 색 보정 → 프레임 */
+/** 픽셀 크기 */
+export interface EditSize {
+  width: number
+  height: number
+}
+
+/** 저장 형식. jpeg·webp 는 품질(1~100)을 고를 수 있고, 0 이나 없으면 서버 기본값입니다. */
+export type EditFormat = 'jpeg' | 'png' | 'webp'
+export interface EditOutput {
+  format: EditFormat
+  quality?: number
+}
+
+/**
+ * 편집 내용. 적용 순서: 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
+ * resize 는 자른 사진을 그 픽셀 크기로 바꾸고(프레임은 그 바깥), output 은 저장 형식입니다.
+ * output 이 없으면 PNG 는 PNG, 나머지는 JPEG 품질 92 로 저장합니다.
+ */
 export interface EditRecipe {
   rotate: 0 | 90 | 180 | 270
   flipH: boolean
   crop: EditCrop | null
   adjust: EditAdjust
   frame?: EditFrame | null
+  resize?: EditSize | null
+  output?: EditOutput | null
 }
 
 export interface AutoAdjustResult {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -113,5 +115,34 @@ func TestValidators(t *testing.T) {
 		if ValidDevice(d) != want {
 			t.Errorf("ValidDevice(%q) != %v", d, want)
 		}
+	}
+}
+
+// 가로·세로는 EXIF 값이 아니라 파일의 실제 픽셀 크기다 (편집본은 EXIF 크기가 원본 그대로 남는다).
+func TestPixelSizeFromFileHeader(t *testing.T) {
+	s, _ := newTestService(t)
+	ctx := context.Background()
+	photo := exiftest.JPEG(exiftest.Photo{Make: "SONY", Model: "ILCE-7M4", PixelX: 6000, PixelY: 4000}, 12, 8)
+	m, err := s.Save(ctx, "a.jpg", bytes.NewReader(photo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Get(ctx, m.ID)
+	if got.Width == nil || got.Height == nil || *got.Width != 12 || *got.Height != 8 {
+		t.Errorf("jpeg size = %v x %v", got.Width, got.Height)
+	}
+
+	// EXIF 가 없는 PNG 도 크기가 나온다.
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 5, 7))); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Save(ctx, "b.png", &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.Get(ctx, p.ID)
+	if got.Width == nil || *got.Width != 5 || *got.Height != 7 {
+		t.Errorf("png size = %v x %v", got.Width, got.Height)
 	}
 }
