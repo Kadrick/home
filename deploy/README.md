@@ -33,7 +33,11 @@ home config set SERVER_PORT=9000
 home service restart                      # 바꾼 값 적용
 ```
 
-메모장으로 `C:\ProgramData\HomeMedia\home.env` 를 직접 고쳐도 됩니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
+메모장으로 `C:\ProgramData\HomeMedia\home.env` 를 직접 고쳐도 됩니다.
+자동 태깅(`AUTOTAG_*`)·자동 보정(`AUTOADJUST*`)·`ANTHROPIC_API_KEY` 도 같은 파일에 넣으면 서비스에서 적용됩니다 (키 설명은 [.env.example](../.env.example)).
+- 명령(`AUTOTAG_COMMAND`, `AUTOADJUST_COMMAND`)의 상대 경로는 `C:\ProgramData\HomeMedia` 기준입니다. 저장소 안 스크립트는 절대 경로로 적는 게 안전합니다 (예: `py C:/src/home/backend/tools/autoadjust/autoadjust.py`).
+- 서비스는 `LocalSystem` 으로 실행되므로 사용자 PATH 는 보이지 않습니다. Python 을 "모든 사용자용"으로 설치했다면 `py` 로 되고, 내 계정에만 설치했다면 `C:/Users/<이름>/AppData/Local/Programs/Python/Python3xx/python.exe` 처럼 전체 경로로 적습니다.
+- API 키는 터미널 기록에 남지 않도록 `config set` 대신 메모장으로 넣는 것을 권합니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
 포트를 바꾸면 `home service install` 을 한 번 더 실행해 방화벽 규칙도 새 포트로 바꿉니다.
 
 ### 그 밖의 명령

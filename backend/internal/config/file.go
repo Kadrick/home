@@ -25,6 +25,13 @@ var Keys = []string{
 	"BIND_ADDR", "SERVER_PORT", "GALLERY_PORT", "GALLERY_BIND_ADDR",
 	"PUBLIC_URL", "TRUSTED_PROXIES",
 	"MEDIA_DIR", "DATA_DIR", "LOG_DIR", "MAX_UPLOAD_MB",
+	// 자동 태깅 (internal/autotag)
+	"AUTOTAG_ANALYZERS", "AUTOTAG_MIN_CONFIDENCE", "AUTOTAG_TIMEOUT_SEC", "AUTOTAG_COMMAND", "AUTOTAG_CLAUDE_MODEL",
+	// 자동 보정 (internal/autoadjust)
+	"AUTOADJUST", "AUTOADJUST_COMMAND", "AUTOADJUST_PRIOR", "AUTOADJUST_RETRAIN_EVERY", "AUTOADJUST_TIMEOUT_SEC",
+	"AUTOADJUST_TEACHER", "AUTOADJUST_TEACHER_MODEL", "AUTOADJUST_TEACHER_STYLE",
+	// Claude API 키 (자동 태깅 claude, 자동 보정 teacher). Anthropic SDK 가 환경 변수에서 읽는다
+	"ANTHROPIC_API_KEY",
 }
 
 // pathKeys 는 경로 값을 갖는 키다. Windows 의 \ 는 / 로 바꿔 저장한다 (.env 파서가 \ 를 이스케이프로 볼 수 있어서).
@@ -88,6 +95,26 @@ func fromFileValues(path string, vals map[string]string, lookup func(string) (st
 	return fromEnv(getenv, defaultDataBase(path))
 }
 
+// ExportFile 은 설정 파일의 값을 이 프로세스의 환경 변수로 올린다. 이미 값이 있는 환경 변수는 그대로 둔다
+// (LoadFile 과 같은 우선순위). 서비스로 실행할 때 Config 밖에서 환경 변수를 직접 읽는 설정
+// (AUTOTAG_*, AUTOADJUST*, Anthropic SDK 가 읽는 ANTHROPIC_API_KEY)과 서버가 띄우는 학습기·분석기
+// 프로그램도 home.env 값을 보게 하려고 쓴다.
+func ExportFile(path string) error {
+	vals, err := godotenv.Read(path)
+	if err != nil {
+		return fmt.Errorf("read config %s: %w", path, err)
+	}
+	for k, v := range vals {
+		if cur, ok := os.LookupEnv(k); ok && cur != "" {
+			continue
+		}
+		if err := os.Setenv(k, v); err != nil {
+			return fmt.Errorf("set %s: %w", k, err)
+		}
+	}
+	return nil
+}
+
 // Set 은 설정 파일의 값을 바꾼다. 파일이 없으면 기본 내용으로 새로 만든다.
 // 주석과 다른 줄은 그대로 두고, 바꾼 결과가 올바른 설정인지 확인한 뒤에만 저장한다.
 // 저장은 임시 파일에 쓰고 바꿔치기해서 중간에 꺼져도 파일이 깨지지 않는다.
@@ -101,8 +128,8 @@ func Set(path string, updates map[string]string) error {
 		if !slices.Contains(Keys, k) {
 			return fmt.Errorf("unknown setting %q (known: %s)", k, strings.Join(Keys, ", "))
 		}
-		if strings.ContainsAny(v, "\"'\r\n") {
-			return fmt.Errorf("%s: value must not contain quotes or line breaks", k)
+		if strings.ContainsAny(v, "'\r\n") {
+			return fmt.Errorf("%s: value must not contain single quotes or line breaks", k)
 		}
 		if slices.Contains(pathKeys, k) {
 			updates[k] = strings.ReplaceAll(v, `\`, "/")
@@ -174,7 +201,7 @@ func applyUpdates(old []byte, updates map[string]string) []byte {
 }
 
 func formatLine(k, v string) string {
-	if strings.ContainsAny(v, " #\t") {
+	if strings.ContainsAny(v, " #\t\"") {
 		return k + "='" + v + "'"
 	}
 	return k + "=" + v
@@ -225,4 +252,12 @@ DATA_DIR=
 LOG_DIR=
 
 MAX_UPLOAD_MB=4096
+
+# Auto tagging and auto adjust (see .env.example in the repository for details), e.g.
+#   AUTOTAG_ANALYZERS=builtin,claude
+#   AUTOADJUST=command
+#   AUTOADJUST_COMMAND=py C:/src/home/backend/tools/autoadjust/autoadjust.py
+#   AUTOADJUST_TEACHER=claude
+#   ANTHROPIC_API_KEY=...
+# Relative paths in commands start from this folder. Absolute paths are safest.
 `

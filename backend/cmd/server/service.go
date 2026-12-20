@@ -72,6 +72,9 @@ type program struct {
 }
 
 func (p *program) Start(s service.Service) error {
+	if err := prepareServiceEnv(p.configPath); err != nil {
+		return err
+	}
 	cfg, err := config.LoadFile(p.configPath)
 	if err != nil {
 		return err
@@ -96,6 +99,20 @@ func (p *program) Start(s service.Service) error {
 		}
 	}()
 	return nil
+}
+
+// prepareServiceEnv 는 설정 파일 값을 환경 변수로 올리고, 현재 폴더를 설정 파일 폴더로 바꾼다.
+// 서비스는 현재 폴더가 C:\Windows\System32 (systemd 는 /) 라서, 자동 태깅·보정 명령의 상대 경로가
+// 엉뚱한 곳을 가리키지 않게 설정 파일 폴더를 기준으로 삼는다.
+func prepareServiceEnv(configPath string) error {
+	abs, err := filepath.Abs(configPath)
+	if err != nil {
+		return err
+	}
+	if err := config.ExportFile(abs); err != nil {
+		return err
+	}
+	return os.Chdir(filepath.Dir(abs))
 }
 
 func (p *program) Stop(s service.Service) error {
