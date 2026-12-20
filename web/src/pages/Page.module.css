@@ -1,6 +1,6 @@
 /* 모든 화면이 쓰는 본문 틀. 넓은 화면에서도 왼쪽에 몰리지 않고 폭을 다 씁니다. */
 .page {
-  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0
+  padding: var(--page-top) max(var(--gutter), env(safe-area-inset-right)) 0
     max(var(--gutter), env(safe-area-inset-left));
 }
 
@@ -69,7 +69,7 @@
 }
 
 .subtitle {
-  margin-top: 0.15rem;
+  margin-top: 0.35rem;
   color: var(--text-soft);
   font-size: var(--step--1);
 }

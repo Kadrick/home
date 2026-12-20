@@ -38,7 +38,7 @@
 
 @media (min-width: 64rem) {
   .layout {
-    --stage-h: calc(100dvh - var(--toolbar-h) - 6rem);
+    --stage-h: calc(100dvh - var(--page-top) - var(--toolbar-h) - 6rem);
     grid-template-columns: minmax(0, 1fr) clamp(20rem, 22vw, 27rem);
     align-items: start;
     gap: clamp(1.25rem, 2vw, 2.5rem);
