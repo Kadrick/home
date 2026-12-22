@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -282,7 +281,8 @@ func (u *Updater) install(ctx context.Context, m Manifest) error {
 	st := state{Result: Result{Status: ResultPending, From: u.opt.Current.Version, To: m.Version, At: time.Now()}}
 	if u.opt.DB != nil {
 		st.DB = u.opt.DBPath
-		st.Snapshot = filepath.Join(filepath.Dir(u.opt.DBPath), "update", "before-update.db")
+		// media.db 로 시작하는 이름이라 매일 백업(internal/backup)에 겹쳐 들어가지 않는다.
+		st.Snapshot = u.opt.DBPath + ".before-update"
 		if err := snapshotDB(ctx, u.opt.DB, st.Snapshot); err != nil {
 			return fmt.Errorf("copy database before update: %w", err)
 		}

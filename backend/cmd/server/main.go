@@ -5,6 +5,7 @@
 //	home run [--config FILE]     서버 실행 (설정 파일, 서비스가 부르는 명령)
 //	home service install ...     서비스 등록 + 시작
 //	home config set KEY=VALUE    설정 바꾸기
+//	home backup run|status       매일 백업 (다른 PC 로)
 //
 // 자세한 사용법: home help, docs/deployment.md
 package main
@@ -35,6 +36,8 @@ Usage:
       --port N             Admin server port (default 8080)
       --no-copy            Run the service from this file instead of copying it to %s
       --no-firewall        Windows: do not add the firewall rule (home network + Tailscale only)
+      --role backup        Install on a spare PC that only receives daily backups from the media server
+      --backup-dir DIR     With --role backup: where to keep the backups, e.g. D:\HomeBackup (port 8091)
   home service uninstall        Stop and remove the service (media and data are kept)
   home service start|stop|restart|status
 
@@ -48,6 +51,14 @@ Usage:
   home storage migrate [--config FILE | --dotenv] [--delete-local]
                                 After switching to STORAGE=s3 or ftp: upload originals that are still in MEDIA_DIR
                                 (safe to run again; --delete-local frees the local copy once uploaded)
+
+  home backup run [--config FILE | --dotenv] [--full]
+                                Back up now: database snapshot + new originals to BACKUP_URL (the service does this daily)
+                                (--full checks every file on the backup PC instead of trusting the last run)
+  home backup status            Show the last backup
+  home backup token             Make a new BACKUP_TOKEN
+  home backup serve [--dir DIR] [--port N]
+                                Receive backups in this terminal (to try it out without installing)
 
   home version
 
@@ -73,6 +84,8 @@ func cli(args []string, d deps) int {
 		err = cmdConfig(args[1:], d)
 	case "storage":
 		err = cmdStorage(args[1:], d)
+	case "backup":
+		err = cmdBackup(args[1:], d)
 	case "version", "--version", "-v":
 		fmt.Fprintln(d.stdout, versionLine())
 	case "help", "--help", "-h":

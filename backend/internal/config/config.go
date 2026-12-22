@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -23,7 +24,14 @@ type Config struct {
 	DataDir        string // DATA_DIR: SQLite 등 서버 데이터 폴더 (절대 경로로 바뀜)
 	LogDir         string // LOG_DIR: 서비스로 실행할 때 로그 파일 폴더 (절대 경로로 바뀜)
 	MaxUploadBytes int64  // MAX_UPLOAD_MB: 업로드 요청 하나의 최대 크기
+	Role           string // ROLE: server(기본) | backup (다른 PC 의 백업을 받기만 하는 수신기)
 }
+
+// 역할 값.
+const (
+	RoleServer = "server"
+	RoleBackup = "backup"
+)
 
 // Load 는 현재 폴더의 .env 가 있으면 먼저 읽고(이미 있는 환경 변수가 우선),
 // 환경 변수에서 설정을 만든다.
@@ -83,7 +91,16 @@ func fromEnv(getenv func(string) string, base string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	role := strings.ToLower(strings.TrimSpace(getenv("ROLE")))
+	switch role {
+	case "":
+		role = RoleServer
+	case RoleServer, RoleBackup:
+	default:
+		return Config{}, fmt.Errorf("ROLE: %q must be server or backup", getenv("ROLE"))
+	}
 	return Config{
+		Role:           role,
 		BindAddr:       bindAddr,
 		Port:           port,
 		GalleryAddr:    galleryAddr,

@@ -208,6 +208,9 @@ func TestApplyInstallsAndRestarts(t *testing.T) {
 	if read(t, f.exe) != string(f.body) || read(t, sibling(f.exe, "old")) != "old" {
 		t.Error("executable was not swapped")
 	}
+	if _, err := os.Stat(f.dbPath + ".before-update"); err != nil {
+		t.Errorf("database copy: %v", err)
+	}
 	if err := f.u.Apply(); !errors.Is(err, ErrBusy) {
 		t.Errorf("second apply = %v, want ErrBusy", err)
 	}

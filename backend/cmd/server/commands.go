@@ -167,6 +167,8 @@ func cmdService(args []string, d deps) error {
 	port := fs.String("port", "", "")
 	noCopy := fs.Bool("no-copy", false, "")
 	noFirewall := fs.Bool("no-firewall", false, "")
+	role := fs.String("role", "", "")
+	backupDir := fs.String("backup-dir", "", "")
 	rest, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -184,6 +186,7 @@ func cmdService(args []string, d deps) error {
 		return serviceInstall(d, installOptions{
 			configPath: abs, mediaDir: *mediaDir, dataDir: *dataDir, port: *port,
 			copy: !*noCopy, firewall: !*noFirewall,
+			role: strings.ToLower(*role), backupDir: *backupDir,
 		})
 	case "uninstall":
 		svc, err := d.newService(abs, "")
@@ -239,6 +242,7 @@ func cmdService(args []string, d deps) error {
 type installOptions struct {
 	configPath, mediaDir, dataDir, port string
 	copy, firewall                      bool
+	role, backupDir                     string // --role backup: 다른 PC 의 백업을 받는 수신기로 설치
 }
 
 // serviceInstall 은 설정 파일을 만들거나 고치고, 실행 파일을 설치 위치로 복사한 뒤
@@ -265,6 +269,18 @@ func serviceInstall(d deps, o installOptions) error {
 		}
 		updates["SERVER_PORT"] = o.port
 	}
+	switch o.role {
+	case "", config.RoleServer:
+		if o.role != "" {
+			updates["ROLE"] = config.RoleServer
+		}
+	case config.RoleBackup:
+		if err := backupRoleUpdates(o, updates); err != nil {
+			return err
+		}
+	default:
+		return usageError{msg: fmt.Sprintf("--role: %q must be server or backup", o.role)}
+	}
 	// 파일이 없으면 기본 내용으로 만든다. 있으면 준 값만 바꾼다.
 	if err := config.Set(o.configPath, updates); err != nil {
 		return adminHint(err)
@@ -279,7 +295,11 @@ func serviceInstall(d deps, o installOptions) error {
 	if err != nil {
 		return err
 	}
-	for _, dir := range []string{cfg.MediaDir, cfg.DataDir, cfg.LogDir} {
+	dirs := []string{cfg.MediaDir, cfg.DataDir, cfg.LogDir}
+	if cfg.Role == config.RoleBackup {
+		dirs = []string{backupDirOf(o.configPath), cfg.LogDir}
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return adminHint(fmt.Errorf("create %s: %w", dir, err))
 		}
@@ -335,6 +355,10 @@ func serviceInstall(d deps, o installOptions) error {
 		return adminHint(err)
 	}
 
+	if cfg.Role == config.RoleBackup {
+		printBackupInstalled(d.stdout, o.configPath, cfg, target)
+		return nil
+	}
 	fmt.Fprintf(d.stdout, `Installed and started. It will start again after every reboot.
 
   Open:      http://localhost:%d

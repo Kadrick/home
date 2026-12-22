@@ -14,6 +14,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
+	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/db"
@@ -39,6 +40,9 @@ type runInfo struct {
 
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo) error {
+	if cfg.Role == config.RoleBackup {
+		return serveBackupReceiver(ctx, log, cfg)
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
@@ -49,6 +53,17 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		return err
 	}
 	defer conn.Close()
+
+	// 뒤에서 도는 일(백업, 자동 태깅 등)이 멈춘 뒤에 DB 를 닫는다. 웹에서 다시 시작하면 같은 프로세스에서
+	// 바로 새로 뜨므로, 앞 실행의 백업이 남아 있으면 잠금 때문에 새 백업이 "이미 실행 중"으로 끝난다.
+	ctx, stopBackground := context.WithCancel(ctx)
+	var bg background
+	defer func() {
+		stopBackground()
+		if !bg.wait(backgroundStopTimeout) {
+			log.Warn("background jobs did not stop in time")
+		}
+	}()
 
 	// 원본 사진을 둘 곳: 기본은 MEDIA_DIR, STORAGE=s3|ftp 면 원격 저장소 (썸네일·DB 는 이 PC 에 남는다).
 	stCfg, err := storage.ConfigFromEnv(os.Getenv)
@@ -64,7 +79,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		return err
 	}
 	// 저장소 PC·NAS 가 꺼져 있어도 서버는 뜬다 (갤러리 썸네일은 이 PC 에 있다). 대신 바로 알린다.
-	go func() {
+	bg.start(func() {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		if err := store.Check(cctx); err != nil {
@@ -74,10 +89,10 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 			return
 		}
 		log.Info("photo storage ready", "storage", store.Describe())
-	}()
+	})
 
 	// 예전에 올린 사진(또는 추출기가 바뀐 뒤)의 촬영 정보를 백그라운드로 채운다.
-	go func() {
+	bg.start(func() {
 		start := time.Now()
 		n, err := mediaSvc.BackfillMetadata(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -87,7 +102,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		if n > 0 {
 			log.Info("photo metadata backfilled", "count", n, "dur", time.Since(start).Round(time.Millisecond))
 		}
-	}()
+	})
 
 	gallerySvc, err := gallery.New(conn, mediaSvc, cfg.MediaDir, log)
 	if err != nil {
@@ -109,11 +124,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	})
 	if tagSvc.Enabled() {
 		log.Info("autotag enabled", "analyzer", tagSvc.AnalyzerName(), "min_confidence", tagCfg.MinConfidence)
-		go func() {
+		bg.start(func() {
 			if err := tagSvc.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				log.Error("autotag stopped", "err", err)
 			}
-		}()
+		})
 	}
 	web := webui.Handler(webui.Dist())
 
@@ -130,13 +145,32 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	}
 	autoAdj.Start(ctx)
 
+	// 매일 백업 (BACKUP_URL 등): 다른 PC(ROLE=backup 으로 띄운 home)로 DB 사본과 새 원본을 보낸다.
+	bkCfg, err := backup.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	var bkSched *backup.Scheduler
+	if bkCfg.Enabled() {
+		target, err := bkCfg.BuildTarget()
+		if err != nil {
+			return err
+		}
+		bkSched = backup.NewScheduler(&backup.Runner{
+			DB: conn, DataDir: cfg.DataDir, Source: backup.MediaSource{Media: mediaSvc},
+			Target: target, Keep: bkCfg.Keep, Log: log.With("component", "backup"),
+		}, bkCfg.Hour, bkCfg.Minute)
+		log.Info("backup enabled", "target", target.Describe(), "daily_at", bkCfg.Schedule(), "keep", bkCfg.Keep)
+		bg.start(func() { bkSched.Run(ctx) })
+	}
+
 	// main 의 새 빌드 확인과 웹에서 누르는 업데이트
 	updater := update.New(update.Options{
 		Context: ctx, Current: update.CurrentBuild(version),
 		Exe: run.update.exe, Boot: run.update.boot, Restart: run.update.restart,
 		DB: conn, DBPath: dbPath, Logger: log.With("component", "update"),
 	})
-	go updater.Run(ctx)
+	bg.start(func() { updater.Run(ctx) })
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
@@ -156,6 +190,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
 			},
+			Backup: backupAPI(bkSched),
 		}),
 		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -227,6 +262,20 @@ func publicHost(raw string) string {
 		return ""
 	}
 	return u.Hostname()
+}
+
+// backupAPI 는 백업이 꺼져 있을 때 nil 인터페이스를 돌려준다 (nil *Scheduler 를 넣지 않게).
+func backupAPI(s *backup.Scheduler) httpapi.BackupControl {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// serveBackupReceiver 는 ROLE=backup 일 때다: 미디어 서버 대신 백업 수신기만 띄운다.
+// 받는 쪽에 필요한 값은 BACKUP_DIR(받아 둘 폴더)과 BACKUP_TOKEN 뿐이다.
+func serveBackupReceiver(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	return backup.Serve(ctx, log, cfg.Addr(), os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_TOKEN"))
 }
 
 // shutdown 은 모든 서버를 멈춘다. 진행 중인 요청은 10초까지 기다리고, 그래도 남으면 연결을 끊는다.

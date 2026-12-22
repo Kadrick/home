@@ -130,12 +130,15 @@ home                           서버 실행 (현재 폴더 .env, 개발용)
 home run [--config FILE]       서버 실행 (서비스가 부르는 명령)
 home service install           설정 파일 만들기 + 실행 파일 복사 + 서비스 등록·시작 (다시 실행하면 업데이트)
     --media-dir DIR --data-dir DIR --port N --config FILE --no-copy --no-firewall
+    --role backup --backup-dir DIR (백업 받는 PC)
 home service uninstall         서비스 제거   (미디어·데이터·설정은 남김)
 home service start|stop|restart|status
 home config path|show          설정 파일 위치 / 지금 설정
 home config set KEY=VALUE...   설정 바꾸기 (검사 후 저장)
 home storage check             원본 저장소(STORAGE=local|s3|ftp) 연결·쓰기 확인  → docs/storage.md
 home storage migrate [--delete-local]   원격으로 바꾼 뒤 MEDIA_DIR 에 남은 원본 올리기
+home service install --role backup --backup-dir DIR   다른 PC 를 백업 받는 PC 로 설치  → docs/backup.md
+home backup run [--full] | status | token | serve      지금 백업 / 마지막 결과 / 토큰 만들기 / 시험용 받기
 home setup-url                 마법사 주소(토큰 포함) 출력   ← 마법사와 같이 추가 예정
 home version
 ```
@@ -164,7 +167,7 @@ Windows 서비스는 처음에는 `LocalSystem` 계정으로 실행해 어떤 �
 
 1. 새 실행 파일을 지금 파일 옆에 내려받고 크기와 SHA-256 을 확인합니다.
 2. 한 번 실행해서 이 PC 에서 도는 파일인지, 버전이 맞는지 봅니다.
-3. DB 사본을 `DATA_DIR/update/before-update.db` 에 만듭니다.
+3. DB 사본을 `DATA_DIR/media.db.before-update` 에 만듭니다.
 4. 지금 실행 파일을 `home.old.exe` 로 옮기고 새 파일을 그 자리에 놓은 뒤 다시 시작합니다.
    Windows 는 서비스 관리자가 10초 뒤에 다시 켜고, Linux·macOS 는 바로 바뀝니다.
 5. 새 버전이 포트를 열고 10초 동안 문제없이 돌면 끝입니다.
