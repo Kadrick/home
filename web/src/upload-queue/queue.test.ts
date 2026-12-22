@@ -38,6 +38,9 @@ function fakeApi() {
     tags: vi.fn(),
     createTag: vi.fn(),
     setLabels: vi.fn(),
+    updateStatus: vi.fn(),
+    checkUpdate: vi.fn(),
+    applyUpdate: vi.fn(),
     upload: (file, options = {}) =>
       new Promise<Media>((resolve, reject) => {
         pending.push({ file, options, resolve, reject })

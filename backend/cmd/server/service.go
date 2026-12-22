@@ -70,9 +70,20 @@ type program struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	closeLog func()
+	update   selfUpdate
 }
 
 func (p *program) Start(s service.Service) error {
+	// 방금 업데이트한 버전이면 잘 뜨는지 지켜본다. 설정을 읽기도 전에 실패해도 되돌릴 수 있게 맨 먼저 한다.
+	p.update.begin()
+	err := p.start()
+	if err != nil {
+		p.update.failed(err)
+	}
+	return err
+}
+
+func (p *program) start() error {
 	// 아래에서 현재 폴더를 옮기므로 상대 경로는 먼저 절대 경로로 바꾼다.
 	path, err := filepath.Abs(p.configPath)
 	if err != nil {
@@ -94,11 +105,12 @@ func (p *program) Start(s service.Service) error {
 	}
 	p.closeLog = closeLog
 	log.Info("starting", "version", version, "config", path)
+	p.update.log = log
 	for _, n := range notes {
 		log.Warn("command setting", "note", n)
 	}
 
-	sup := &supervisor{configPath: path, env: env, log: log, mode: "terminal", serve: serve}
+	sup := &supervisor{configPath: path, env: env, log: log, mode: "terminal", serve: serve, update: &p.update}
 	if !interactive {
 		sup.mode, sup.logPath = "service", filepath.Join(cfg.LogDir, logFileName)
 		if runtime.GOOS == "windows" {
@@ -107,12 +119,18 @@ func (p *program) Start(s service.Service) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
+	p.update.stop = cancel
 	p.done = make(chan struct{})
 	go func() {
 		defer close(p.done)
-		if err := sup.run(ctx, cfg); err != nil && ctx.Err() == nil {
+		err := sup.run(ctx, cfg)
+		if p.update.restarting.Load() {
+			p.update.relaunch()
+		}
+		if err != nil && ctx.Err() == nil {
 			// 포트가 이미 쓰이는 등 실행 중 실패: 프로세스를 끝내야 서비스 관리자가 다시 시작한다.
 			log.Error("server stopped", "err", err)
+			p.update.failed(err)
 			closeLog()
 			os.Exit(1)
 		}

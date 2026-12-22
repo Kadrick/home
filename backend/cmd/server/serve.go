@@ -23,6 +23,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
+	"github.com/Kadrick/home/backend/internal/update"
 	"github.com/Kadrick/home/backend/internal/webui"
 )
 
@@ -34,6 +35,7 @@ type runInfo struct {
 	restart     func()            // nil 이면 웹에서 다시 시작할 수 없다 (개발용)
 	lastRestart *httpapi.RestartResult
 	ready       func() // 포트를 모두 연 뒤 한 번 부른다
+	update      updateInfo
 }
 
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
@@ -45,7 +47,8 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		return fmt.Errorf("create data dir: %w", err)
 	}
 
-	conn, err := db.Open(ctx, filepath.Join(cfg.DataDir, "media.db"))
+	dbPath := filepath.Join(cfg.DataDir, "media.db")
+	conn, err := db.Open(ctx, dbPath)
 	if err != nil {
 		return err
 	}
@@ -161,6 +164,14 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		bg.start(func() { bkSched.Run(ctx) })
 	}
 
+	// main 의 새 빌드 확인과 웹에서 누르는 업데이트
+	updater := update.New(update.Options{
+		Context: ctx, Current: update.CurrentBuild(version),
+		Exe: run.update.exe, Boot: run.update.boot, Restart: run.update.restart,
+		DB: conn, DBPath: dbPath, Logger: log.With("component", "update"),
+	})
+	bg.start(func() { updater.Run(ctx) })
+
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
 		Addr: cfg.Addr(),
@@ -177,6 +188,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
+				Update: updater,
 			},
 			Backup: backupAPI(bkSched),
 		}),

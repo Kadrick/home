@@ -16,7 +16,7 @@ import (
 	"os"
 )
 
-// version 은 릴리스 빌드에서 -ldflags "-X main.version=v1.2.3" 으로 넣는다.
+// version 은 릴리스 빌드에서 -ldflags "-X main.version=build-12" 로 넣는다 (tools/release).
 var version = "dev"
 
 func main() {
@@ -87,7 +87,7 @@ func cli(args []string, d deps) int {
 	case "backup":
 		err = cmdBackup(args[1:], d)
 	case "version", "--version", "-v":
-		fmt.Fprintln(d.stdout, version)
+		fmt.Fprintln(d.stdout, versionLine())
 	case "help", "--help", "-h":
 		printUsage(d.stdout)
 	default:

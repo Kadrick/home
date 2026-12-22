@@ -100,4 +100,10 @@ describe('서버 화면', () => {
     renderApp(api, '/server')
     expect(await screen.findByRole('alert')).toHaveTextContent('새 버전으로 바꿔 주세요')
   })
+
+  it('상태 아래에 업데이트 카드가 있다', async () => {
+    renderApp(api, '/server')
+    expect(await screen.findByRole('heading', { name: '업데이트', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('새 버전이 있어요')).toBeInTheDocument()
+  })
 })

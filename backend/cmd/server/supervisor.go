@@ -28,6 +28,7 @@ type supervisor struct {
 	serve      func(context.Context, *slog.Logger, config.Config, runInfo) error
 	// portChanged 는 관리용 포트가 바뀐 채로 뜬 뒤 부른다 (Windows 방화벽). nil 이면 할 일이 없다.
 	portChanged func(port int) error
+	update      *selfUpdate // nil 이면 스스로 업데이트하지 않는다
 }
 
 func (s *supervisor) run(ctx context.Context, cfg config.Config) error {
@@ -50,6 +51,7 @@ func (s *supervisor) run(ctx context.Context, cfg config.Config) error {
 		err = s.serve(runCtx, s.log, cfg, runInfo{
 			mode: s.mode, logPath: s.logPath, settings: mgr, lastRestart: last,
 			restart: func() { requested.Store(true); stop() },
+			update:  s.update.info(),
 			ready: func() {
 				ready.Store(true)
 				if s.portChanged != nil && port != lastPort {
@@ -60,6 +62,7 @@ func (s *supervisor) run(ctx context.Context, cfg config.Config) error {
 					}()
 				}
 				lastPort = port
+				s.update.ready(ctx)
 			},
 		})
 		stop()
