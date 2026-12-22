@@ -1,0 +1,80 @@
+// 서버 상태·설정 API 모양 (backend/internal/httpapi/serverinfo.go, internal/settings).
+
+import type { MediaType } from './types'
+
+export interface ServerStatus {
+  version: string
+  /** service = OS 서비스, terminal = 터미널에서 home run, dev = 개발용 .env 실행 */
+  mode: 'service' | 'terminal' | 'dev'
+  os: string
+  arch: string
+  hostname: string
+  /** 서버 실행 파일 위치 */
+  executable: string
+  /** RFC 3339. 다시 시작하면 바뀝니다 */
+  startedAt: string
+  uptimeSeconds: number
+  memoryBytes: number
+  port: number
+  /** 0 이면 공개 갤러리 서버가 꺼져 있음 */
+  galleryPort: number
+  logPath?: string
+  media: { type: MediaType; count: number; bytes: number }[]
+  databaseBytes: number
+  /** 사진과 데이터 폴더가 같은 디스크면 한 줄 */
+  disks: ServerDisk[]
+  storage: { kind: 'local' | 's3' | 'ftp'; state: 'checking' | 'ok' | 'error' }
+  autotag: { enabled: boolean; analyzer: string; pending: number; failed: number }
+  autoAdjust: 'builtin' | 'command'
+  canRestart: boolean
+  lastRestart?: {
+    at: string
+    /** 새 설정으로 시작하지 못해 이전 설정으로 되돌렸음 */
+    rolledBack: boolean
+  }
+}
+
+export interface ServerDisk {
+  uses: ('media' | 'data')[]
+  path: string
+  total: number
+  free: number
+  error?: boolean
+}
+
+/** 웹에서 바꿀 수 있는 설정 키 (서버의 settings.Fields 와 같음) */
+export type SettingKey =
+  | 'SERVER_PORT'
+  | 'GALLERY_PORT'
+  | 'MAX_UPLOAD_MB'
+  | 'AUTOTAG_ANALYZERS'
+  | 'AUTOTAG_MIN_CONFIDENCE'
+  | 'AUTOADJUST'
+  | 'AUTOADJUST_PRIOR'
+  | 'AUTOADJUST_RETRAIN_EVERY'
+  | 'AUTOADJUST_TEACHER'
+
+export interface ServerSetting {
+  key: SettingKey
+  /** multi 는 쉼표로 나눈 여러 값, 하나도 없으면 "off" */
+  kind: 'int' | 'number' | 'choice' | 'multi'
+  value: string
+  default: string
+  min?: number
+  max?: number
+  options?: { value: string; blocked?: 'needs_command' | 'needs_api_key' }[]
+  /** 환경 변수로 정해져 있어 여기서 바꿀 수 없음 */
+  fixed: boolean
+  /** 저장했지만 아직 다시 시작하지 않음 */
+  pending: boolean
+}
+
+export interface ServerSettings {
+  /** false 면 개발용 실행이라 바꿀 수 없음 */
+  editable: boolean
+  configPath?: string
+  pending: boolean
+  items: ServerSetting[]
+}
+
+export type SettingValues = Partial<Record<SettingKey, string>>

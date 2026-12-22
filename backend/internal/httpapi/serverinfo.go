@@ -66,6 +66,7 @@ type serverStatus struct {
 	OS            string         `json:"os"`
 	Arch          string         `json:"arch"`
 	Hostname      string         `json:"hostname"`
+	Executable    string         `json:"executable"`
 	StartedAt     time.Time      `json:"startedAt"`
 	UptimeSeconds int64          `json:"uptimeSeconds"`
 	MemoryBytes   uint64         `json:"memoryBytes"`
@@ -119,9 +120,10 @@ func (a *serverAPI) status(w http.ResponseWriter, r *http.Request) {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	host, _ := os.Hostname()
+	exe, _ := os.Executable()
 	cfg := a.info.Config
 	st := serverStatus{
-		Version: a.info.Version, Mode: a.info.Mode, OS: runtime.GOOS, Arch: runtime.GOARCH, Hostname: host,
+		Version: a.info.Version, Mode: a.info.Mode, OS: runtime.GOOS, Arch: runtime.GOARCH, Hostname: host, Executable: exe,
 		StartedAt: a.info.StartedAt, UptimeSeconds: int64(time.Since(a.info.StartedAt).Seconds()),
 		MemoryBytes: mem.Sys - mem.HeapReleased,
 		Port:        cfg.Port, GalleryPort: cfg.GalleryPort, LogPath: a.info.LogPath,

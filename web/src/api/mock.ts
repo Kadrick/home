@@ -8,6 +8,7 @@ import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
 import { createMockCatalog } from './mockCatalog'
+import { createMockServer } from './mockServer'
 import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
@@ -466,6 +467,18 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         samples: 0,
       }
     },
+
+    ...createMockServer(
+      (signal) => delay(latency, signal),
+      () => {
+        const byType = new Map<Media['type'], { count: number; bytes: number }>()
+        for (const { media } of entries) {
+          const t = byType.get(media.type) ?? { count: 0, bytes: 0 }
+          byType.set(media.type, { count: t.count + 1, bytes: t.bytes + media.size })
+        }
+        return [...byType].map(([type, t]) => ({ type, ...t }))
+      },
+    ),
 
     async autoAdjustStatus(signal) {
       await delay(latency, signal)
