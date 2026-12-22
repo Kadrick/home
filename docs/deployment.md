@@ -174,7 +174,7 @@ Windows 서비스는 처음에는 `LocalSystem` 계정으로 실행해 어떤 �
 
 - 이 기능이 들어간 버전은 처음 한 번은 직접 설치해야 합니다 (`dev.cmd build` 후 `home service install`). 직접 빌드한 버전은 커밋 시각으로 새 버전인지 비교합니다.
 - 서비스(`home run`)로 실행할 때만 됩니다. 인자 없이 `home` 으로 띄운 개발용 서버는 새 버전 확인만 합니다.
-- 업데이트가 이 OS 에서 되는지 확인: `cd backend && go run ./tools/updatecheck` (Windows 는 관리자 터미널에서 `--service`). PR 마다 CI 가 Windows 서비스로도 돌립니다.
+- 업데이트가 이 OS 에서 되는지 확인: `cd backend && go run ./tools/updatecheck` (Windows 는 관리자 터미널에서 `--service`). PR 마다 CI 가 Windows 서비스와 Linux 에서 돌립니다 (macOS 는 서버로 쓰지 않아 CI 에서 뺐습니다).
 
 ## 릴리스 빌드
 

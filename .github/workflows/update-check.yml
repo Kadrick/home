@@ -25,7 +25,6 @@ jobs:
         include:
           - { name: Windows service, os: windows-latest, args: --service }
           - { name: Linux, os: ubuntu-latest, args: "" }
-          - { name: macOS, os: macos-latest, args: "" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
