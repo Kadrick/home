@@ -1,7 +1,7 @@
 name: dev-scripts
 
 # git clone 직후 dev.sh / dev.cmd 한 번으로 테스트 → 빌드 → 실행 확인이 되는지
-# 개발 PC(macOS), 서버(Windows), Linux 에서 모두 본다.
+# 서버(Windows)와 Linux 에서 본다. 서버를 macOS 로 쓰지 않으므로 macOS 는 검사하지 않는다.
 on:
   pull_request:
     paths:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
