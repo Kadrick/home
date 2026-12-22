@@ -102,21 +102,7 @@ func fromFileValues(path string, vals map[string]string, lookup func(string) (st
 // (LoadFile 과 같은 우선순위). 서비스로 실행할 때 Config 밖에서 환경 변수를 직접 읽는 설정
 // (AUTOTAG_*, AUTOADJUST*, Anthropic SDK 가 읽는 ANTHROPIC_API_KEY)과 서버가 띄우는 학습기·분석기
 // 프로그램도 home.env 값을 보게 하려고 쓴다.
-func ExportFile(path string) error {
-	vals, err := godotenv.Read(path)
-	if err != nil {
-		return fmt.Errorf("read config %s: %w", path, err)
-	}
-	for k, v := range vals {
-		if cur, ok := os.LookupEnv(k); ok && cur != "" {
-			continue
-		}
-		if err := os.Setenv(k, v); err != nil {
-			return fmt.Errorf("set %s: %w", k, err)
-		}
-	}
-	return nil
-}
+func ExportFile(path string) error { return new(Environment).Apply(path) }
 
 // Set 은 설정 파일의 값을 바꾼다. 파일이 없으면 기본 내용으로 새로 만든다.
 // 주석과 다른 줄은 그대로 두고, 바꾼 결과가 올바른 설정인지 확인한 뒤에만 저장한다.
@@ -168,6 +154,16 @@ func Set(path string, updates map[string]string) error {
 
 // Read 는 설정 파일의 값을 그대로 읽는다 (기본값은 채우지 않음).
 func Read(path string) (map[string]string, error) { return godotenv.Read(path) }
+
+// Restore 는 설정 파일을 예전 내용으로 되돌린다. 되돌리기 전 내용은 <파일>.failed 로 남긴다.
+func Restore(path string, content []byte) error {
+	if cur, err := os.ReadFile(path); err == nil {
+		if err := writeAtomic(path+".failed", cur); err != nil {
+			return err
+		}
+	}
+	return writeAtomic(path, content)
+}
 
 var lineKey = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=`)
 

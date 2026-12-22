@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -18,12 +20,23 @@ import (
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/webui"
 )
 
+// runInfo 는 이번 실행에 대해 serve 밖(서비스, 개발용 실행)에서만 아는 것이다.
+type runInfo struct {
+	mode        string            // service | terminal | dev (웹 화면 표시용)
+	logPath     string            // 서비스일 때 로그 파일
+	settings    *settings.Manager // nil 이면 웹에서 설정을 못 바꾼다 (개발용)
+	restart     func()            // nil 이면 웹에서 다시 시작할 수 없다 (개발용)
+	lastRestart *httpapi.RestartResult
+	ready       func() // 포트를 모두 연 뒤 한 번 부른다
+}
+
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
@@ -126,6 +139,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			Logger:         log,
 			WebUI:          web,
 			AutoAdjust:     autoAdj,
+			Server: &httpapi.ServerInfo{
+				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
+				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
+				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
+			},
 		}),
 		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -150,6 +168,22 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		})
 	}
 
+	// 포트를 모두 연 뒤에 시작한다. 하나라도 못 열면 여기서 끝나므로 반쯤 뜬 상태가 없다.
+	listeners := make([]net.Listener, 0, len(servers))
+	for _, srv := range servers {
+		l, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			for _, open := range listeners {
+				open.Close()
+			}
+			return err
+		}
+		listeners = append(listeners, l)
+	}
+	if run.ready != nil {
+		run.ready()
+	}
+
 	errc := make(chan error, len(servers))
 	for i, srv := range servers {
 		go func() {
@@ -160,7 +194,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			} else {
 				log.Info("public gallery server started", "addr", srv.Addr)
 			}
-			errc <- srv.ListenAndServe()
+			errc <- srv.Serve(listeners[i])
 		}()
 	}
 
@@ -174,7 +208,16 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return shutdown(servers)
 }
 
-// shutdown 은 모든 서버를 멈춘다 (진행 중인 요청은 10초까지 기다린다).
+// publicHost 는 PUBLIC_URL 에서 호스트 이름만 뗀다. 비었거나 잘못된 주소면 빈 문자열이다.
+func publicHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// shutdown 은 모든 서버를 멈춘다. 진행 중인 요청은 10초까지 기다리고, 그래도 남으면 연결을 끊는다.
 func shutdown(servers []*http.Server) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -182,6 +225,7 @@ func shutdown(servers []*http.Server) error {
 	for _, srv := range servers {
 		if err := srv.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, err)
+			srv.Close()
 		}
 	}
 	return errors.Join(errs...)

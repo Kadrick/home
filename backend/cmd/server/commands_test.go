@@ -352,7 +352,7 @@ func TestPrepareServiceEnv(t *testing.T) {
 	wd, _ := os.Getwd()
 	t.Cleanup(func() { os.Chdir(wd) })
 
-	if _, err := prepareServiceEnv(path); err != nil {
+	if _, err := prepareServiceEnv(&config.Environment{}, path); err != nil {
 		t.Fatal(err)
 	}
 	tagCfg, err := autotag.ConfigFromEnv(os.Getenv)
