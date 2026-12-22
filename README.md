@@ -61,7 +61,7 @@ cd home
 
 - 설정은 `backend/.env` 에서 읽습니다 ([.env.example](.env.example) 참고). 올린 파일은 `backend/media`, DB 는 `backend/data` 에 생기고 git 에는 올라가지 않습니다.
 - Windows 에서 `dev`(웹 개발 서버)를 켜 둔 채 다른 창에서 `run`/`build` 를 하면 `npm ci` 가 `node_modules` 파일 잠금으로 실패할 수 있습니다. 의존성이 바뀌었을 때만 `npm ci` 를 하므로 보통은 괜찮지만, 그럴 땐 `dev` 를 끄고 다시 실행하세요.
-- GitHub Actions(`.github/workflows/dev-scripts.yml`)가 macOS·Linux·Windows 에서 `check` 를 돌려 스크립트가 세 OS 에서 모두 되는지 확인합니다.
+- GitHub Actions(`.github/workflows/dev-scripts.yml`)가 Linux·Windows 에서 `check` 를 돌려 스크립트가 되는지 확인합니다. macOS 는 CI 에서 검사하지 않으니, 맥에서는 `./dev.sh check` 로 직접 확인하세요.
 - 웹·백엔드를 따로 다루는 자세한 방법은 [backend/README.md](backend/README.md) 를 참고하세요.
 
 ## 첫 번째 기능: 미디어 업로드 및 확인
