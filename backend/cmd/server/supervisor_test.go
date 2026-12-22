@@ -30,9 +30,10 @@ func runSupervisor(t *testing.T, serve func(n int, ctx context.Context, cfg conf
 	for _, k := range config.Keys {
 		t.Setenv(k, "")
 	}
+	dir := t.TempDir() // Windows 는 현재 폴더를 지울 수 없어서, 아래 Cleanup(먼저 실행됨)이 폴더를 옮긴 뒤 지우게 한다
 	wd, _ := os.Getwd()
 	t.Cleanup(func() { os.Chdir(wd) })
-	h := &superHarness{path: filepath.Join(t.TempDir(), config.FileName)}
+	h := &superHarness{path: filepath.Join(dir, config.FileName)}
 	writeConfig(t, h.path, "SERVER_PORT=8081\n")
 	ports := make(chan int, 4)
 	s := &supervisor{configPath: h.path, env: &config.Environment{}, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -138,9 +139,9 @@ func TestRestartOverHTTP(t *testing.T) {
 	for _, k := range config.Keys {
 		t.Setenv(k, "")
 	}
+	dir := t.TempDir() // Windows 는 현재 폴더를 지울 수 없어서, 아래 Cleanup(먼저 실행됨)이 폴더를 옮긴 뒤 지우게 한다
 	wd, _ := os.Getwd()
 	t.Cleanup(func() { os.Chdir(wd) })
-	dir := t.TempDir()
 	path := filepath.Join(dir, config.FileName)
 	p1, p2 := freePort(t), freePort(t)
 	writeConfig(t, path, "BIND_ADDR=127.0.0.1\nSERVER_PORT="+strconv.Itoa(p1)+"\n")
