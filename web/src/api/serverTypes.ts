@@ -34,6 +34,36 @@ export interface ServerStatus {
   }
 }
 
+/** GET /api/autotag */
+export interface AutotagStatus {
+  enabled: boolean
+  /** 켜진 분석기 이름 (예: builtin+command) */
+  analyzer: string
+  counts: Partial<Record<'pending' | 'done' | 'failed' | 'skipped', number>>
+  /** 실패한 사진이 있을 때 가장 최근 이유 */
+  lastError?: string
+  /** 예전 서버에는 없음 */
+  learning?: TagLearning
+}
+
+/** 직접 고친 자동 분류 태그를 배우는 상태 */
+export interface TagLearning {
+  /** 이 PC의 AI(command 분석기)가 켜져 있음 */
+  supported: boolean
+  training: boolean
+  /** 직접 단 태그와 지운 자동 태그 수 */
+  labels: number
+  learned?: {
+    labels: number
+    /** 기본 AI 보다 나아져서 쓰고 있는 태그 */
+    tags: string[]
+    trainedAt: string | null
+    /** 정답 일부를 숨기고 시험한 결과 (맞힌 수) */
+    metrics?: { tested: number; before: number; after: number }
+  }
+  error?: string
+}
+
 export interface ServerDisk {
   uses: ('media' | 'data')[]
   path: string

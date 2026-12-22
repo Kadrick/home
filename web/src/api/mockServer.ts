@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type AutotagStatus,
   type MediaApi,
   type ServerSetting,
   type ServerSettings,
@@ -12,7 +13,16 @@ const GB = 1024 ** 3
 export function createMockServer(
   wait: (signal?: AbortSignal) => Promise<void>,
   totals: () => ServerStatus['media'],
-): Pick<MediaApi, 'serverStatus' | 'serverSettings' | 'saveServerSettings' | 'restartServer'> {
+): Pick<
+  MediaApi,
+  | 'serverStatus'
+  | 'serverSettings'
+  | 'saveServerSettings'
+  | 'restartServer'
+  | 'autotagStatus'
+  | 'reanalyzeAll'
+  | 'trainAutotag'
+> {
   let startedAt = Date.now() - 3 * 86_400_000 - 5 * 3_600_000
   let lastRestart: ServerStatus['lastRestart']
   const item = (s: Omit<ServerSetting, 'default' | 'fixed' | 'pending'>): ServerSetting => ({
@@ -67,7 +77,42 @@ export function createMockServer(
     })
   }
 
+  // 미리보기에서는 이 PC의 AI가 켜져 있고 몇 번 배운 상태로 보여 줍니다.
+  const learning: NonNullable<AutotagStatus['learning']> = {
+    supported: true,
+    training: false,
+    labels: 46,
+    learned: {
+      labels: 38,
+      tags: ['cosplay', 'indoor', 'portrait'],
+      trainedAt: '2026-12-21T12:30:00Z',
+      metrics: { tested: 38, before: 9, after: 31 },
+    },
+  }
+
   return {
+    async autotagStatus(signal) {
+      await wait(signal)
+      return structuredClone({
+        enabled: true,
+        analyzer: 'builtin+command',
+        counts: { pending: 0, done: 120, failed: 0, skipped: 0 },
+        learning,
+      })
+    },
+    async reanalyzeAll() {
+      await wait()
+      return { queued: totals().find((m) => m.type === 'image')?.count ?? 0 }
+    },
+    async trainAutotag() {
+      await wait()
+      learning.learned = {
+        ...learning.learned!,
+        labels: learning.labels,
+        trainedAt: new Date().toISOString(),
+        metrics: { tested: 46, before: 11, after: 39 },
+      }
+    },
     async serverStatus(signal) {
       await wait(signal)
       return {

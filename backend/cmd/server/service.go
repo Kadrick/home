@@ -153,7 +153,8 @@ func prepareServiceEnv(env *config.Environment, configPath string) (notes []stri
 	if err := os.Chdir(filepath.Dir(abs)); err != nil {
 		return nil, err
 	}
-	return fixServiceCommands(exec.LookPath, pythonSearchDirs()), nil
+	notes = fixServiceCommands(exec.LookPath, pythonSearchDirs())
+	return append(notes, refreshAutotagTool(abs)...), nil
 }
 
 func (p *program) Stop(s service.Service) error {

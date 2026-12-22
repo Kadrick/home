@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -22,55 +23,98 @@ import (
 //	요청: {"id":1,"image":"/abs/path.jpg","vocabulary":[{"tag":"landscape","prompt":"...","hint":"..."}]}
 //	응답: {"id":1,"labels":[{"tag":"landscape","confidence":0.83}]}  또는  {"id":1,"error":"..."}
 //
+// 학습을 지원하는 프로그램은 직접 고친 태그도 배운다 (지원하지 않으면 error 로 답하면 된다):
+//
+//	요청: {"id":2,"op":"train","threshold":0.5,"vocabulary":[...],"samples":[{"image":"...","group":"...","tags":{"cosplay":1,"food":0}}]}
+//	요청: {"id":3,"op":"status"}
+//	응답: {"id":2,"learned":{"labels":42,"tags":["cosplay"],"trainedAt":"...","metrics":{"tested":42,"before":10,"after":35}}}
+//
 // 표준 오류는 서버 로그로 보낸다. 응답이 Timeout 안에 오지 않거나 프로세스가 죽으면
 // 프로세스를 끝내고 다음 요청 때 다시 띄운다.
 type Command struct {
 	Args    []string // 실행할 프로그램과 인자
 	Dir     string   // 작업 폴더 (비면 서버 폴더)
+	Env     []string // 더 넘길 환경 변수 (예: 학습 결과를 둘 위치)
 	Timeout time.Duration
 	Log     *slog.Logger
 
-	mu     sync.Mutex
-	proc   *exec.Cmd
-	stdin  io.WriteCloser
-	lines  chan string
-	nextID int64
+	mu    sync.Mutex
+	proc  *exec.Cmd
+	stdin io.WriteCloser
+	lines chan string
+	// lastErr 로 프로그램이 끝날 때 표준 오류의 마지막 줄이 한 번 온다.
+	lastErr chan string
+	nextID  int64
 }
 
 func (c *Command) Name() string { return "command" }
 
 type commandRequest struct {
 	ID         int64      `json:"id"`
-	Image      string     `json:"image"`
-	Vocabulary []Category `json:"vocabulary"`
+	Op         string     `json:"op,omitempty"` // 비면 분석, train = 학습, status = 학습 상태
+	Image      string     `json:"image,omitempty"`
+	Vocabulary []Category `json:"vocabulary,omitempty"`
+	Samples    []Sample   `json:"samples,omitempty"`
+	Threshold  float64    `json:"threshold,omitempty"`
 }
 
 type commandResponse struct {
-	ID     int64   `json:"id"`
-	Labels []Label `json:"labels"`
-	Error  string  `json:"error"`
+	ID      int64    `json:"id"`
+	Labels  []Label  `json:"labels"`
+	Learned *Learned `json:"learned"`
+	Error   string   `json:"error"`
 }
 
 func (c *Command) Analyze(ctx context.Context, img Image) ([]Label, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.start(); err != nil {
-		return nil, err
-	}
-	c.nextID++
-	req, err := json.Marshal(commandRequest{ID: c.nextID, Image: img.Path, Vocabulary: Vocabulary})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := c.stdin.Write(append(req, '\n')); err != nil {
-		c.stop()
-		return nil, fmt.Errorf("write request: %w", err)
-	}
-
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
 	}
+	resp, err := c.call(ctx, commandRequest{Image: img.Path, Vocabulary: Vocabulary}, timeout)
+	return resp.Labels, err
+}
+
+// LearnStatus 는 프로그램을 띄워 지난 학습 결과를 묻는다.
+func (c *Command) LearnStatus(ctx context.Context) (Learned, error) {
+	return c.learn(ctx, commandRequest{Op: "status"})
+}
+
+// Learn 은 직접 고친 태그를 배우게 한다.
+func (c *Command) Learn(ctx context.Context, samples []Sample, threshold float64) (Learned, error) {
+	return c.learn(ctx, commandRequest{Op: "train", Vocabulary: Vocabulary, Samples: samples, Threshold: threshold})
+}
+
+func (c *Command) learn(ctx context.Context, req commandRequest) (Learned, error) {
+	resp, err := c.call(ctx, req, learnTimeout)
+	if err != nil {
+		return Learned{}, err
+	}
+	if resp.Learned == nil {
+		return Learned{}, errors.New("this analyzer program does not support learning")
+	}
+	return *resp.Learned, nil
+}
+
+// call 은 요청 하나를 보내고 그 응답을 기다린다.
+func (c *Command) call(ctx context.Context, r commandRequest, timeout time.Duration) (commandResponse, error) {
+	var none commandResponse
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.start(); err != nil {
+		return none, err
+	}
+	c.nextID++
+	r.ID = c.nextID
+	req, err := json.Marshal(r)
+	if err != nil {
+		return none, err
+	}
+	if _, err := c.stdin.Write(append(req, '\n')); err != nil {
+		err = c.exitError(fmt.Errorf("write request: %w", err))
+		c.stop()
+		return none, err
+	}
+
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	for {
@@ -78,14 +122,15 @@ func (c *Command) Analyze(ctx context.Context, img Image) ([]Label, error) {
 		case <-ctx.Done():
 			// 응답이 늦게 와서 다음 요청과 섞이지 않도록 프로세스를 끝낸다.
 			c.stop()
-			return nil, ctx.Err()
+			return none, ctx.Err()
 		case <-timer.C:
 			c.stop()
-			return nil, fmt.Errorf("no response in %s", timeout)
+			return none, fmt.Errorf("no response in %s", timeout)
 		case line, ok := <-c.lines:
 			if !ok {
+				err := c.exitError(errors.New("analyzer process exited"))
 				c.stop()
-				return nil, errors.New("analyzer process exited")
+				return none, err
 			}
 			var resp commandResponse
 			if err := json.Unmarshal([]byte(line), &resp); err != nil {
@@ -97,11 +142,24 @@ func (c *Command) Analyze(ctx context.Context, img Image) ([]Label, error) {
 				continue // 예전 요청의 늦은 응답
 			}
 			if resp.Error != "" {
-				return nil, errors.New(resp.Error)
+				return none, errors.New(resp.Error)
 			}
-			return resp.Labels, nil
+			return resp, nil
 		}
 	}
+}
+
+// exitError 는 프로그램이 죽기 전에 표준 오류에 남긴 마지막 줄(Python 이면 오류 이름)을 붙인다.
+// 서버 로그를 열지 않아도 화면에서 이유를 볼 수 있게 하려는 것이다.
+func (c *Command) exitError(err error) error {
+	select {
+	case last := <-c.lastErr:
+		if last != "" {
+			return fmt.Errorf("%w: %s", err, truncate(last, 300))
+		}
+	case <-time.After(2 * time.Second):
+	}
+	return err
 }
 
 // start 는 프로세스가 없으면 띄운다. c.mu 를 잡은 상태에서 부른다.
@@ -114,6 +172,7 @@ func (c *Command) start() error {
 	}
 	cmd := exec.Command(c.Args[0], c.Args[1:]...)
 	cmd.Dir = c.Dir
+	cmd.Env = append(os.Environ(), c.Env...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -139,14 +198,20 @@ func (c *Command) start() error {
 		close(lines)
 	}()
 	log := c.logger()
+	lastErr := make(chan string, 1)
 	go func() {
+		last := ""
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
-			log.Info("autotag command", "stderr", truncate(sc.Text(), 500))
+			if t := strings.TrimSpace(sc.Text()); t != "" {
+				last = t
+				log.Info("autotag command", "stderr", truncate(t, 500))
+			}
 		}
+		lastErr <- last
 	}()
 	go cmd.Wait() //nolint:errcheck // 종료는 lines 가 닫히는 것으로 안다
-	c.proc, c.stdin, c.lines = cmd, stdin, lines
+	c.proc, c.stdin, c.lines, c.lastErr = cmd, stdin, lines, lastErr
 	log.Info("autotag command started", "cmd", strings.Join(c.Args, " "), "pid", cmd.Process.Pid)
 	return nil
 }

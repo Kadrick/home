@@ -25,7 +25,7 @@ type recordingSink struct {
 	err error
 }
 
-func (s *recordingSink) ApplyAutoTags(ctx context.Context, id string, labels []Label) error {
+func (s *recordingSink) ApplyAutoTags(ctx context.Context, id string, labels []Label, partial bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.got == nil {

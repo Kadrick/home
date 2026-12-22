@@ -190,7 +190,7 @@ func TestConfigFromEnv(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(c.Analyzers, []string{"builtin"}) || c.MinConfidence != 0.5 || c.Timeout != 3*time.Minute {
 		t.Fatalf("default: %+v %v", c, err)
 	}
-	if a := c.Build(nil); a == nil || a.Name() != "builtin" {
+	if a := c.Build(nil, ""); a == nil || a.Name() != "builtin" {
 		t.Fatalf("build default: %v", a)
 	}
 
@@ -201,12 +201,12 @@ func TestConfigFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := c.Build(nil); a.Name() != "builtin+command+claude" || c.MinConfidence != 0.3 || c.Timeout != 20*time.Second {
+	if a := c.Build(nil, ""); a.Name() != "builtin+command+claude" || c.MinConfidence != 0.3 || c.Timeout != 20*time.Second {
 		t.Fatalf("%+v %s", c, a.Name())
 	}
 
 	c, _ = ConfigFromEnv(env(map[string]string{"AUTOTAG_ANALYZERS": "off"}))
-	if c.Build(nil) != nil {
+	if c.Build(nil, "") != nil {
 		t.Fatal("off should disable")
 	}
 

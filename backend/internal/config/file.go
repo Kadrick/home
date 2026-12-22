@@ -77,6 +77,9 @@ func defaultDataBase(configPath string) string {
 	return filepath.Dir(configPath)
 }
 
+// DataBase 는 설정 파일을 쓰는 설치에서 따로 지정하지 않은 폴더(data, logs, autotag 등)가 생기는 곳이다.
+func DataBase(configPath string) string { return defaultDataBase(configPath) }
+
 // LoadFile 은 설정 파일에서 설정을 읽는다. 서비스로 실행할 때 쓴다.
 // 값 우선순위: 환경 변수 → 설정 파일 → 기본값.
 // 상대 경로와 경로 기본값(./media, ./data, ./logs)은 현재 폴더가 아니라 설정 파일 위치를 기준으로 한다

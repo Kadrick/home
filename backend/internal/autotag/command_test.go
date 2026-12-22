@@ -30,7 +30,13 @@ func fakeCommand(mode string) {
 		case mode == "slow":
 			time.Sleep(time.Hour)
 		case mode == "crash":
+			fmt.Fprintln(os.Stderr, "ModuleNotFoundError: No module named 'torch'")
 			os.Exit(3)
+		case req.Op == "train":
+			fmt.Printf(`{"id":%d,"learned":{"labels":%d,"tags":["%s"],"trainedAt":"2026-12-22T00:00:00Z"}}`+"\n",
+				req.ID, len(req.Samples), os.Getenv("AUTOTAG_MODEL_PATH"))
+		case req.Op == "status" && mode == "old":
+			fmt.Printf(`{"id":%d,"error":"KeyError: 'image'"}`+"\n", req.ID)
 		case strings.Contains(req.Image, "bad"):
 			fmt.Printf(`{"id":%d,"error":"cannot read image"}`+"\n", req.ID)
 		default:
@@ -88,7 +94,7 @@ func TestCommandTimeoutRestarts(t *testing.T) {
 
 func TestCommandCrash(t *testing.T) {
 	c := fakeCommandAnalyzer(t, "crash", 10*time.Second)
-	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil || !strings.Contains(err.Error(), "exited") {
+	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil || !strings.Contains(err.Error(), "No module named 'torch'") {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err == nil {
@@ -100,5 +106,18 @@ func TestCommandMissingProgram(t *testing.T) {
 	c := &Command{Args: []string{"/no/such/program"}}
 	if _, err := c.Analyze(context.Background(), Image{}); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestCommandLearn(t *testing.T) {
+	c := fakeCommandAnalyzer(t, "ok", 10*time.Second)
+	c.Env = []string{"AUTOTAG_MODEL_PATH=here"}
+	got, err := c.Learn(context.Background(), []Sample{{Image: "/x.jpg", Tags: map[string]int{"food": 0}}}, 0.5)
+	if err != nil || got.Labels != 1 || got.Tags[0] != "here" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	old := fakeCommandAnalyzer(t, "old", 10*time.Second)
+	if _, err := old.LearnStatus(context.Background()); err == nil {
+		t.Fatal("a program without learning should report an error")
 	}
 }

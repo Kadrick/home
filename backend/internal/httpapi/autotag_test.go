@@ -143,6 +143,48 @@ func TestAutotagDisabled(t *testing.T) {
 	}
 }
 
+func TestAutotagReanalyzeAllAndTrain(t *testing.T) {
+	srv := newAutotagServer(t, stubAnalyzer{})
+	upload(t, srv.URL, file{"a.jpg", photoWithSecret(t, 20, 20, "x")}, file{"b.txt", []byte("hi")})
+	post := func(path, origin string) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+path, nil)
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+	resp := post("/api/autotag/reanalyze", "")
+	var body struct {
+		Queued int `json:"queued"`
+	}
+	json.NewDecoder(resp.Body).Decode(&body)
+	if resp.StatusCode != http.StatusAccepted || body.Queued != 1 {
+		t.Fatalf("reanalyze all: %d %+v", resp.StatusCode, body)
+	}
+	if resp := post("/api/autotag/reanalyze", "https://evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross origin: %d", resp.StatusCode)
+	}
+	// 배우지 못하는 분석기
+	if resp := post("/api/autotag/train", ""); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("train without learner: %d", resp.StatusCode)
+	}
+	off := newAutotagServer(t, nil)
+	resp, err := http.Post(off.URL+"/api/autotag/reanalyze", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("reanalyze when disabled: %d", resp.StatusCode)
+	}
+}
+
 func upload(t *testing.T, base string, files ...file) []mediaJSON {
 	t.Helper()
 	body, ct := multipartBody(t, "files", files...)

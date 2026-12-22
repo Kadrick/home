@@ -208,6 +208,7 @@ func (s *server) setLabels(w http.ResponseWriter, r *http.Request) {
 		s.catalogError(w, r, err, "")
 		return
 	}
+	s.autotag.LabelsChanged()
 	m, ok := s.lookup(w, r)
 	if !ok {
 		return

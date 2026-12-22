@@ -20,6 +20,8 @@ type Label struct {
 	Tag        string  `json:"tag"`
 	Confidence float64 `json:"confidence"` // 0~1
 	Analyzer   string  `json:"analyzer"`   // 이 태그를 낸 분석기 이름
+	// Learned 는 사용자가 고친 태그로 배운 판단이라는 뜻이다. 다른 분석기의 결과보다 우선한다.
+	Learned bool `json:"learned,omitempty"`
 }
 
 // Analyzer 는 사진 분석 어댑터다. 새 AI(외부 API, 로컬 모델 등)는 이것만 구현하면 붙는다.
@@ -33,7 +35,8 @@ type Analyzer interface {
 // Closer 는 프로세스 같은 자원을 가진 분석기가 구현한다.
 type Closer interface{ Close() error }
 
-// Chain 은 여러 분석기를 차례로 돌려 결과를 합친다. 같은 태그는 confidence 가 높은 쪽을 쓴다.
+// Chain 은 여러 분석기를 차례로 돌려 결과를 합친다. 같은 태그는 사용자에게 배운(Learned) 결과를 먼저 쓰고,
+// 그런 것이 없으면 confidence 가 높은 쪽을 쓴다 (지운 자동 태그를 다른 분석기가 계속 붙이지 않게).
 // 일부가 실패해도 나머지 결과를 쓰고, 모두 실패했을 때만 오류를 돌려준다.
 type Chain []Analyzer
 
@@ -60,7 +63,7 @@ func (c Chain) Analyze(ctx context.Context, img Image) ([]Label, error) {
 			continue
 		}
 		for _, l := range clean(labels, a.Name()) {
-			if old, ok := best[l.Tag]; !ok || l.Confidence > old.Confidence {
+			if old, ok := best[l.Tag]; !ok || l.beats(old) {
 				best[l.Tag] = l
 			}
 		}
@@ -77,6 +80,13 @@ func (c Chain) Analyze(ctx context.Context, img Image) ([]Label, error) {
 		return out, &PartialError{Err: errors.Join(errs...)}
 	}
 	return out, nil
+}
+
+func (l Label) beats(old Label) bool {
+	if l.Learned != old.Learned {
+		return l.Learned
+	}
+	return l.Confidence > old.Confidence
 }
 
 // Close 는 자원을 가진 분석기를 모두 닫는다.

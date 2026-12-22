@@ -96,6 +96,105 @@ func (q *Queries) GetAnalysis(ctx context.Context, mediaID string) (MediaAnalysi
 	return i, err
 }
 
+const lastAnalysisError = `-- name: LastAnalysisError :one
+SELECT error FROM media_analysis
+WHERE status = 'failed'
+ORDER BY updated_at DESC
+LIMIT 1
+`
+
+func (q *Queries) LastAnalysisError(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, lastAnalysisError)
+	var error string
+	err := row.Scan(&error)
+	return error, err
+}
+
+const listAnalyzedSample = `-- name: ListAnalyzedSample :many
+SELECT a.media_id, CAST(COALESCE(m.source_id, m.id) AS TEXT) AS group_id
+FROM media_analysis a
+JOIN media m ON m.id = a.media_id
+WHERE a.status = 'done'
+ORDER BY substr(a.media_id, -12), a.media_id
+LIMIT ?
+`
+
+type ListAnalyzedSampleRow struct {
+	MediaID string
+	GroupID string
+}
+
+// A stable pseudo-random pick of analyzed photos (the tail of a UUIDv7 is random).
+func (q *Queries) ListAnalyzedSample(ctx context.Context, limit int64) ([]ListAnalyzedSampleRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAnalyzedSample, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnalyzedSampleRow
+	for rows.Next() {
+		var i ListAnalyzedSampleRow
+		if err := rows.Scan(&i.MediaID, &i.GroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTagFeedback = `-- name: ListTagFeedback :many
+SELECT mt.media_id, t.name AS tag, mt.source,
+       CAST(COALESCE(m.source_id, m.id) AS TEXT) AS group_id
+FROM media_tags mt
+JOIN tags t ON t.id = mt.tag_id
+JOIN media m ON m.id = mt.media_id
+WHERE t.kind = 'category' AND mt.source IN ('manual', 'rejected') AND m.type = 'image'
+ORDER BY mt.media_id, t.name
+`
+
+type ListTagFeedbackRow struct {
+	MediaID string
+	Tag     string
+	Source  string
+	GroupID string
+}
+
+// What the user said about category tags: manual = correct, rejected = wrong.
+// An edited copy shares the group of its original.
+func (q *Queries) ListTagFeedback(ctx context.Context) ([]ListTagFeedbackRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTagFeedback)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTagFeedbackRow
+	for rows.Next() {
+		var i ListTagFeedbackRow
+		if err := rows.Scan(
+			&i.MediaID,
+			&i.Tag,
+			&i.Source,
+			&i.GroupID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextPendingAnalysis = `-- name: NextPendingAnalysis :one
 SELECT media_id FROM media_analysis
 WHERE status = 'pending'
@@ -108,6 +207,22 @@ func (q *Queries) NextPendingAnalysis(ctx context.Context) (string, error) {
 	var media_id string
 	err := row.Scan(&media_id)
 	return media_id, err
+}
+
+const queueAllAnalysis = `-- name: QueueAllAnalysis :execrows
+INSERT INTO media_analysis (media_id, status, updated_at)
+SELECT m.id, 'pending', ? FROM media m
+WHERE m.type = 'image'
+ON CONFLICT (media_id) DO UPDATE SET status = 'pending', error = '', attempts = 0, updated_at = excluded.updated_at
+`
+
+// Every photo again, already analyzed ones included.
+func (q *Queries) QueueAllAnalysis(ctx context.Context, updatedAt string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, queueAllAnalysis, updatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const queueAnalysis = `-- name: QueueAnalysis :exec

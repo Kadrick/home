@@ -1,6 +1,6 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
-import type { ServerSettings, ServerStatus, SettingValues } from './serverTypes'
+import type { AutotagStatus, ServerSettings, ServerStatus, SettingValues } from './serverTypes'
 import type { UpdateStatus } from './updateTypes'
 
 export * from './serverTypes'
@@ -315,6 +315,12 @@ export interface MediaApi {
   saveServerSettings(values: SettingValues): Promise<ServerSettings>
   /** 다시 시작 예약. 답을 받은 뒤 서버가 잠깐 내려갑니다 */
   restartServer(): Promise<void>
+  /** 자동 태깅 진행과 학습 상태 (GET /api/autotag) */
+  autotagStatus(signal?: AbortSignal): Promise<AutotagStatus>
+  /** 모든 사진을 다시 분석. 바로 돌아오고 뒤에서 진행됩니다 */
+  reanalyzeAll(): Promise<{ queued: number }>
+  /** 직접 고친 태그를 지금 배우기. 진행은 autotagStatus 로 봅니다 */
+  trainAutotag(): Promise<void>
   /** 서버 버전과 업데이트 진행 상태 (GET /api/update, 관리용 서버만) */
   updateStatus(signal?: AbortSignal): Promise<UpdateStatus>
   /** 새 버전이 있는지 지금 확인 */
