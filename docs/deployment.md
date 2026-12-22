@@ -151,8 +151,34 @@ sh install.sh --media-dir /srv/media --port 8080 --unattended
 서비스 등록은 [kardianos/service](https://github.com/kardianos/service) 라이브러리로 Windows 서비스, systemd, launchd를 같은 코드로 처리합니다.
 Windows 서비스는 처음에는 `LocalSystem` 계정으로 실행해 어떤 폴더든 고를 수 있게 하고, 공개 전에 권한이 좁은 계정으로 바꾸는 것을 검토합니다.
 
+## 웹에서 업데이트
+
+관리용 서버의 **서버** 화면에 업데이트 카드가 있습니다. main 에 새 버전이 있으면 바뀐 내용과 **업데이트** 버튼이 보입니다.
+공개 갤러리 서버에는 이 화면도 API 도 없습니다.
+
+**새 버전은 어디서 오나**: backend/ 나 web/ 이 바뀐 커밋이 main 에 머지되면 [release.yml](../.github/workflows/release.yml)이
+테스트를 돌린 뒤 OS 별 실행 파일과 `update.json`(버전, 바뀐 내용, SHA-256)을 GitHub Release `build-N` 으로 올립니다.
+머지하고 빌드가 끝날 때까지 몇 분 걸립니다. 서버는 켜질 때와 6시간마다 확인하고, **새 버전 확인** 버튼으로 바로 볼 수도 있습니다.
+
+**버튼을 누르면**
+
+1. 새 실행 파일을 지금 파일 옆에 내려받고 크기와 SHA-256 을 확인합니다.
+2. 한 번 실행해서 이 PC 에서 도는 파일인지, 버전이 맞는지 봅니다.
+3. DB 사본을 `DATA_DIR/update/before-update.db` 에 만듭니다.
+4. 지금 실행 파일을 `home.old.exe` 로 옮기고 새 파일을 그 자리에 놓은 뒤 다시 시작합니다.
+   Windows 는 서비스 관리자가 10초 뒤에 다시 켜고, Linux·macOS 는 바로 바뀝니다.
+5. 새 버전이 포트를 열고 10초 동안 문제없이 돌면 끝입니다.
+
+1~3 에서 실패하면 아무것도 바뀌지 않고 서버는 계속 돕니다. 새 버전이 시작하지 못하거나 두 번 시작해도 5를 넘기지 못하면
+이전 실행 파일로 되돌립니다. 그 사이 새 버전이 DB 구조를 바꿨으면 DB 도 사본으로 되돌리고, 바뀐 DB 는 `media.db.failed-update` 로 남깁니다.
+
+- 이 기능이 들어간 버전은 처음 한 번은 직접 설치해야 합니다 (`dev.cmd build` 후 `home service install`). 직접 빌드한 버전은 커밋 시각으로 새 버전인지 비교합니다.
+- 서비스(`home run`)로 실행할 때만 됩니다. 인자 없이 `home` 으로 띄운 개발용 서버는 새 버전 확인만 합니다.
+- 업데이트가 이 OS 에서 되는지 확인: `cd backend && go run ./tools/updatecheck` (Windows 는 관리자 터미널에서 `--service`). PR 마다 CI 가 Windows 서비스로도 돌립니다.
+
 ## 릴리스 빌드
 
+main 의 `build-N` 릴리스는 위 업데이트용입니다. 아래는 설치 파일까지 만드는 정식 릴리스 계획입니다.
 `v1.2.3` 같은 태그를 올리면 GitHub Actions가 자동으로 만듭니다.
 
 1. 웹 빌드 (`web/` → `npm ci && npm run build`) → 백엔드에 내장
@@ -177,4 +203,4 @@ Windows 서비스는 처음에는 `LocalSystem` 계정으로 실행해 어떤 �
 
 - Homebrew tap 저장소(`Kadrick/homebrew-tap`) 만들기: 5단계에서 필요. 사용자가 직접 만들어야 합니다.
 - ffmpeg: 트랜스코딩을 붙일 때 설치 파일에 포함할지, 따로 설치하게 할지
-- 자동 업데이트: 지금은 설치 파일·스크립트를 다시 실행하는 방식. 설정 페이지에 "새 버전 있음" 알림 정도는 나중에 검토
+- 사람이 누르지 않아도 새벽에 스스로 업데이트하게 할지. 지금은 버튼을 눌러야 합니다

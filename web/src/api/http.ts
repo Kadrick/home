@@ -22,6 +22,7 @@ import {
   type SiteInfo,
   type ServerSettings,
   type ServerStatus,
+  type UpdateStatus,
   type UploadOptions,
 } from './types'
 
@@ -162,6 +163,9 @@ export const httpApi: MediaApi = {
   serverSettings: (signal) => request<ServerSettings>('/settings', { signal }),
   saveServerSettings: (values) => sendJSON<ServerSettings>('PUT', '/settings', { values }),
   restartServer: () => request<void>('/server/restart', { method: 'POST' }),
+  updateStatus: (signal) => request<UpdateStatus>('/update', { signal }),
+  checkUpdate: () => request<UpdateStatus>('/update/check', { method: 'POST' }),
+  applyUpdate: () => request<UpdateStatus>('/update/apply', { method: 'POST' }),
 }
 
 function sendJSON<T>(method: string, path: string, body: unknown): Promise<T> {

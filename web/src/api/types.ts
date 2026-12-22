@@ -1,8 +1,10 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
 import type { ServerSettings, ServerStatus, SettingValues } from './serverTypes'
+import type { UpdateStatus } from './updateTypes'
 
 export * from './serverTypes'
+export * from './updateTypes'
 
 export type MediaType = 'video' | 'image' | 'audio' | 'other'
 
@@ -313,6 +315,12 @@ export interface MediaApi {
   saveServerSettings(values: SettingValues): Promise<ServerSettings>
   /** 다시 시작 예약. 답을 받은 뒤 서버가 잠깐 내려갑니다 */
   restartServer(): Promise<void>
+  /** 서버 버전과 업데이트 진행 상태 (GET /api/update, 관리용 서버만) */
+  updateStatus(signal?: AbortSignal): Promise<UpdateStatus>
+  /** 새 버전이 있는지 지금 확인 */
+  checkUpdate(): Promise<UpdateStatus>
+  /** 업데이트 시작. 바로 돌아오고, 진행은 updateStatus 로 봅니다 */
+  applyUpdate(): Promise<UpdateStatus>
 }
 
 export class ApiError extends Error {

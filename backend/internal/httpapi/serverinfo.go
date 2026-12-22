@@ -19,6 +19,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/sysinfo"
+	"github.com/Kadrick/home/backend/internal/update"
 )
 
 // ServerInfo 는 웹 "서버" 화면(상태, 설정, 다시 시작)에 필요한 것이다.
@@ -35,6 +36,8 @@ type ServerInfo struct {
 	// Restart 는 다시 시작을 예약하고 바로 돌아온다. nil 이면 지원하지 않는다.
 	Restart     func()
 	LastRestart *RestartResult
+	// Update 는 새 버전 확인과 업데이트. nil 이면 /api/update 가 없다.
+	Update *update.Updater
 }
 
 // RestartResult 는 웹에서 시킨 마지막 다시 시작의 결과다.
@@ -58,6 +61,9 @@ func (a *serverAPI) routes(r chi.Router) {
 		r.Put("/settings", a.putSettings)
 		r.Post("/server/restart", a.restart)
 	})
+	if a.info.Update != nil {
+		r.Route("/update", updateAPI{a.info.Update, a.info.PublicHost}.routes)
+	}
 }
 
 type serverStatus struct {

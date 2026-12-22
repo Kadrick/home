@@ -1,6 +1,7 @@
 // 서버 없이 화면을 확인하기 위한 브라우저 안 목업 API.
 // npm run dev:mock 또는 미리보기 빌드에서만 쓰입니다. 새로고침하면 처음 상태로 돌아갑니다.
 
+import { createMockUpdater } from './mockUpdate'
 import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
 import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
@@ -227,6 +228,8 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 
   const find = (id: string) => entries.find((e) => e.media.id === id)
 
+  const updater = createMockUpdater()
+
   // 자동 보정 학습 상태. 목업은 학습기와 Claude 가 켜져 있는 것처럼 보여 줍니다.
   const learner: AutoAdjustStatus = {
     mode: 'command',
@@ -439,6 +442,19 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       const entry = mustFind(id)
       catalog.setLabels(id, input)
       return catalog.decorate(entry.media)
+    },
+
+    async updateStatus() {
+      await delay(latency)
+      return updater.status()
+    },
+    async checkUpdate() {
+      await delay(latency * 2)
+      return updater.check()
+    },
+    async applyUpdate() {
+      await delay(latency)
+      return updater.apply()
     },
 
     async health() {

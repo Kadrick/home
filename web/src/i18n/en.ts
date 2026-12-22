@@ -41,6 +41,37 @@ export const en: Messages = {
   'theme.light': 'Light',
   'theme.dark': 'Dark',
 
+  'update.title': 'Updates',
+  'update.current': 'Current version',
+  'update.localBuild': 'Built locally',
+  'update.available': 'A new version is available',
+  'update.upToDate': 'You have the latest version.',
+  'update.neverChecked': 'Not checked for a new version yet.',
+  'update.checked': 'Checked {when}.',
+  'update.checkFailed':
+    'Could not check for a new version. Check the server’s internet connection.',
+  'update.check': 'Check for updates',
+  'update.checking': 'Checking',
+  'update.apply': 'Update',
+  'update.changes': 'What changed',
+  'update.moreChanges': 'and {n} more',
+  'update.unsupported':
+    'Only a server installed as a service can update itself here. This one is running in development mode.',
+  'update.uploading': 'Files are still uploading. You can update once they finish.',
+  'update.confirmTitle': 'Update to {version}?',
+  'update.confirmDesc':
+    'The server restarts and is unavailable for about a minute. Uploads from other devices will be cut off, so let them finish first. If the new version does not start, the previous one is restored.',
+  'update.downloading': 'Downloading the new version',
+  'update.installing': 'Installing the new version',
+  'update.restarting': 'Restarting the server',
+  'update.verifying': 'Checking that the new version works',
+  'update.slow':
+    'The server is not responding yet. If this does not change in a few minutes, check that the server PC is on.',
+  'update.failed': 'The update failed. The server is still running the current version.',
+  'update.rolledBack': '{version} did not start, so the previous version was restored.',
+  'update.reason': 'Reason: {error}',
+  'update.done': 'Updated to {version}.',
+
   'type.video': 'Video',
   'type.image': 'Photo',
   'type.audio': 'Audio',

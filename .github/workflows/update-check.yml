@@ -1,0 +1,40 @@
+name: update-check
+
+# 웹 업데이트를 실제로 해 본다: 서비스 설치 → 새 버전으로 바꾸고 다시 시작 → 고장 난 버전이면 되돌리기.
+# 서버는 집의 Windows PC 에서 서비스로 돌기 때문에 Windows 서비스로도 확인한다.
+on:
+  pull_request:
+    paths:
+      - "backend/cmd/server/**"
+      - "backend/internal/update/**"
+      - "backend/internal/db/db.go"
+      - "backend/tools/release/**"
+      - "backend/tools/updatecheck/**"
+      - "backend/go.mod"
+      - ".github/workflows/update-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: update (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows service, os: windows-latest, args: --service }
+          - { name: Linux, os: ubuntu-latest, args: "" }
+          - { name: macOS, os: macos-latest, args: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go run ./tools/updatecheck ${{ matrix.args }}
