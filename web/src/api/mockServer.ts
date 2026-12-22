@@ -1,0 +1,132 @@
+import {
+  ApiError,
+  type MediaApi,
+  type ServerSetting,
+  type ServerSettings,
+  type ServerStatus,
+} from './types'
+
+const GB = 1024 ** 3
+
+/** 목업 서버의 상태·설정. 저장한 값은 다시 시작해야 적용되는 것까지 흉내 냅니다. */
+export function createMockServer(
+  wait: (signal?: AbortSignal) => Promise<void>,
+  totals: () => ServerStatus['media'],
+): Pick<MediaApi, 'serverStatus' | 'serverSettings' | 'saveServerSettings' | 'restartServer'> {
+  let startedAt = Date.now() - 3 * 86_400_000 - 5 * 3_600_000
+  let lastRestart: ServerStatus['lastRestart']
+  const item = (s: Omit<ServerSetting, 'default' | 'fixed' | 'pending'>): ServerSetting => ({
+    ...s,
+    default: s.value,
+    fixed: false,
+    pending: false,
+  })
+  const items: ServerSetting[] = [
+    item({ key: 'SERVER_PORT', kind: 'int', value: '8080', min: 1, max: 65535 }),
+    item({ key: 'GALLERY_PORT', kind: 'int', value: '0', min: 0, max: 65535 }),
+    item({ key: 'MAX_UPLOAD_MB', kind: 'int', value: '4096', min: 1, max: 1048576 }),
+    item({
+      key: 'AUTOTAG_ANALYZERS',
+      kind: 'multi',
+      value: 'builtin',
+      options: [
+        { value: 'builtin' },
+        { value: 'command', blocked: 'needs_command' },
+        { value: 'claude' },
+      ],
+    }),
+    item({ key: 'AUTOTAG_MIN_CONFIDENCE', kind: 'number', value: '0.5', min: 0, max: 1 }),
+    item({
+      key: 'AUTOADJUST',
+      kind: 'choice',
+      value: 'command',
+      options: [{ value: 'builtin' }, { value: 'command' }],
+    }),
+    item({
+      key: 'AUTOADJUST_PRIOR',
+      kind: 'choice',
+      value: '',
+      options: [{ value: '' }, { value: 'skin-bright' }],
+    }),
+    item({ key: 'AUTOADJUST_RETRAIN_EVERY', kind: 'int', value: '5', min: 1, max: 1000 }),
+    item({
+      key: 'AUTOADJUST_TEACHER',
+      kind: 'choice',
+      value: 'claude',
+      options: [{ value: '' }, { value: 'claude' }],
+    }),
+  ]
+  const running = new Map(items.map((i) => [i.key, i.value]))
+  const settings = (): ServerSettings => {
+    for (const i of items) i.pending = i.value !== running.get(i.key)
+    return structuredClone({
+      editable: true,
+      configPath: 'C:\\ProgramData\\HomeMedia\\home.env',
+      pending: items.some((i) => i.pending),
+      items,
+    })
+  }
+
+  return {
+    async serverStatus(signal) {
+      await wait(signal)
+      return {
+        version: 'v0.1.0',
+        mode: 'service',
+        os: 'windows',
+        arch: 'amd64',
+        hostname: 'HOME-PC',
+        executable: 'C:\\Program Files\\HomeMedia\\home.exe',
+        startedAt: new Date(startedAt).toISOString(),
+        uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+        memoryBytes: 148 * 1024 ** 2,
+        port: Number(running.get('SERVER_PORT')),
+        galleryPort: Number(running.get('GALLERY_PORT')),
+        logPath: 'C:\\ProgramData\\HomeMedia\\logs\\server.log',
+        media: totals(),
+        databaseBytes: 3.4 * 1024 ** 2,
+        disks: [
+          { uses: ['media'], path: 'D:\\media', total: 1863 * GB, free: 1204 * GB },
+          {
+            uses: ['data'],
+            path: 'C:\\ProgramData\\HomeMedia\\data',
+            total: 476 * GB,
+            free: 38 * GB,
+          },
+        ],
+        storage: { kind: 'local', state: 'ok' },
+        autotag: {
+          enabled: running.get('AUTOTAG_ANALYZERS') !== 'off',
+          analyzer: running.get('AUTOTAG_ANALYZERS')!.replace(',', '+'),
+          pending: 0,
+          failed: 0,
+        },
+        autoAdjust: running.get('AUTOADJUST') as 'builtin' | 'command',
+        canRestart: true,
+        lastRestart,
+      }
+    },
+    async serverSettings(signal) {
+      await wait(signal)
+      return settings()
+    },
+    async saveServerSettings(values) {
+      await wait()
+      const server = values.SERVER_PORT ?? items[0].value
+      if ((values.GALLERY_PORT ?? items[1].value) === server) {
+        throw new ApiError(422, 'invalid_setting', '두 포트가 같습니다', 'GALLERY_PORT')
+      }
+      if (values.SERVER_PORT === '80') {
+        throw new ApiError(409, 'port_in_use', '포트 80 을 열 수 없습니다', 'SERVER_PORT')
+      }
+      for (const i of items) i.value = values[i.key] ?? i.value
+      return settings()
+    },
+    async restartServer() {
+      await wait()
+      for (const i of items) running.set(i.key, i.value)
+      startedAt = Date.now()
+      lastRestart = { at: new Date(startedAt).toISOString(), rolledBack: false }
+    },
+  }
+}

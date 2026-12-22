@@ -1,5 +1,9 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
+import type { ServerSettings, ServerStatus, SettingValues } from './serverTypes'
+
+export * from './serverTypes'
+
 export type MediaType = 'video' | 'image' | 'audio' | 'other'
 
 export interface Media {
@@ -301,17 +305,28 @@ export interface MediaApi {
   createTag(input: TagInput): Promise<Tag>
   /** 사진의 캡션·모델·태그를 통째로 바꾸고 바뀐 미디어를 돌려줍니다 */
   setLabels(id: string, input: LabelsInput): Promise<Media>
+  /** 서버 상태 (GET /api/server). 예전 서버면 404 */
+  serverStatus(signal?: AbortSignal): Promise<ServerStatus>
+  /** 웹에서 바꿀 수 있는 설정 (GET /api/settings) */
+  serverSettings(signal?: AbortSignal): Promise<ServerSettings>
+  /** 설정 저장. 다시 시작해야 적용됩니다. 틀린 값이면 ApiError.field 에 키가 들어 있습니다 */
+  saveServerSettings(values: SettingValues): Promise<ServerSettings>
+  /** 다시 시작 예약. 답을 받은 뒤 서버가 잠깐 내려갑니다 */
+  restartServer(): Promise<void>
 }
 
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** 설정 저장에서 틀린 칸의 키 */
+  readonly field?: string
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, field?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.field = field
   }
 }
 

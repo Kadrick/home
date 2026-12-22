@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"syscall"
@@ -72,30 +73,44 @@ type program struct {
 }
 
 func (p *program) Start(s service.Service) error {
-	notes, err := prepareServiceEnv(p.configPath)
+	// 아래에서 현재 폴더를 옮기므로 상대 경로는 먼저 절대 경로로 바꾼다.
+	path, err := filepath.Abs(p.configPath)
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadFile(p.configPath)
+	env := &config.Environment{}
+	notes, err := prepareServiceEnv(env, path)
 	if err != nil {
 		return err
 	}
-	log, closeLog, err := newLogger(cfg.LogDir, service.Interactive())
+	cfg, err := config.LoadFile(path)
+	if err != nil {
+		return err
+	}
+	interactive := service.Interactive()
+	log, closeLog, err := newLogger(cfg.LogDir, interactive)
 	if err != nil {
 		return err
 	}
 	p.closeLog = closeLog
-	log.Info("starting", "version", version, "config", p.configPath)
+	log.Info("starting", "version", version, "config", path)
 	for _, n := range notes {
 		log.Warn("command setting", "note", n)
 	}
 
+	sup := &supervisor{configPath: path, env: env, log: log, mode: "terminal", serve: serve}
+	if !interactive {
+		sup.mode, sup.logPath = "service", filepath.Join(cfg.LogDir, logFileName)
+		if runtime.GOOS == "windows" {
+			sup.portChanged = windowsFirewallPort
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	p.done = make(chan struct{})
 	go func() {
 		defer close(p.done)
-		if err := serve(ctx, log, cfg); err != nil && ctx.Err() == nil {
+		if err := sup.run(ctx, cfg); err != nil && ctx.Err() == nil {
 			// 포트가 이미 쓰이는 등 실행 중 실패: 프로세스를 끝내야 서비스 관리자가 다시 시작한다.
 			log.Error("server stopped", "err", err)
 			closeLog()
@@ -109,12 +124,12 @@ func (p *program) Start(s service.Service) error {
 // 서비스는 현재 폴더가 C:\Windows\System32 (systemd 는 /) 라서, 자동 태깅·보정 명령의 상대 경로가
 // 엉뚱한 곳을 가리키지 않게 설정 파일 폴더를 기준으로 삼는다.
 // 명령의 프로그램을 서비스 계정이 못 찾으면 Python 설치 위치에서 찾아 바꾸고, 그 내용을 notes 로 돌려준다.
-func prepareServiceEnv(configPath string) (notes []string, err error) {
+func prepareServiceEnv(env *config.Environment, configPath string) (notes []string, err error) {
 	abs, err := filepath.Abs(configPath)
 	if err != nil {
 		return nil, err
 	}
-	if err := config.ExportFile(abs); err != nil {
+	if err := env.Apply(abs); err != nil {
 		return nil, err
 	}
 	if err := os.Chdir(filepath.Dir(abs)); err != nil {
@@ -147,7 +162,7 @@ func runDev() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(ctx, log, cfg); err != nil {
+	if err := serve(ctx, log, cfg, runInfo{mode: "dev"}); err != nil {
 		log.Error("server stopped", "err", err)
 		return 1
 	}
@@ -191,6 +206,18 @@ Get-NetFirewallRule -DisplayName '%[1]s' -ErrorAction SilentlyContinue | Remove-
 New-NetFirewallRule -DisplayName '%[1]s' -Description 'Home media server: allow LAN and Tailscale only' -Direction Inbound -Action Allow -Protocol TCP -LocalPort %[2]s -RemoteAddress @('LocalSubnet','100.64.0.0/10') -Profile Any | Out-Null`,
 			firewallRuleName, strconv.Itoa(port))
 	}
+	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, out)
+	}
+	return nil
+}
+
+// windowsFirewallPort 는 웹에서 포트를 바꿨을 때 이미 있는 방화벽 규칙의 포트만 고친다.
+// 규칙 없이 설치했으면(--no-firewall) 새로 만들지 않는다.
+func windowsFirewallPort(port int) error {
+	script := fmt.Sprintf(`$ErrorActionPreference='Stop'
+Get-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Set-NetFirewallRule -Protocol TCP -LocalPort %d`, firewallRuleName, port)
 	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%w: %s", err, out)

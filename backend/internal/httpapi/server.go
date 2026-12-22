@@ -29,6 +29,8 @@ type Options struct {
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
 	// AutoAdjust 는 편집 화면의 자동 보정 추천. nil 이면 자동 레벨만 쓴다.
 	AutoAdjust *autoadjust.Service
+	// Server 는 웹의 서버 상태·설정 화면. nil 이면 그 API 가 없다.
+	Server *ServerInfo
 	// Backup 은 매일 백업 상태·지금 백업하기. nil 이면 백업이 꺼져 있다.
 	Backup BackupControl
 }
@@ -125,6 +127,9 @@ func New(opt Options) http.Handler {
 			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
 		r.Get("/autotag", s.autotagInfo)
+		if opt.Server != nil {
+			(&serverAPI{server: s, info: *opt.Server}).routes(r)
+		}
 		r.Get("/backup", s.backupStatus)
 		r.Post("/backup/run", s.runBackup)
 		r.Route("/recommendations", func(r chi.Router) {

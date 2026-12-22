@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,12 +21,23 @@ import (
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
 	"github.com/Kadrick/home/backend/internal/media"
+	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/webui"
 )
 
+// runInfo 는 이번 실행에 대해 serve 밖(서비스, 개발용 실행)에서만 아는 것이다.
+type runInfo struct {
+	mode        string            // service | terminal | dev (웹 화면 표시용)
+	logPath     string            // 서비스일 때 로그 파일
+	settings    *settings.Manager // nil 이면 웹에서 설정을 못 바꾼다 (개발용)
+	restart     func()            // nil 이면 웹에서 다시 시작할 수 없다 (개발용)
+	lastRestart *httpapi.RestartResult
+	ready       func() // 포트를 모두 연 뒤 한 번 부른다
+}
+
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo) error {
 	if cfg.Role == config.RoleBackup {
 		return serveBackupReceiver(ctx, log, cfg)
 	}
@@ -37,6 +50,17 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return err
 	}
 	defer conn.Close()
+
+	// 뒤에서 도는 일(백업, 자동 태깅 등)이 멈춘 뒤에 DB 를 닫는다. 웹에서 다시 시작하면 같은 프로세스에서
+	// 바로 새로 뜨므로, 앞 실행의 백업이 남아 있으면 잠금 때문에 새 백업이 "이미 실행 중"으로 끝난다.
+	ctx, stopBackground := context.WithCancel(ctx)
+	var bg background
+	defer func() {
+		stopBackground()
+		if !bg.wait(backgroundStopTimeout) {
+			log.Warn("background jobs did not stop in time")
+		}
+	}()
 
 	// 원본 사진을 둘 곳: 기본은 MEDIA_DIR, STORAGE=s3|ftp 면 원격 저장소 (썸네일·DB 는 이 PC 에 남는다).
 	stCfg, err := storage.ConfigFromEnv(os.Getenv)
@@ -52,7 +76,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return err
 	}
 	// 저장소 PC·NAS 가 꺼져 있어도 서버는 뜬다 (갤러리 썸네일은 이 PC 에 있다). 대신 바로 알린다.
-	go func() {
+	bg.start(func() {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		if err := store.Check(cctx); err != nil {
@@ -62,10 +86,10 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			return
 		}
 		log.Info("photo storage ready", "storage", store.Describe())
-	}()
+	})
 
 	// 예전에 올린 사진(또는 추출기가 바뀐 뒤)의 촬영 정보를 백그라운드로 채운다.
-	go func() {
+	bg.start(func() {
 		start := time.Now()
 		n, err := mediaSvc.BackfillMetadata(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -75,7 +99,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		if n > 0 {
 			log.Info("photo metadata backfilled", "count", n, "dur", time.Since(start).Round(time.Millisecond))
 		}
-	}()
+	})
 
 	gallerySvc, err := gallery.New(conn, mediaSvc, cfg.MediaDir, log)
 	if err != nil {
@@ -97,11 +121,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	})
 	if tagSvc.Enabled() {
 		log.Info("autotag enabled", "analyzer", tagSvc.AnalyzerName(), "min_confidence", tagCfg.MinConfidence)
-		go func() {
+		bg.start(func() {
 			if err := tagSvc.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				log.Error("autotag stopped", "err", err)
 			}
-		}()
+		})
 	}
 	web := webui.Handler(webui.Dist())
 
@@ -134,7 +158,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			Target: target, Keep: bkCfg.Keep, Log: log.With("component", "backup"),
 		}, bkCfg.Hour, bkCfg.Minute)
 		log.Info("backup enabled", "target", target.Describe(), "daily_at", bkCfg.Schedule(), "keep", bkCfg.Keep)
-		go bkSched.Run(ctx)
+		bg.start(func() { bkSched.Run(ctx) })
 	}
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
@@ -149,7 +173,12 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			Logger:         log,
 			WebUI:          web,
 			AutoAdjust:     autoAdj,
-			Backup:         backupAPI(bkSched),
+			Server: &httpapi.ServerInfo{
+				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
+				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
+				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
+			},
+			Backup: backupAPI(bkSched),
 		}),
 		// 큰 영상 업로드·재생이 끊기지 않도록 본문 읽기/쓰기 시간 제한은 두지 않는다.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -174,6 +203,22 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		})
 	}
 
+	// 포트를 모두 연 뒤에 시작한다. 하나라도 못 열면 여기서 끝나므로 반쯤 뜬 상태가 없다.
+	listeners := make([]net.Listener, 0, len(servers))
+	for _, srv := range servers {
+		l, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			for _, open := range listeners {
+				open.Close()
+			}
+			return err
+		}
+		listeners = append(listeners, l)
+	}
+	if run.ready != nil {
+		run.ready()
+	}
+
 	errc := make(chan error, len(servers))
 	for i, srv := range servers {
 		go func() {
@@ -184,7 +229,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			} else {
 				log.Info("public gallery server started", "addr", srv.Addr)
 			}
-			errc <- srv.ListenAndServe()
+			errc <- srv.Serve(listeners[i])
 		}()
 	}
 
@@ -196,6 +241,15 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	log.Info("shutting down")
 	return shutdown(servers)
+}
+
+// publicHost 는 PUBLIC_URL 에서 호스트 이름만 뗀다. 비었거나 잘못된 주소면 빈 문자열이다.
+func publicHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // backupAPI 는 백업이 꺼져 있을 때 nil 인터페이스를 돌려준다 (nil *Scheduler 를 넣지 않게).
@@ -212,7 +266,7 @@ func serveBackupReceiver(ctx context.Context, log *slog.Logger, cfg config.Confi
 	return backup.Serve(ctx, log, cfg.Addr(), os.Getenv("BACKUP_DIR"), os.Getenv("BACKUP_TOKEN"))
 }
 
-// shutdown 은 모든 서버를 멈춘다 (진행 중인 요청은 10초까지 기다린다).
+// shutdown 은 모든 서버를 멈춘다. 진행 중인 요청은 10초까지 기다리고, 그래도 남으면 연결을 끊는다.
 func shutdown(servers []*http.Server) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -220,6 +274,7 @@ func shutdown(servers []*http.Server) error {
 	for _, srv := range servers {
 		if err := srv.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, err)
+			srv.Close()
 		}
 	}
 	return errors.Join(errs...)

@@ -20,26 +20,30 @@ import {
   type MediaPage,
   type PublicStatus,
   type SiteInfo,
+  type ServerSettings,
+  type ServerStatus,
   type UploadOptions,
 } from './types'
 
 const BASE = '/api'
 
 interface ErrorBody {
-  error?: { code?: string; message?: string }
+  error?: { code?: string; message?: string; field?: string }
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
   let code = 'http_error'
   let message = res.statusText || `HTTP ${res.status}`
+  let field: string | undefined
   try {
     const body = (await res.json()) as ErrorBody
     if (body.error?.code) code = body.error.code
     if (body.error?.message) message = body.error.message
+    field = body.error?.field
   } catch {
     // 본문이 JSON 이 아니면 상태 코드만 사용
   }
-  return new ApiError(res.status, code, message)
+  return new ApiError(res.status, code, message, field)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -51,7 +55,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, 'network_error', translate('upload.network'))
   }
   if (!res.ok) throw await toApiError(res)
-  if (res.status === 204) return undefined as T
+  if (res.status === 204 || (res.status === 202 && res.headers.get('Content-Length') === '0'))
+    return undefined as T
   return (await res.json()) as T
 }
 
@@ -153,6 +158,10 @@ export const httpApi: MediaApi = {
   createTag: (input: TagInput) => sendJSON<Tag>('POST', '/tags', input),
   setLabels: (id, input: LabelsInput) =>
     sendJSON<Media>('PUT', `/media/${encodeURIComponent(id)}/labels`, input),
+  serverStatus: (signal) => request<ServerStatus>('/server', { signal }),
+  serverSettings: (signal) => request<ServerSettings>('/settings', { signal }),
+  saveServerSettings: (values) => sendJSON<ServerSettings>('PUT', '/settings', { values }),
+  restartServer: () => request<void>('/server/restart', { method: 'POST' }),
 }
 
 function sendJSON<T>(method: string, path: string, body: unknown): Promise<T> {

@@ -603,6 +603,43 @@ func (q *Queries) ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]Lis
 	return items, nil
 }
 
+const mediaTotals = `-- name: MediaTotals :many
+SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
+FROM media
+GROUP BY type
+ORDER BY type
+`
+
+type MediaTotalsRow struct {
+	Type  string
+	Count int64
+	Bytes int64
+}
+
+// Count and bytes per type, for the server status page.
+func (q *Queries) MediaTotals(ctx context.Context) ([]MediaTotalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, mediaTotals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MediaTotalsRow
+	for rows.Next() {
+		var i MediaTotalsRow
+		if err := rows.Scan(&i.Type, &i.Count, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setMediaSource = `-- name: SetMediaSource :exec
 UPDATE media SET source_id = ?, edit_recipe = ? WHERE id = ?
 `

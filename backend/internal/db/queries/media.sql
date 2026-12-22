@@ -110,3 +110,10 @@ FROM media e
 JOIN media s ON s.id = e.source_id
 WHERE e.edit_recipe IS NOT NULL
 ORDER BY e.id;
+
+-- name: MediaTotals :many
+-- Count and bytes per type, for the server status page.
+SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
+FROM media
+GROUP BY type
+ORDER BY type;

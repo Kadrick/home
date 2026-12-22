@@ -130,6 +130,26 @@ func (s *Service) tmpDir() string { return filepath.Join(s.mediaDir, "tmp") }
 // Store 는 원본을 두는 저장소다.
 func (s *Service) Store() storage.Store { return s.store }
 
+// Total 은 종류별 개수와 원본 크기 합이다.
+type Total struct {
+	Type  string
+	Count int64
+	Bytes int64
+}
+
+// Totals 는 올라온 미디어의 종류별 합계를 센다 (서버 상태 화면).
+func (s *Service) Totals(ctx context.Context) ([]Total, error) {
+	rows, err := s.q.MediaTotals(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("media totals: %w", err)
+	}
+	out := make([]Total, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Total(r))
+	}
+	return out, nil
+}
+
 // Open 은 원본 파일을 연다. 없으면 fs.ErrNotExist 를 감싼 오류, 저장소에 닿지 못하면
 // storage.ErrUnavailable 을 감싼 오류다.
 func (s *Service) Open(ctx context.Context, m Media) (storage.Object, error) {

@@ -5,6 +5,7 @@ import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PeoplePage } from './pages/PeoplePage'
+import { ServerPage } from './pages/ServerPage'
 import { UploadPage } from './pages/UploadPage'
 import type { SiteInfo } from './api'
 import { GalleryNotFound } from './gallery/GalleryNotFound'
@@ -19,6 +20,7 @@ export const routes: RouteObject[] = [
       { path: 'media/:id', element: <MediaPage /> },
       { path: 'media/:id/edit', element: <EditPage /> },
       { path: 'people', element: <PeoplePage /> },
+      { path: 'server', element: <ServerPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
