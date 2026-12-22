@@ -5,6 +5,7 @@
 //	home run [--config FILE]     서버 실행 (설정 파일, 서비스가 부르는 명령)
 //	home service install ...     서비스 등록 + 시작
 //	home config set KEY=VALUE    설정 바꾸기
+//	home autotag install         이 PC 에서 도는 자동 태깅 AI 설치
 //	home backup run|status       매일 백업 (다른 PC 로)
 //
 // 자세한 사용법: home help, docs/deployment.md
@@ -46,6 +47,10 @@ Usage:
   home config set KEY=VALUE...  Change settings, then run: home service restart
       keys: %s
 
+  home autotag install [--python FILE] [--config FILE]
+                                Install the AI that tags photos on this PC (Python, CLIP model, about 2 GB) and turn it on.
+                                Free, photos stay on this PC. It learns from the category tags you correct
+
   home storage check [--config FILE | --dotenv]
                                 Check that the photo storage (STORAGE=local|s3|ftp) is reachable and writable
   home storage migrate [--config FILE | --dotenv] [--delete-local]
@@ -62,7 +67,7 @@ Usage:
 
   home version
 
-Install, service and config set need an Administrator terminal on Windows (sudo on Linux/macOS).
+Install, service, autotag install and config set need an Administrator terminal on Windows (sudo on Linux/macOS).
 `
 
 func printUsage(w io.Writer) {
@@ -84,6 +89,8 @@ func cli(args []string, d deps) int {
 		err = cmdConfig(args[1:], d)
 	case "storage":
 		err = cmdStorage(args[1:], d)
+	case "autotag":
+		err = cmdAutotag(args[1:], d)
 	case "backup":
 		err = cmdBackup(args[1:], d)
 	case "version", "--version", "-v":

@@ -232,14 +232,19 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 태그 목록(고정 영어 slug, 화면 이름은 웹이 번역): `portrait` `group` `cosplay` `landscape` `cityscape` `architecture` `food` `animal` `plant` `vehicle` `indoor` `outdoor` `night` `monochrome` (`internal/autotag/vocab.go`)
 - 분석기(어댑터)는 `autotag.Analyzer` 인터페이스(`Name`, `Analyze`)만 구현하면 붙습니다. 여러 개를 켜면 결과를 합치고 같은 태그는 확신이 높은 쪽을 씁니다.
   - `builtin`: 순수 Go 색 통계로 `monochrome`, `night`만. 기본값.
-  - `command`: 로컬 프로그램을 한 번 띄워 두고 JSON 한 줄씩 주고받습니다. 기본 제공 [tools/autotag/clip_tagger.py](tools/autotag/clip_tagger.py)는 CLIP 제로샷 분류로 인물·풍경 등을 고릅니다 (`pip install -r tools/autotag/requirements.txt`, 처음 실행 때 모델 약 600MB 내려받음). 프로토콜은 `internal/autotag/command.go` 주석 참고.
+  - `command`: 로컬 프로그램을 한 번 띄워 두고 JSON 한 줄씩 주고받습니다. 기본 제공 [tools/autotag/clip_tagger.py](tools/autotag/clip_tagger.py)는 CLIP 제로샷 분류로 인물·풍경 등을 고르고, 직접 고친 태그를 배웁니다. 서비스로 설치한 PC에서는 관리자 터미널에서 `home autotag install` 한 번이면 Python 환경·모델·설정까지 끝납니다 (개발용은 `pip install -r tools/autotag/requirements.txt`). 프로토콜은 `internal/autotag/command.go` 주석 참고.
   - `claude`: Claude API 로 사진을 보내 분류합니다 (구조화 출력으로 태그 목록 안에서만 답함). 사진 한 장마다 요금이 듭니다.
+- **직접 고친 태그 배우기** (`command`, [tools/autotag/learn.py](tools/autotag/learn.py)): 직접 단 분류 태그는 정답 1, 지운 자동 태그는 0으로 씁니다. CLIP은 그대로 두고 태그마다 CLIP 판단에 더할 보정값(로지스틱 회귀)만 배우며, 정답 일부를 숨기고 시험해서 CLIP보다 나아진 태그만 씁니다. 태그마다 정답이 4개는 있어야 합니다. 정답이 10개 바뀔 때마다, 그리고 서버를 켤 때 바뀐 것이 있으면 저절로 다시 배웁니다. 결과는 `DATA_DIR/autotag/learned.json`, 다시 계산하지 않으려고 저장하는 사진 특징은 `learned-vectors.npz`에 둡니다 (둘 다 지워도 DB의 태그로 다시 만들어짐).
+- 배운 결과는 새로 올린 사진부터 쓰입니다. 예전 사진은 웹 서버 화면의 "전체 다시 분석"으로 다시 붙입니다.
+- 일부 분석기만 실패하면 되는 분석기의 태그는 붙이고 `failed`로 남깁니다. 이전 자동 태그는 지우지 않습니다.
 - 분석에는 원본이 아니라 EXIF(GPS 포함)를 지운 크게 보기용 파생본을 씁니다. 외부 API 로 위치 정보가 나가지 않습니다.
 - 브라우저용 파생본을 못 만드는 형식(RAW, HEIC 등)은 `skipped`.
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}}` |
+| GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
+| POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |
+| POST | `/api/autotag/train` | 직접 고친 태그를 지금 배우기 → `202` (`409 autotag_no_learner`: command 분석기 꺼짐, `409 autotag_no_labels`: 정답 없음) |
 | GET | `/api/media/{id}/analysis` | `{mediaId, status(none\|pending\|done\|failed\|skipped), analyzer, labels[{tag,confidence,analyzer}], error, updatedAt}` |
 | POST | `/api/media/{id}/analysis` | 다시 분석 → `202` (사진이 아니면 `400 not_image`, 꺼져 있으면 `409 autotag_disabled`) |
 
@@ -290,6 +295,7 @@ internal/catalog/    모델·캡션·태그 (자동 태깅도 EnsureTag/AttachAu
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
+tools/autotag/       자동 태깅 분석기 (Python: CLIP + 직접 고친 태그 배우기). 실행 파일에 담겨 home autotag install 이 풀어 놓음
 tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON)
 ```
 

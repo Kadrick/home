@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/Kadrick/home/backend/internal/db/dbq"
@@ -29,7 +30,8 @@ const maxAutoRetry = 3
 // TagSink 는 분석 결과를 태그 저장소에 붙인다 (media_tags 에 source='auto').
 // 사용자가 지우거나 확정한 태그는 건드리지 않아야 한다.
 type TagSink interface {
-	ApplyAutoTags(ctx context.Context, mediaID string, labels []Label) error
+	// partial 이면 일부 분석기가 실패한 결과라서, 이전 자동 태그를 지우지 않고 더하기만 한다.
+	ApplyAutoTags(ctx context.Context, mediaID string, labels []Label, partial bool) error
 }
 
 // Previewer 는 분석에 쓸 파생본(EXIF 를 지운 JPEG) 경로를 준다. gallery.Service 가 구현한다.
@@ -55,6 +57,15 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	wake     chan struct{}
+
+	learner    Learner // nil 이면 배우지 못하는 분석기
+	seenLabels int     // 마지막으로 배울 때의 정답 수 (Run 만 쓴다)
+
+	mu       sync.Mutex // 아래 학습 상태를 지킨다
+	trainNow bool
+	training bool
+	learned  *Learned
+	learnErr string
 }
 
 // New 는 Service 를 만든다. Run 을 따로 돌려야 분석이 진행된다.
@@ -68,6 +79,7 @@ func New(conn *sql.DB, mediaSvc *media.Service, previews Previewer, opt Options)
 	return &Service{
 		q: dbq.New(conn), media: mediaSvc, previews: previews, opt: opt,
 		log: opt.Logger, now: time.Now, wake: make(chan struct{}, 1),
+		learner: learnerOf(opt.Analyzer),
 	}
 }
 
@@ -113,6 +125,9 @@ func (s *Service) Run(ctx context.Context) error {
 	if cl, ok := s.opt.Analyzer.(Closer); ok {
 		defer cl.Close()
 	}
+	if err := s.loadLearned(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.QueueMissingAnalysis(ctx, s.stamp())
 	if err != nil {
 		return fmt.Errorf("queue existing photos: %w", err)
@@ -125,16 +140,25 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	for {
 		id, err := s.q.NextPendingAnalysis(ctx)
-		if errors.Is(err, sql.ErrNoRows) {
+		idle := errors.Is(err, sql.ErrNoRows)
+		if err != nil && !idle {
+			return err
+		}
+		if due, err := s.takeTraining(ctx, idle); err != nil {
+			return err
+		} else if due {
+			if err := s.train(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		if idle {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-s.wake:
 				continue
 			}
-		}
-		if err != nil {
-			return err
 		}
 		if err := s.process(ctx, id); err != nil {
 			if ctx.Err() != nil {
@@ -185,17 +209,17 @@ func (s *Service) process(ctx context.Context, id string) error {
 	}
 	labels = s.filter(labels)
 	if s.opt.Sink != nil {
-		if err := s.opt.Sink.ApplyAutoTags(ctx, id, labels); err != nil {
+		if err := s.opt.Sink.ApplyAutoTags(ctx, id, labels, partial != nil); err != nil {
 			s.log.Warn("autotag: apply tags", "id", id, "err", err)
 			return finish(StatusFailed, labels, "apply tags: "+err.Error())
 		}
 	}
-	msg := ""
 	if partial != nil {
-		msg = partial.Error()
+		// 되는 분석기의 태그는 붙였지만 실패로 남겨, 화면에 이유가 보이고 다음 시작 때 다시 시도하게 한다.
+		return finish(StatusFailed, labels, partial.Error())
 	}
 	s.log.Info("autotag", "id", id, "tags", len(labels), "dur", time.Since(start).Round(time.Millisecond))
-	return finish(StatusDone, labels, msg)
+	return finish(StatusDone, labels, "")
 }
 
 func (s *Service) analyze(ctx context.Context, m media.Media) ([]Label, error) {

@@ -127,6 +127,16 @@ func New(opt Options) http.Handler {
 			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
 		r.Get("/autotag", s.autotagInfo)
+		r.Group(func(r chi.Router) {
+			// 분석기가 claude 면 사진마다 요금이 드니, 다른 사이트가 몰래 시키지 못하게 막는다.
+			host := ""
+			if opt.Server != nil {
+				host = opt.Server.PublicHost
+			}
+			r.Use(adminGuard(host))
+			r.Post("/autotag/reanalyze", s.reanalyzeAll)
+			r.Post("/autotag/train", s.trainAutotag)
+		})
 		if opt.Server != nil {
 			(&serverAPI{server: s, info: *opt.Server}).routes(r)
 		}

@@ -4,6 +4,7 @@ import { api, ApiError, type ServerStatus } from '../api'
 import { AlertIcon } from '../components/Icon'
 import { PageToolbar } from '../components/PageToolbar'
 import { ServerSettingsForm } from '../components/ServerSettingsForm'
+import { TaggingCard } from '../components/TaggingCard'
 import { UpdateCard } from '../components/UpdateCard'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { toaster } from '../components/ui/toaster'
@@ -69,6 +70,7 @@ export function ServerPage() {
       <>
         <StatusCards status={status} />
         <UpdateCard />
+        <TaggingCard status={status} />
         <ServerSettingsForm status={status} restarting={restarting} onRestart={restart} />
       </>
     )

@@ -39,6 +39,19 @@ home service restart                      # 바꾼 값 적용
   - `home config set` / `home service install` 을 저장소 폴더에서 실행하면, `py`·`python` 을 실제 `python.exe` 전체 경로로, 스크립트 상대 경로를 절대 경로로 바꿔 저장합니다.
   - 메모장으로 고쳐서 그래도 서비스가 Python 을 못 찾으면, 시작할 때 Python 설치 위치(`C:\Users\*\AppData\Local\Programs\Python`, `C:\Program Files\Python3*`)에서 가장 새 버전을 찾아 쓰고 `server.log` 에 남깁니다.
   - 남은 상대 경로는 `C:\ProgramData\HomeMedia` 기준입니다.
+
+### 사진 내용을 보는 자동 태깅 켜기 (무료, 이 PC에서만 처리)
+
+관리자 터미널에서 한 번 실행합니다. Python이 없으면 winget으로 설치하고, 전용 폴더(`C:\ProgramData\HomeMedia\autotag`)에 CLIP 모델까지 받아 시험해 본 뒤 설정을 켜고 서비스를 다시 시작합니다. 2GB쯤 쓰고, 중간에 실패하면 설정은 바뀌지 않으니 다시 실행하면 됩니다.
+
+```powershell
+& "C:\Program Files\HomeMedia\home.exe" autotag install
+```
+
+전에 올린 사진은 웹 서버 화면에서 "전체 다시 분석"을 누르면 새로 태그가 붙습니다. 서버를 업데이트하면 이 분석 프로그램도 함께 바뀝니다.
+
+### 설정 파일에 대해 더 알아 둘 것
+
 - API 키는 터미널 기록에 남지 않도록 `config set` 대신 메모장으로 넣는 것을 권합니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
 포트를 바꾸면 `home service install` 을 한 번 더 실행해 방화벽 규칙도 새 포트로 바꿉니다.
 
@@ -50,6 +63,7 @@ home service restart                      # 바꾼 값 적용
 | `home service stop` / `start` / `restart` | 서비스 멈추기·시작·다시 시작 |
 | `home service install` (다시) | 업데이트: 새 `home.exe` 로 다시 실행하면 멈춤 → 파일 교체 → 다시 등록·시작. 설정은 그대로 |
 | `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
+| `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
 
 - 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)

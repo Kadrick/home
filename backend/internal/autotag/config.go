@@ -3,6 +3,7 @@ package autotag
 import (
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -71,14 +72,18 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 }
 
 // Build 는 설정대로 분석기를 만든다. 하나도 없으면 nil (자동 태깅 꺼짐).
-func (c Config) Build(log *slog.Logger) Analyzer {
+// command 분석기가 배운 것은 dataDir 아래 autotag/learned.json 에 둔다.
+func (c Config) Build(log *slog.Logger, dataDir string) Analyzer {
 	var chain Chain
 	for _, name := range c.Analyzers {
 		switch name {
 		case "builtin":
 			chain = append(chain, Builtin{})
 		case "command":
-			chain = append(chain, &Command{Args: c.Command, Timeout: c.Timeout, Log: log})
+			chain = append(chain, &Command{Args: c.Command, Timeout: c.Timeout, Log: log, Env: []string{
+				"AUTOTAG_MODEL_PATH=" + filepath.Join(dataDir, "autotag", "learned.json"),
+				"PYTHONIOENCODING=utf-8", // Windows 에서 한글 경로·로그가 깨지지 않게
+			}})
 		case "claude":
 			chain = append(chain, NewClaude(c.ClaudeModel))
 		}

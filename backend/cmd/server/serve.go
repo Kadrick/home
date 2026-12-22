@@ -116,7 +116,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 		return err
 	}
 	tagSvc := autotag.New(conn, mediaSvc, gallerySvc, autotag.Options{
-		Analyzer:      tagCfg.Build(log),
+		Analyzer:      tagCfg.Build(log, cfg.DataDir),
 		MinConfidence: tagCfg.MinConfidence,
 		Timeout:       tagCfg.Timeout,
 		Sink:          autotag.NewCatalogSink(conn, catalogSvc),

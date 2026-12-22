@@ -336,6 +336,31 @@ export const en: Messages = {
   'server.autoAdjust': 'Auto adjust',
   'server.adjust.builtin': 'Auto levels',
   'server.adjust.command': 'Learns from my edits',
+  'tagging.off': 'Off. Pick an analysis method in the settings below to turn it on.',
+  'tagging.idle': 'Every photo has been looked at.',
+  'tagging.pending': 'Analyzing, {n} photos left.',
+  'tagging.failed': '{n} photos could not be analyzed.',
+  'tagging.reanalyze': 'Analyze all photos again',
+  'tagging.reanalyzeFailed': 'Could not start the analysis.',
+  'tagging.queued': 'Analyzing {n} photos again',
+  'tagging.confirmTitle': 'Analyze all photos again?',
+  'tagging.confirmText':
+    'Auto tags are replaced with results from the current analysis method. Tags you added and auto tags you removed stay as they are. This can take a while with many photos, and you can keep using the server.',
+  'tagging.confirmCost': 'Claude is on, so every photo costs money.',
+  'tagging.learn': 'Learn from my corrections',
+  'tagging.install':
+    'Install the AI on this PC to get tags such as portrait, cosplay and landscape, and to have it learn from your corrections. It is free and photos stay on this PC. Run this in an administrator PowerShell on the server PC:',
+  'tagging.howTo':
+    'Adding or removing an auto category tag on a photo counts as a correct answer. Answers so far: {n}. It learns by itself after every 10 new ones.',
+  'tagging.train': 'Learn now',
+  'tagging.training': 'Learning',
+  'tagging.learnFailed': 'Learning failed. Photos are still tagged by the base AI.',
+  'tagging.learned': 'Learned from {n} answers on {when}.',
+  'tagging.better': 'Improved tags: {tags}.',
+  'tagging.noneBetter': 'No tag beats the base AI yet, so the base AI is used as is.',
+  'tagging.metrics': 'Tested on {n} hidden answers, correct ones went from {before} to {after}.',
+  'tagging.applyOld':
+    'New uploads use this right away. For older photos, analyze all photos again.',
   'server.settings': 'Settings',
   'server.settingsFailed': 'Could not load the settings.',
   'server.devOnly':

@@ -335,6 +335,31 @@ export const ko = {
   'server.autoAdjust': '자동 보정',
   'server.adjust.builtin': '자동 레벨',
   'server.adjust.command': '내 편집 학습',
+  'tagging.off': '꺼져 있어요. 아래 설정에서 분석 방법을 고르면 켜져요.',
+  'tagging.idle': '남은 사진 없이 모두 살펴봤어요.',
+  'tagging.pending': '사진 {n}장을 분석하는 중이에요.',
+  'tagging.failed': '{n}장은 분석하지 못했어요.',
+  'tagging.reanalyze': '전체 다시 분석',
+  'tagging.reanalyzeFailed': '다시 분석을 시작하지 못했어요.',
+  'tagging.queued': '사진 {n}장을 다시 분석해요',
+  'tagging.confirmTitle': '모든 사진을 다시 분석할까요?',
+  'tagging.confirmText':
+    '자동 태그가 지금 분석 방법의 결과로 바뀌어요. 직접 단 태그와 지운 자동 태그는 그대로예요. 사진이 많으면 오래 걸리지만 그동안에도 쓸 수 있어요.',
+  'tagging.confirmCost': 'Claude가 켜져 있어서 사진마다 요금이 들어요.',
+  'tagging.learn': '내가 고친 태그 배우기',
+  'tagging.install':
+    '이 PC의 AI를 설치하면 인물, 코스프레, 풍경 같은 태그가 붙고, 고친 태그를 배워요. 무료이고 사진이 밖으로 나가지 않아요. 서버 PC의 관리자 PowerShell에서 실행하세요.',
+  'tagging.howTo':
+    '사진에서 자동 분류 태그를 더하거나 빼면 정답으로 써요. 지금까지 모은 정답은 {n}개이고, 10개가 새로 쌓일 때마다 저절로 배워요.',
+  'tagging.train': '지금 배우기',
+  'tagging.training': '배우는 중',
+  'tagging.learnFailed': '배우지 못했어요. 태그는 기본 AI로 계속 붙어요.',
+  'tagging.learned': '{when}에 정답 {n}개로 배웠어요.',
+  'tagging.better': '나아진 태그: {tags}.',
+  'tagging.noneBetter': '아직 기본 AI보다 나아진 태그가 없어서 기본 AI를 그대로 써요.',
+  'tagging.metrics':
+    '정답 {n}개를 숨기고 시험하니 맞힌 수가 {before}개에서 {after}개로 바뀌었어요.',
+  'tagging.applyOld': '새로 올리는 사진부터 적용돼요. 전에 올린 사진은 전체 다시 분석을 누르세요.',
   'server.settings': '설정',
   'server.settingsFailed': '설정을 불러오지 못했어요.',
   'server.devOnly':

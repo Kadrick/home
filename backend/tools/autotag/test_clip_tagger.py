@@ -7,7 +7,10 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 import clip_tagger  # noqa: E402
@@ -22,11 +25,27 @@ VOCAB = [
 ]
 
 
-def fake_score(image, texts):
-    # 'landscape', 'outdoor' 문장에 점수를 몰아준다. 나머지는 고르게.
-    raw = [5.0 if ("nature" in t or "outdoors" in t) else 1.0 for t in texts]
-    total = sum(raw)
-    return [r / total for r in raw]
+class FakeEncoder:
+    """사진 특징을 파일 내용(JSON 배열)에서 읽는 가짜 CLIP. 0번 축이 자연·야외 문장과 맞는다."""
+
+    scale = 5.0
+
+    def __init__(self, tilt=0.0):
+        self.images = 0
+        self.tilt = tilt
+
+    def image(self, path):
+        self.images += 1
+        with open(path, encoding="utf-8") as f:
+            v = np.array(json.load(f), dtype=np.float32)
+        return v / np.linalg.norm(v)
+
+    def texts(self, texts):
+        out = np.zeros((len(texts), 8), dtype=np.float32)
+        for i, t in enumerate(texts):
+            out[i, 0 if ("nature" in t or "outdoors" in t) else 1] = 1
+            out[i, 2] = self.tilt
+        return out / np.linalg.norm(out, axis=1, keepdims=True)
 
 
 class PlanTest(unittest.TestCase):
@@ -40,34 +59,88 @@ class PlanTest(unittest.TestCase):
         self.assertIn(["brand-new"], tags)
 
 
-class ServeTest(unittest.TestCase):
-    def run_serve(self, lines):
+class TaggerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.model_path = os.path.join(self.dir, "learned", "model.json")
+
+    def photo(self, name, vector):
+        p = os.path.join(self.dir, name)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump([float(x) for x in vector], f)
+        return p
+
+    def serve(self, tagger, *reqs):
         out = io.StringIO()
-        clip_tagger.serve(io.StringIO("\n".join(lines) + "\n"), out, fake_score)
+        lines = [r if isinstance(r, str) else json.dumps(r) for r in reqs]
+        clip_tagger.serve(io.StringIO("\n".join(lines) + "\n"), out, tagger)
         return [json.loads(l) for l in out.getvalue().splitlines()]
 
     def test_response_per_request(self):
-        req = {"id": 7, "image": "/tmp/x.jpg", "vocabulary": VOCAB}
-        [resp] = self.run_serve([json.dumps(req)])
+        img = self.photo("x.jpg", [1, 0, 0, 0, 0, 0, 0, 0])
+        [resp] = self.serve(clip_tagger.Tagger(FakeEncoder()), {"id": 7, "image": img, "vocabulary": VOCAB})
         self.assertEqual(resp["id"], 7)
         by_tag = {l["tag"]: l["confidence"] for l in resp["labels"]}
         self.assertEqual(set(by_tag), {v["tag"] for v in VOCAB})
         self.assertGreater(by_tag["landscape"], 0.5)
         self.assertGreater(by_tag["outdoor"], by_tag["indoor"])
         self.assertLess(by_tag["night"], 0.5)
-        # confidence 높은 순
         confs = [l["confidence"] for l in resp["labels"]]
         self.assertEqual(confs, sorted(confs, reverse=True))
+        self.assertFalse(any("learned" in l for l in resp["labels"]))
 
     def test_bad_request_keeps_running(self):
-        good = json.dumps({"id": 2, "image": "/tmp/x.jpg", "vocabulary": VOCAB})
-        out = self.run_serve(["not json", '{"id": 1}', "", good])
-        self.assertEqual(len(out), 3)
-        self.assertIn("error", out[0])
-        self.assertEqual(out[1]["id"], 1)
-        self.assertIn("error", out[1])
-        self.assertEqual(out[2]["id"], 2)
-        self.assertNotIn("error", out[2])
+        img = self.photo("x.jpg", [1, 0, 0, 0, 0, 0, 0, 0])
+        good = {"id": 2, "image": img, "vocabulary": VOCAB}
+        out = self.serve(clip_tagger.Tagger(FakeEncoder()), "not json", {"id": 1}, "", {"id": 4, "op": "nope"}, good)
+        self.assertEqual([r["id"] for r in out], [None, 1, 4, 2])
+        self.assertEqual(["error" in r for r in out], [True, True, True, False])
+
+    def test_learns_and_remembers(self):
+        # 3번 축이 있는 사진은 사실 '야간'인데 CLIP(가짜)은 모른다. 직접 단 태그로 배운다.
+        rng = np.random.default_rng(1)
+        samples = []
+        for i in range(24):
+            v = rng.normal(0, 0.15, 8)
+            v[1] += 1
+            v[3] += 1.0 if i % 2 else 0
+            tags = {"night": i % 2} if i < 12 else {}
+            samples.append({"image": self.photo(f"{i}.jpg", v), "group": str(i), "tags": tags})
+        samples.append({"image": os.path.join(self.dir, "gone.jpg"), "tags": {"night": 1}})
+        enc = FakeEncoder()
+        tagger = clip_tagger.Tagger(enc, self.model_path)
+        train = {"id": 1, "op": "train", "vocabulary": VOCAB, "samples": samples}
+        night = {"id": 2, "image": self.photo("n.jpg", [0, 1, 0, 1, 0, 0, 0, 0]), "vocabulary": VOCAB}
+        day = {"id": 3, "image": self.photo("d.jpg", [0, 1, 0, 0, 0, 0, 0, 0]), "vocabulary": VOCAB}
+        trained, n, d = self.serve(tagger, train, night, day)
+        self.assertEqual(trained["learned"]["labels"], 12)
+        self.assertEqual(trained["learned"]["tags"], ["night"])
+        m = trained["learned"]["metrics"]
+        self.assertGreater(m["after"], m["before"])
+
+        def conf(resp):
+            return next(l for l in resp["labels"] if l["tag"] == "night")
+
+        self.assertGreater(conf(n)["confidence"], 0.5)
+        self.assertTrue(conf(n)["learned"])
+        self.assertLess(conf(d)["confidence"], 0.5)
+
+        # 특징은 저장해 두고 다시 계산하지 않는다
+        before = enc.images
+        self.serve(tagger, train)
+        self.assertEqual(enc.images, before)
+
+        # 다시 띄워도 기억한다. 다른 CLIP 모델이면 쓰지 않는다
+        again = clip_tagger.Tagger(FakeEncoder(), self.model_path)
+        self.assertEqual(self.serve(again, night)[0]["labels"], n["labels"])
+        other = clip_tagger.Tagger(FakeEncoder(tilt=1.0), self.model_path)
+        self.assertEqual(self.serve(other, {"id": 1, "op": "status"})[0]["learned"]["labels"], 0)
+
+    def test_learning_needs_model_path(self):
+        [r] = self.serve(clip_tagger.Tagger(FakeEncoder()), {"id": 1, "op": "status"})
+        self.assertIn("AUTOTAG_MODEL_PATH", r["error"])
 
 
 if __name__ == "__main__":
