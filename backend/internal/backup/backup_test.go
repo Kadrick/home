@@ -432,15 +432,60 @@ func TestSchedule(t *testing.T) {
 	if got := firstRun(at(21, 12, 0), at(21, 3, 5), 3, 0); !got.Equal(at(22, 3, 0)) {
 		t.Errorf("recent = %v", got)
 	}
-	// 실패하면 30분 뒤, 단 정해진 시각이 더 빠르면 그때.
-	if got := afterRun(at(21, 12, 0), true, RetryAfter, 3, 0); !got.Equal(at(21, 12, 30)) {
-		t.Errorf("retry = %v", got)
+	// 실패하면 30분 뒤, 3번 실패하면 그날은 그만두고 다음 날 정해진 시각에.
+	check := func(name string, now time.Time, failures int, want time.Time, wantRetry bool) {
+		t.Helper()
+		got, retrying := afterRun(now, failures, RetryAfter, 3, 0)
+		if !got.Equal(want) || retrying != wantRetry {
+			t.Errorf("%s = %v retry=%v, want %v retry=%v", name, got, retrying, want, wantRetry)
+		}
 	}
-	if got := afterRun(at(22, 2, 50), true, RetryAfter, 3, 0); !got.Equal(at(22, 3, 0)) {
-		t.Errorf("retry near daily = %v", got)
+	check("1st failure", at(21, 3, 0), 1, at(21, 3, 30), true)
+	check("2nd failure", at(21, 3, 30), 2, at(21, 4, 0), true)
+	check("3rd failure", at(21, 4, 0), 3, at(22, 3, 0), false)
+	check("retry near daily", at(22, 2, 50), 1, at(22, 3, 0), false)
+	check("ok", at(21, 3, 10), 0, at(22, 3, 0), false)
+}
+
+func TestSchedulerGivesUpAfterThreeTries(t *testing.T) {
+	e := newEnv(t)
+	e.src.add("originals/a.jpg", "a")
+	e.srv.Close() // 랩탑이 꺼져 있다
+
+	now := time.Date(2026, 12, 21, 3, 0, 0, 0, time.Local)
+	s := NewScheduler(e.runner, 3, 0)
+	s.now = func() time.Time { return now }
+	// 타이머는 기다리지 않고 바로 울리되, 시계를 예약한 시각으로 옮긴다.
+	var waits []time.Time
+	stopAt := 4
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.newTimer = func(d time.Duration) (<-chan time.Time, func() bool) {
+		now = now.Add(d)
+		waits = append(waits, now)
+		if len(waits) == stopAt {
+			cancel()
+			return nil, func() bool { return true }
+		}
+		c := make(chan time.Time, 1)
+		c <- now
+		return c, func() bool { return true }
 	}
-	if got := afterRun(at(21, 3, 10), false, RetryAfter, 3, 0); !got.Equal(at(22, 3, 0)) {
-		t.Errorf("ok = %v", got)
+	s.Run(ctx)
+	// 시작(하루 넘게 백업 없음 → 2분 뒤), 30분 뒤, 30분 뒤, 그리고 다음 날 03:00.
+	want := []time.Time{
+		time.Date(2026, 12, 21, 3, 2, 0, 0, time.Local),
+		time.Date(2026, 12, 21, 3, 32, 0, 0, time.Local),
+		time.Date(2026, 12, 21, 4, 2, 0, 0, time.Local),
+		time.Date(2026, 12, 22, 3, 0, 0, 0, time.Local),
+	}
+	if len(waits) != len(want) {
+		t.Fatalf("waits = %v", waits)
+	}
+	for i := range want {
+		if !waits[i].Equal(want[i]) {
+			t.Errorf("attempt %d at %v, want %v", i+1, waits[i], want[i])
+		}
 	}
 }
 

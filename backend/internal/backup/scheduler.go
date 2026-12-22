@@ -25,6 +25,10 @@ type Scheduler struct {
 // RetryAfter 는 실패한 뒤 다시 시도할 때까지의 시간이다.
 const RetryAfter = 30 * time.Minute
 
+// MaxAttempts 는 하루에 시도하는 횟수다. 이만큼 연달아 실패하면(백업 PC 가 꺼져 있는 날)
+// 그날은 그만두고 다음 날 정해진 시각에 다시 한다. 손으로 하는 백업(Trigger)은 언제든 된다.
+const MaxAttempts = 3
+
 // NewScheduler 는 매일 hour:minute (서버 현지 시각) 에 r 을 실행하는 스케줄러를 만든다.
 func NewScheduler(r *Runner, hour, minute int) *Scheduler {
 	return &Scheduler{
@@ -59,15 +63,17 @@ func firstRun(now time.Time, lastSuccess time.Time, hour, minute int) time.Time 
 	return daily
 }
 
-// afterRun 은 실행이 끝난 뒤 다음 시각이다. 실패면 retry 뒤(단, 정해진 시각이 더 빠르면 그때).
-func afterRun(now time.Time, failed bool, retry time.Duration, hour, minute int) time.Time {
+// afterRun 은 실행이 끝난 뒤 다음 시각이다. failures 는 이번까지 연달아 실패한 횟수(성공이면 0)다.
+// MaxAttempts 번 안이면 retry 뒤에 다시(단, 정해진 시각이 더 빠르면 그때), 아니면 다음 정해진 시각.
+// retrying 은 다음이 재시도인지다 (아니면 실패 횟수를 0 으로 되돌린다).
+func afterRun(now time.Time, failures int, retry time.Duration, hour, minute int) (next time.Time, retrying bool) {
 	daily := NextDaily(now, hour, minute)
-	if failed {
+	if failures > 0 && failures < MaxAttempts {
 		if r := now.Add(retry); r.Before(daily) {
-			return r
+			return r, true
 		}
 	}
-	return daily
+	return daily, false
 }
 
 // Run 은 ctx 가 끝날 때까지 스케줄대로 백업한다.
@@ -77,6 +83,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 		last = st.LastSuccess.Finished
 	}
 	next := firstRun(s.now(), last, s.hour, s.minute)
+	failures := 0
 	for {
 		s.setNext(next)
 		c, stop := s.newTimer(max(0, next.Sub(s.now())))
@@ -92,7 +99,19 @@ func (s *Scheduler) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		next = afterRun(s.now(), err != nil && !errors.Is(err, ErrBusy), s.retry, s.hour, s.minute)
+		switch {
+		case err == nil:
+			failures = 0
+		case !errors.Is(err, ErrBusy):
+			failures++
+		}
+		var retrying bool
+		next, retrying = afterRun(s.now(), failures, s.retry, s.hour, s.minute)
+		if !retrying && failures > 0 {
+			s.runner.log().Warn("backup gave up for today, will try again at the scheduled time",
+				"attempts", failures, "next", next.Format(time.DateTime))
+			failures = 0
+		}
 	}
 }
 
