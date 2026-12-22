@@ -261,6 +261,17 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
            { "id": "...", "kind": "category", "name": "portrait", "source": "auto", "confidence": 0.82, "analyzer": "heuristic" }] }
 ```
 
+### 매일 백업 (`BACKUP_URL`)
+
+메인 PC 의 DB 사본과 새 원본을 다른 PC(같은 실행 파일을 `ROLE=backup` 으로 설치)에 매일 보냅니다. 설정과 되살리기는 [docs/backup.md](../docs/backup.md).
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/backup` | `{enabled, target, schedule, running, nextRun, lastSuccess, lastRun, lastError, originals, snapshots}` |
+| POST | `/api/backup/run` | 지금 백업 (202). 꺼져 있으면 409 `backup_off`, 진행 중이면 409 `backup_running` |
+
+코드는 `internal/backup`: `Runner`(한 번 백업), `Scheduler`(매일·재시도), `Receiver`(받는 쪽 HTTP, 토큰 확인·SHA-256 확인 후 저장).
+
 ## 구조
 
 ```
