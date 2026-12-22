@@ -16,6 +16,7 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/storage"
 )
 
@@ -34,11 +35,15 @@ var Keys = append([]string{
 	"AUTOADJUST_TEACHER", "AUTOADJUST_TEACHER_MODEL", "AUTOADJUST_TEACHER_STYLE",
 	// Claude API 키 (자동 태깅 claude, 자동 보정 teacher). Anthropic SDK 가 환경 변수에서 읽는다
 	"ANTHROPIC_API_KEY",
+	// 이 기계의 역할: server(기본, 미디어 서버) | backup (다른 PC 의 백업을 받는 수신기)
+	"ROLE",
 	// 원본 사진 저장소 (internal/storage): STORAGE=local(기본)|s3|ftp, S3_*, FTP_*
-}, storage.EnvKeys...)
+}, append(storage.EnvKeys,
+	// 매일 백업 (internal/backup): BACKUP_URL, BACKUP_TOKEN, BACKUP_DIR, BACKUP_AT, ...
+	backup.EnvKeys...)...)
 
 // pathKeys 는 경로 값을 갖는 키다. Windows 의 \ 는 / 로 바꿔 저장한다 (.env 파서가 \ 를 이스케이프로 볼 수 있어서).
-var pathKeys = []string{"MEDIA_DIR", "DATA_DIR", "LOG_DIR"}
+var pathKeys = []string{"MEDIA_DIR", "DATA_DIR", "LOG_DIR", "BACKUP_DIR"}
 
 // DefaultDir 는 OS 별 설정 폴더다. 설정 파일과, 따로 지정하지 않았을 때 data·logs·media 폴더가 여기에 생긴다.
 //
@@ -272,4 +277,12 @@ STORAGE=
 #   AUTOADJUST_TEACHER=claude
 #   ANTHROPIC_API_KEY=...
 # Relative paths in commands start from this folder. Absolute paths are safest.
+
+# Daily backup to another PC (see docs/backup.md). On the backup PC run:
+#   home service install --role backup --backup-dir D:/HomeBackup
+# then copy the address and token it prints here, e.g.
+#   BACKUP_URL=http://192.168.0.20:8091
+#   BACKUP_TOKEN=...
+#   BACKUP_AT=03:00
+BACKUP_URL=
 `

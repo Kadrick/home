@@ -11,6 +11,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
+	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
@@ -28,6 +29,14 @@ type Options struct {
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
 	// AutoAdjust 는 편집 화면의 자동 보정 추천. nil 이면 자동 레벨만 쓴다.
 	AutoAdjust *autoadjust.Service
+	// Backup 은 매일 백업 상태·지금 백업하기. nil 이면 백업이 꺼져 있다.
+	Backup BackupControl
+}
+
+// BackupControl 은 매일 백업 스케줄러(backup.Scheduler)다.
+type BackupControl interface {
+	Status() backup.Status
+	Trigger() bool
 }
 
 type server struct {
@@ -39,6 +48,7 @@ type server struct {
 	maxUpload int64
 	log       *slog.Logger
 	autoadj   *autoadjust.Service
+	backup    BackupControl
 	// editSlots 는 동시에 돌릴 사진 편집 수를 제한한다 (큰 사진 한 장이 수백 MB 메모리를 쓴다).
 	editSlots chan struct{}
 }
@@ -56,6 +66,7 @@ func New(opt Options) http.Handler {
 		log:       opt.Logger,
 		editSlots: make(chan struct{}, maxConcurrentEdits),
 		autoadj:   opt.AutoAdjust,
+		backup:    opt.Backup,
 	}
 	if s.autoadj == nil {
 		s.autoadj = autoadjust.New(autoadjust.Config{Mode: "builtin"}, opt.Media, "", opt.Logger)
@@ -114,6 +125,8 @@ func New(opt Options) http.Handler {
 			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
 		r.Get("/autotag", s.autotagInfo)
+		r.Get("/backup", s.backupStatus)
+		r.Post("/backup/run", s.runBackup)
 		r.Route("/recommendations", func(r chi.Router) {
 			r.Get("/random", s.randomRecommendation)
 			r.Get("/random/content", s.randomRecommendationContent)

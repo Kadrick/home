@@ -78,3 +78,18 @@ func TestListenAddrs(t *testing.T) {
 		t.Error("GALLERY_PORT 와 SERVER_PORT 가 같으면 오류여야 합니다")
 	}
 }
+
+func TestRole(t *testing.T) {
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	c, err := FromEnv(get(nil))
+	if err != nil || c.Role != RoleServer {
+		t.Fatalf("default role = %q %v", c.Role, err)
+	}
+	c, err = FromEnv(get(map[string]string{"ROLE": "Backup"}))
+	if err != nil || c.Role != RoleBackup {
+		t.Fatalf("backup role = %q %v", c.Role, err)
+	}
+	if _, err := FromEnv(get(map[string]string{"ROLE": "nas"})); err == nil {
+		t.Fatal("bad role accepted")
+	}
+}
