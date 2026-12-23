@@ -378,3 +378,13 @@ export const ImageSmallIcon = ({ size = 18, className }: IconProps) =>
 
 export const ImageLargeIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <rect x="3" y="3" width="18" height="18" rx="2" />)
+
+export const LockIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>,
+  )

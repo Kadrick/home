@@ -3,6 +3,7 @@ import type { Media } from '../api'
 import { useT } from '../i18n'
 import { formatBytes, formatTime, splitName, typeLabel } from '../lib/format'
 import { MediaThumb } from './MediaThumb'
+import { SelectButton, SelectMark, type SelectProps } from './SelectCheck'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import s from './MediaRow.module.css'
 
@@ -20,18 +21,23 @@ export function MediaRowHeader() {
   )
 }
 
-export function MediaRow({ media, from }: { media: Media; from: string }) {
+export function MediaRow({
+  media,
+  from,
+  select,
+}: {
+  media: Media
+  from: string
+  /** 있으면 링크 대신 고르는 체크 상자로 그립니다. */
+  select?: SelectProps
+}) {
   const { base, ext } = splitName(media.name)
   const extLabel = ext.toLowerCase()
-  return (
-    <Link
-      to={mediaHref(media)}
-      state={{ from } satisfies MediaLinkState}
-      className={s.row}
-      title={media.name}
-    >
+  const content = (
+    <>
       <div className={s.thumb}>
         <MediaThumb media={media} />
+        {select && <SelectMark checked={select.checked} />}
       </div>
       <div className={s.nameCell}>
         <div className={s.name}>{base}</div>
@@ -50,6 +56,23 @@ export function MediaRow({ media, from }: { media: Media; from: string }) {
       <time className={`${s.time} ${s.mobileTime}`} dateTime={media.createdAt}>
         {formatTime(media.createdAt)}
       </time>
+    </>
+  )
+  if (select) {
+    return (
+      <SelectButton select={select} label={media.name} className={s.row} title={media.name}>
+        {content}
+      </SelectButton>
+    )
+  }
+  return (
+    <Link
+      to={mediaHref(media)}
+      state={{ from } satisfies MediaLinkState}
+      className={s.row}
+      title={media.name}
+    >
+      {content}
     </Link>
   )
 }

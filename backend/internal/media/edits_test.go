@@ -50,3 +50,41 @@ func TestEditPairs(t *testing.T) {
 		t.Fatalf("after delete: %+v", pairs)
 	}
 }
+
+// 같은 사진을 두 번 올리고 편집한 쪽을 지워도, 편집은 남은 사진의 것으로 이어져 계속 배울 수 있다.
+func TestDeleteDuplicateKeepsEdits(t *testing.T) {
+	s, _ := newTestService(t)
+	ctx := context.Background()
+	save := func(name, body string) Media {
+		t.Helper()
+		m, err := s.Save(ctx, name, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	first, other, second := save("a.jpg", "same"), save("a.jpg", "different"), save("a.jpg", "same")
+	edit, err := s.SaveEdit(ctx, second, "a 편집본.jpg", strings.NewReader("edited"), `{"adjust":{"brightness":0.1}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{first.ID: second.ID, second.ID: first.ID, other.ID: "", edit.ID: ""} {
+		if twin, err := s.Twin(ctx, id); err != nil || twin != want {
+			t.Fatalf("twin of %s = %q %v, want %q", id, twin, err, want)
+		}
+	}
+	if err := s.Delete(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	pairs, err := s.EditPairs(ctx)
+	if err != nil || len(pairs) != 1 || pairs[0].EditID != edit.ID || pairs[0].Source.ID != first.ID {
+		t.Fatalf("pairs = %+v %v", pairs, err)
+	}
+	// 마지막 한 장까지 지우면 이을 곳이 없다. 편집본은 남는다.
+	if err := s.Delete(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.Get(ctx, edit.ID); err != nil || m.SourceID != "" {
+		t.Fatalf("edit = %+v %v", m, err)
+	}
+}

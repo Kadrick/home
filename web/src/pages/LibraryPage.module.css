@@ -145,6 +145,35 @@
   font-size: var(--step--1);
 }
 
+/* 고르기: 켜져 있으면 눌린 모양 */
+.selectButton[aria-pressed='true'] {
+  border-color: var(--text-soft);
+  background: var(--overlay-strong);
+}
+
+.daySelect {
+  margin-left: auto;
+  padding: 0.15rem 0.4rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.daySelect:hover {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+/* 떠 있는 막대가 마지막 줄을 가리지 않게 */
+.barSpace {
+  height: 7rem;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -200,3 +200,22 @@ func TestBootstrapByIDsAndErrors(t *testing.T) {
 		t.Fatalf("final = %+v", final)
 	}
 }
+
+func TestMoveSeed(t *testing.T) {
+	s, _, _ := newFake(t, "ok", Config{})
+	if err := s.MoveSeed("a", "b"); err != nil { // 정답 파일이 아직 없다
+		t.Fatal(err)
+	}
+	if err := s.addSeeds(Seed{SourceID: "a", Reason: "A"}, Seed{SourceID: "c", Reason: "C"}, Seed{SourceID: "d", Reason: "D"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mv := range [][2]string{{"a", "b"}, {"c", "d"}, {"x", "y"}} {
+		if err := s.MoveSeed(mv[0], mv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seeds, _ := s.Seeds()
+	if len(seeds) != 2 || seeds[0].SourceID != "b" || seeds[0].Reason != "A" || seeds[1].SourceID != "d" || seeds[1].Reason != "D" {
+		t.Fatalf("seeds = %+v", seeds)
+	}
+}

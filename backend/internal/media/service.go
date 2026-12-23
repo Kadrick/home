@@ -432,7 +432,17 @@ func (s *Service) List(ctx context.Context, opt ListOptions) (items []Media, nex
 	return items, nextCursor, nil
 }
 
-// Delete 는 메타데이터와 원본 파일을 지운다.
+// Twin 은 id 와 파일 내용이 똑같은 다른 원본(두 번 올린 사진)의 id 다. 없으면 빈 값.
+func (s *Service) Twin(ctx context.Context, id string) (string, error) {
+	twin, err := s.q.TwinMedia(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return twin, err
+}
+
+// Delete 는 메타데이터와 원본 파일을 지운다. 내용이 똑같은 사진이 남아 있으면, 지운 사진으로 만든
+// 편집본은 남은 사진에 이어 준다 (그래야 자동 보정이 배운 편집이 사라지지 않는다).
 func (s *Service) Delete(ctx context.Context, id string) error {
 	m, err := s.Get(ctx, id)
 	if err != nil {
@@ -443,6 +453,15 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		// (지운 줄 알았는데 원격에 파일만 남는 일을 막는다).
 		if err := s.store.Delete(ctx, m.Path); err != nil {
 			return fmt.Errorf("delete original (%s): %w", s.store.Kind(), err)
+		}
+	}
+	twin, err := s.Twin(ctx, id)
+	if err != nil {
+		return fmt.Errorf("find same photo: %w", err)
+	}
+	if twin != "" {
+		if err := s.q.MoveEdits(ctx, dbq.MoveEditsParams{ToID: sql.NullString{String: twin, Valid: true}, FromID: sql.NullString{String: id, Valid: true}}); err != nil {
+			return fmt.Errorf("move edits: %w", err)
 		}
 	}
 	n, err := s.q.DeleteMedia(ctx, id)

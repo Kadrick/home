@@ -117,3 +117,14 @@ SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
 FROM media
 GROUP BY type
 ORDER BY type;
+
+-- name: TwinMedia :one
+-- Another original with exactly the same bytes (uploaded twice), oldest first.
+SELECT t.id FROM media m
+JOIN media t ON t.sha256 = m.sha256 AND t.id != m.id AND t.source_id IS NULL
+WHERE m.id = ?
+ORDER BY t.id
+LIMIT 1;
+
+-- name: MoveEdits :exec
+UPDATE media SET source_id = sqlc.arg('to_id') WHERE source_id = sqlc.arg('from_id');
