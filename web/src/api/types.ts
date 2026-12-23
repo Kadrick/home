@@ -1,6 +1,12 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
-import type { AutotagStatus, ServerSettings, ServerStatus, SettingValues } from './serverTypes'
+import type {
+  AiStatus,
+  AutotagStatus,
+  ServerSettings,
+  ServerStatus,
+  SettingValues,
+} from './serverTypes'
 import type { UpdateStatus } from './updateTypes'
 
 export * from './serverTypes'
@@ -16,8 +22,13 @@ export interface Media {
   type: MediaType
   /** 바이트 단위 */
   size: number
-  /** RFC 3339 */
+  /** 올린 시각. RFC 3339 */
   createdAt: string
+  /**
+   * 찍은 시각(카메라 시계). 카메라가 시간대를 기록했으면 "2024-05-01T13:45:10+09:00",
+   * 아니면 시간대가 없습니다. 모르면 null 이거나 없습니다. 화면에는 lib/format 의 takenWallTime 으로 바꿔 씁니다.
+   */
+  takenAt?: string | null
   /** 편집본이면 편집에 쓴 원본의 id. 원본이 지워졌거나 편집본이 아니면 없습니다. */
   sourceId?: string
   /** 사진에서 읽은 카메라 (사진 정리 API). 모르면 null 이거나 없습니다. */
@@ -245,14 +256,30 @@ export interface RetouchStroke {
   offset?: [number, number]
 }
 
+/** 인물은 그대로 두고 배경만 정리하는 값. 0 이면 그대로입니다. */
+export interface EditBackground {
+  /**
+   * 회전하기 전 원본 전체를 덮는 PNG (base64). 빨강 = 인물, 초록 = 지울 자리.
+   * 크기는 사진과 달라도 됩니다 (긴 변 2048 까지).
+   */
+  mask: string
+  /** 흐리기 0~1 */
+  blur: number
+  /** 색 누르기 0~1. 튀는 색일수록 많이 누릅니다 */
+  mute: number
+  /** 밝기 -1~1 */
+  brightness: number
+}
+
 /**
- * 편집 내용. 적용 순서: 리터치 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
+ * 편집 내용. 적용 순서: 리터치 → 배경 정리 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
  * resize 는 자른 사진을 그 픽셀 크기로 바꾸고(프레임은 그 바깥), output 은 저장 형식입니다.
  * output 이 없으면 PNG 는 PNG, 나머지는 JPEG 품질 92 로 저장합니다.
  */
 export interface EditRecipe {
   /** 리터치 획. 순서대로 적용됩니다 */
   retouch?: RetouchStroke[]
+  background?: EditBackground
   rotate: 0 | 90 | 180 | 270
   flipH: boolean
   crop: EditCrop | null
@@ -343,14 +370,43 @@ export interface MediaPage {
   nextCursor: string | null
 }
 
+/** 목록 순서. 둘 다 최신 것부터이고, taken 은 촬영 시각이 없으면 올린 시각을 씁니다. */
+export type MediaSort = 'uploaded' | 'taken'
+
 export interface ListParams {
   type?: MediaType
+  /** 없으면 uploaded */
+  sort?: MediaSort
   /** 모델 id */
   person?: string
   /** 태그 id. 작품이면 그 캐릭터가 붙은 사진도 나옵니다 */
   tag?: string
   cursor?: string
   limit?: number
+}
+
+/**
+ * 이름이 같은 두 파일이 얼마나 같은지. same 똑같은 파일, sameShot 같은 때 찍은 사진(다시 내보낸 파일 등),
+ * unknown 촬영 정보가 없어 모름, different 이름만 같은 다른 사진
+ */
+export type Sameness = 'same' | 'sameShot' | 'unknown' | 'different'
+
+/** 올리려는 파일과 이름이 같은, 보관함에 있는 파일 */
+export interface SameNameMatch {
+  /** 이름이 같은 파일 중 가장 비슷한 것 */
+  media: Media
+  kind: Sameness
+  /** 이름이 같은 파일 수 */
+  count: number
+}
+
+export interface ReplaceResult {
+  /** 대치한 뒤의 미디어. id 가 새로 바뀝니다 (identical 이면 있던 그대로) */
+  media: Media
+  /** replaced 바꿨음, identical 내용이 똑같아 있던 것을 그대로 둠, kept 다른 사진이라 둘 다 둠 */
+  result: 'replaced' | 'identical' | 'kept'
+  /** 공개 중이던 사진이 비공개가 됐는지 */
+  unpublished?: boolean
 }
 
 export interface UploadOptions {
@@ -362,6 +418,19 @@ export interface MediaApi {
   list(params: ListParams, signal?: AbortSignal): Promise<MediaPage>
   get(id: string, signal?: AbortSignal): Promise<Media>
   upload(file: File, options?: UploadOptions): Promise<Media>
+  /** names 중 이미 보관함에 있는 이름 */
+  takenNames(names: string[], signal?: AbortSignal): Promise<string[]>
+  /** 아직 올리지 않은 파일을 이름이 같은 파일과 비교합니다. 이름이 같은 파일이 없으면 null */
+  compareUpload(file: File, signal?: AbortSignal): Promise<SameNameMatch | null>
+  /**
+   * 파일을 올려 id 를 대치합니다. different 는 다른 사진인 줄 알고 골랐다는 뜻이고,
+   * 없으면 서버가 다른 사진으로 판단했을 때 지우지 않고 둘 다 둡니다.
+   */
+  replace(
+    id: string,
+    file: File,
+    options?: UploadOptions & { different?: boolean },
+  ): Promise<ReplaceResult>
   remove(id: string): Promise<void>
   /** 사진을 분석해 자동 보정 값을 받습니다. 파일은 바뀌지 않습니다. */
   autoAdjust(id: string, signal?: AbortSignal): Promise<AutoAdjustResult>
@@ -375,6 +444,11 @@ export interface MediaApi {
   exportAnswers(): Promise<AnswersFile>
   /** 보정값 파일을 처음 정답으로 가져옵니다. 같은 사진은 서버가 찾고, 뒤에서 다시 배웁니다 */
   importAnswers(file: AnswersFile): Promise<ImportAnswersResult>
+  /**
+   * 사진에서 인물을 찾아 흰색으로 칠한 흑백 PNG (GET /api/media/{id}/subject.png).
+   * 서버에 설치하지 않았으면 409 cutout_off 입니다. CPU 로 돌면 수십 초 걸릴 수 있습니다.
+   */
+  subjectMask(id: string, signal?: AbortSignal): Promise<Blob>
   /** 편집을 적용한 새 미디어를 만듭니다. 원본은 그대로 남습니다. */
   saveEdit(id: string, recipe: EditRecipe): Promise<Media>
   /** 원본 파일 주소. video/img/audio 태그의 src 로 바로 씁니다 (Range 지원). */
@@ -422,6 +496,10 @@ export interface MediaApi {
   reanalyzeAll(): Promise<{ queued: number }>
   /** 직접 고친 태그를 지금 배우기. 진행은 autotagStatus 로 봅니다 */
   trainAutotag(): Promise<void>
+  /** AI 모델 상태와 연산 장치 (GET /api/ai) */
+  aiStatus(signal?: AbortSignal): Promise<AiStatus>
+  /** 태깅 AI를 GPU용으로 설치. 진행은 aiStatus 의 setup 이고, 끝나면 서버가 다시 시작됩니다 */
+  setupGpu(): Promise<void>
   /** 서버 버전과 업데이트 진행 상태 (GET /api/update, 관리용 서버만) */
   updateStatus(signal?: AbortSignal): Promise<UpdateStatus>
   /** 새 버전이 있는지 지금 확인 */

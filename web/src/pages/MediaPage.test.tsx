@@ -33,6 +33,24 @@ describe('상세 보기', () => {
     )
   })
 
+  it('촬영 날짜와 업로드 날짜를 따로 보여준다', async () => {
+    const first = renderApp(api, '/media/mock-005')
+    await screen.findByRole('heading', { name: '제주 협재해변', level: 1 })
+    expect(screen.getByText('촬영 날짜', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      '2025년 8월 3일 오후 2:05',
+    )
+    const uploaded = screen.getByText('업로드 날짜', { selector: 'dt' }).nextElementSibling
+    expect(uploaded).toHaveTextContent(/오전|오후/)
+    expect(uploaded).not.toHaveTextContent('2025년 8월 3일')
+    first.unmount()
+
+    renderApp(api, '/media/mock-003')
+    await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 })
+    expect(screen.getByText('촬영 날짜', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      '사진에 기록 없음',
+    )
+  })
+
   it('영상은 재생 컨트롤이 있는 플레이어로 보여준다', async () => {
     const { container } = renderApp(api, '/media/mock-004')
     await screen.findByRole('heading', { name: '제주 협재해변 드론', level: 1 })

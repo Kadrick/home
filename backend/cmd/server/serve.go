@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
@@ -36,6 +38,7 @@ type runInfo struct {
 	lastRestart *httpapi.RestartResult
 	ready       func() // 포트를 모두 연 뒤 한 번 부른다
 	update      updateInfo
+	configPath  string // 설정 파일. 비면 개발용 .env 실행이라 웹에서 프로그램을 설치할 수 없다
 }
 
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
@@ -147,6 +150,17 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	}
 	autoAdj.Start(ctx)
 
+	// 편집 화면의 배경 정리: 사진에서 인물을 나눠 주는 프로그램 (CUTOUT_COMMAND, 비우면 끔).
+	cutDevice, err := aidevice.ParseChoice("CUTOUT_DEVICE", os.Getenv("CUTOUT_DEVICE"))
+	if err != nil {
+		return err
+	}
+	cutter, err := cutout.New(os.Getenv("CUTOUT_COMMAND"), cutDevice, log.With("component", "cutout"))
+	if err != nil {
+		return err
+	}
+	defer cutter.Close()
+
 	// 매일 백업 (BACKUP_URL 등): 다른 PC(ROLE=backup 으로 띄운 home)로 DB 사본과 새 원본을 보낸다.
 	bkCfg, err := backup.ConfigFromEnv(os.Getenv)
 	if err != nil {
@@ -174,6 +188,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	})
 	bg.start(func() { updater.Run(ctx) })
 
+	card := aidevice.Cached(aidevice.Detect, time.Minute)
+	gpu := newGPUSetup(ctx, run, card, log.With("component", "gpu-setup"), bg.start)
+
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
 		Addr: cfg.Addr(),
@@ -186,11 +203,13 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 			Logger:         log,
 			WebUI:          web,
 			AutoAdjust:     autoAdj,
+			Cutout:         cutter,
 			Server: &httpapi.ServerInfo{
 				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
+				AI:     httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, CutoutDevice: cutDevice, Setup: gpu},
 			},
 			Backup: backupAPI(bkSched),
 		}),

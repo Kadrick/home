@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type AiStatus,
   type AutotagStatus,
   type MediaApi,
   type ServerSetting,
@@ -22,6 +23,8 @@ export function createMockServer(
   | 'autotagStatus'
   | 'reanalyzeAll'
   | 'trainAutotag'
+  | 'aiStatus'
+  | 'setupGpu'
 > {
   let startedAt = Date.now() - 3 * 86_400_000 - 5 * 3_600_000
   let lastRestart: ServerStatus['lastRestart']
@@ -46,6 +49,18 @@ export function createMockServer(
       ],
     }),
     item({ key: 'AUTOTAG_MIN_CONFIDENCE', kind: 'number', value: '0.5', min: 0, max: 1 }),
+    item({
+      key: 'AUTOTAG_DEVICE',
+      kind: 'choice',
+      value: 'auto',
+      options: [{ value: 'auto' }, { value: 'cpu' }, { value: 'gpu' }],
+    }),
+    item({
+      key: 'CUTOUT_DEVICE',
+      kind: 'choice',
+      value: 'auto',
+      options: [{ value: 'auto' }, { value: 'cpu' }, { value: 'gpu' }],
+    }),
     item({
       key: 'AUTOADJUST',
       kind: 'choice',
@@ -90,7 +105,59 @@ export function createMockServer(
     },
   }
 
+  // 미리보기에서는 CPU용으로 설치된 서버에서 시작하고, 설치를 누르면 단계가 하나씩 넘어갑니다.
+  let gpuBuild = false
+  let step = 0
+
   return {
+    async aiStatus(signal): Promise<AiStatus> {
+      await wait(signal)
+      if (step > 0 && ++step > 5) {
+        step = 0
+        gpuBuild = true
+      }
+      const choice = running.get('AUTOTAG_DEVICE') as 'auto' | 'cpu' | 'gpu'
+      const gpu = gpuBuild && choice !== 'cpu'
+      return {
+        gpu: { name: 'NVIDIA GeForce RTX 4070 Ti SUPER', memoryMB: 16376, driver: '591.44' },
+        canSetupGpu: true,
+        setup: { running: step > 0, step },
+        models: [
+          {
+            id: 'autotag',
+            state: 'ready',
+            setting: 'AUTOTAG_DEVICE',
+            choice,
+            runtime: {
+              device: gpu ? 'cuda' : 'cpu',
+              reason: gpu || choice === 'cpu' ? undefined : 'cpu_build',
+              library: gpuBuild ? 'PyTorch 2.14.1+cu130' : 'PyTorch 2.14.1+cpu',
+              model: 'CLIP ViT-B/32',
+            },
+          },
+          {
+            id: 'autoadjust',
+            state: running.get('AUTOADJUST') === 'command' ? 'ready' : 'off',
+            runtime: { device: 'cpu', library: 'NumPy' },
+          },
+          {
+            id: 'cutout',
+            state: 'ready',
+            setting: 'CUTOUT_DEVICE',
+            choice: running.get('CUTOUT_DEVICE') as 'auto' | 'cpu' | 'gpu',
+            runtime: {
+              device: running.get('CUTOUT_DEVICE') === 'cpu' ? 'cpu' : 'dml',
+              library: 'onnxruntime 1.24.4',
+              model: 'birefnet',
+            },
+          },
+        ],
+      }
+    },
+    async setupGpu() {
+      await wait()
+      step = 1
+    },
     async autotagStatus(signal) {
       await wait(signal)
       return structuredClone({

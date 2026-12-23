@@ -98,6 +98,13 @@
   margin-top: 2rem;
 }
 
+/* 촬영 순인데 촬영 날짜가 없는 항목이 섞였을 때의 안내 */
+.sortNote {
+  margin: 1.25rem 0 -0.75rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
 /* 격자 보기: 항목이 적은 날은 옆으로 이어 붙여서 앨범처럼 빽빽하게 놓습니다. */
 .days {
   --gap: 0.75rem;
@@ -143,6 +150,35 @@
 .dayCount {
   color: var(--text-soft);
   font-size: var(--step--1);
+}
+
+/* 고르기: 켜져 있으면 눌린 모양 */
+.selectButton[aria-pressed='true'] {
+  border-color: var(--text-soft);
+  background: var(--overlay-strong);
+}
+
+.daySelect {
+  margin-left: auto;
+  padding: 0.15rem 0.4rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.daySelect:hover {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+/* 떠 있는 막대가 마지막 줄을 가리지 않게 */
+.barSpace {
+  height: 7rem;
 }
 
 .grid {

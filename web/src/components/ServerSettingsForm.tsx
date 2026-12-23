@@ -19,6 +19,7 @@ import s from './ServerSettingsForm.module.css'
 const GROUPS: { title: MessageKey; keys: SettingKey[] }[] = [
   { title: 'server.group.network', keys: ['SERVER_PORT', 'GALLERY_PORT', 'MAX_UPLOAD_MB'] },
   { title: 'server.group.autotag', keys: ['AUTOTAG_ANALYZERS', 'AUTOTAG_MIN_CONFIDENCE'] },
+  { title: 'server.group.device', keys: ['AUTOTAG_DEVICE', 'CUTOUT_DEVICE'] },
   {
     title: 'server.group.autoadjust',
     keys: ['AUTOADJUST', 'AUTOADJUST_PRIOR', 'AUTOADJUST_RETRAIN_EVERY', 'AUTOADJUST_TEACHER'],
@@ -31,6 +32,7 @@ const HINTS: Partial<Record<SettingKey, MessageKey>> = {
   MAX_UPLOAD_MB: 'set.MAX_UPLOAD_MB.hint',
   AUTOTAG_ANALYZERS: 'set.AUTOTAG_ANALYZERS.hint',
   AUTOTAG_MIN_CONFIDENCE: 'set.AUTOTAG_MIN_CONFIDENCE.hint',
+  AUTOTAG_DEVICE: 'set.AUTOTAG_DEVICE.hint',
   AUTOADJUST_PRIOR: 'set.AUTOADJUST_PRIOR.hint',
   AUTOADJUST_RETRAIN_EVERY: 'set.AUTOADJUST_RETRAIN_EVERY.hint',
   AUTOADJUST_TEACHER: 'set.AUTOADJUST_TEACHER.hint',

@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router'
 import { api, type AnswersFile } from '../api'
 import { toaster } from '../components/ui/toaster'
 import { useUploads } from '../upload-queue/context'
+import { isActive } from '../upload-queue/queue'
 
 export const ADJUST_STATUS_KEY = ['auto-adjust-status']
 
@@ -22,7 +23,7 @@ export function useImportAnswers() {
  * 기다리는 동안 다른 화면으로 가도 잊지 않게 Layout 이 들고 있습니다.
  */
 export function useAnswersUpload() {
-  const uploading = useUploads().some((u) => u.status === 'queued' || u.status === 'uploading')
+  const uploading = useUploads().some(isActive)
   const importing = useImportAnswers()
   const send = importing.mutate
   const [waiting, setWaiting] = useState<AnswersFile | null>(null)

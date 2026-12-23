@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildListQuery, httpApi } from './http'
+import { COMPARE_HEAD, buildListQuery, httpApi } from './http'
 import { ApiError, UploadCanceledError, type Media } from './types'
 
 const media: Media = {
@@ -28,6 +28,10 @@ describe('buildListQuery', () => {
     expect(buildListQuery({ type: 'video', limit: 24, cursor: 'abc' })).toBe(
       '?type=video&limit=24&cursor=abc',
     )
+  })
+
+  it('정렬을 넣는다', () => {
+    expect(buildListQuery({ type: 'image', sort: 'taken' })).toBe('?type=image&sort=taken')
   })
 
   it('모델·태그로 거른다', () => {
@@ -187,6 +191,34 @@ describe('upload', () => {
 
     xhr.respond(201, { items: [media] })
     await expect(done).resolves.toEqual(media)
+  })
+
+  it('대치할 때는 바꿀 id 를 붙이고 결과를 돌려준다', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    const done = httpApi.replace('01J', file, { different: true })
+    expect(FakeXHR.last.url).toBe('/api/media?replace=01J&different=1')
+    FakeXHR.last.respond(201, { items: [media], replace: { result: 'kept' } })
+    await expect(done).resolves.toEqual({ media, result: 'kept' })
+  })
+
+  it('이름이 같은 파일과 비교할 때는 앞부분만 보낸다', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { media, kind: 'same', count: 1 }))
+    vi.stubGlobal('fetch', fetch)
+    const big = new File([new Uint8Array(COMPARE_HEAD + 5)], 'a b.jpg')
+    await expect(httpApi.compareUpload(big)).resolves.toEqual({ media, kind: 'same', count: 1 })
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe(`/api/media/compare?name=a+b.jpg&size=${COMPARE_HEAD + 5}`)
+    expect((init.body as Blob).size).toBe(COMPARE_HEAD)
+
+    fetch.mockResolvedValue(jsonResponse(200, { media: null, count: 0 }))
+    await expect(httpApi.compareUpload(big)).resolves.toBeNull()
+  })
+
+  it('이미 있는 이름을 물어본다', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { taken: ['a.jpg'] }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(httpApi.takenNames(['a.jpg', 'b.jpg'])).resolves.toEqual(['a.jpg'])
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ names: ['a.jpg', 'b.jpg'] })
   })
 
   it('413 은 본문이 없어도 한도 초과로 알려준다', async () => {

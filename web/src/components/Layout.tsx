@@ -8,6 +8,7 @@ import { useMediaQuery, DESKTOP_QUERY, SIDEBAR_QUERY } from '../lib/useMediaQuer
 import { useAnswersUpload } from '../lib/useImportAnswers'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploads } from '../upload-queue/context'
+import { isActive } from '../upload-queue/queue'
 import { useUploadToasts } from '../upload-queue/useUploadToasts'
 import { useInstallPrompt } from '../pwa/useInstallPrompt'
 import {
@@ -19,6 +20,7 @@ import {
   SidebarIcon,
   UploadIcon,
 } from './Icon'
+import { ReplaceDialog } from './ReplaceDialog'
 import { SettingsMenu } from './SettingsMenu'
 import { Tip } from './ui/Tip'
 import ui from './ui/ui.module.css'
@@ -84,7 +86,7 @@ export function Layout() {
   const uploads = useUploads()
   useUploadToasts()
   const answers = useAnswersUpload()
-  const active = uploads.filter((u) => u.status === 'queued' || u.status === 'uploading').length
+  const active = uploads.filter(isActive).length
   const install = useInstallPrompt()
   const hasSidebar = useMediaQuery(SIDEBAR_QUERY)
   const desktop = useMediaQuery(DESKTOP_QUERY)
@@ -218,6 +220,7 @@ export function Layout() {
           </div>
         </main>
       </div>
+      <ReplaceDialog />
     </>
   )
 }

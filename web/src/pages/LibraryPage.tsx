@@ -1,21 +1,30 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { api, type MediaType } from '../api'
+import { api, type Media, type MediaSort, type MediaType } from '../api'
 import { DropScreen } from '../components/DropScreen'
 import { Slider } from '@ark-ui/react/slider'
 import { motion } from 'motion/react'
 import { flushSync } from 'react-dom'
-import { GridIcon, ImageLargeIcon, ImageSmallIcon, ListIcon, PlusIcon } from '../components/Icon'
+import {
+  CheckIcon,
+  GridIcon,
+  ImageLargeIcon,
+  ImageSmallIcon,
+  ListIcon,
+  PlusIcon,
+} from '../components/Icon'
 import { PageToolbar } from '../components/PageToolbar'
 import { Segmented } from '../components/ui/Segmented'
 import ui from '../components/ui/ui.module.css'
 import { MediaRow, MediaRowHeader } from '../components/MediaRow'
 import { MediaTile } from '../components/MediaTile'
+import { SelectionBar } from '../components/SelectionBar'
 import { useT } from '../i18n'
-import { groupByDay, typeLabel } from '../lib/format'
+import { groupByDay, sortDate, typeLabel, type DateGroup } from '../lib/format'
 import { kindLabel, tagLabel, TAG_KINDS } from '../lib/labels'
 import { filterHref, filterKey, readFilter, type LibraryFilter } from '../lib/libraryFilter'
+import { useSelection, type Selection } from '../lib/useSelection'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploadQueue } from '../upload-queue/context'
 import s from './LibraryPage.module.css'
@@ -23,6 +32,7 @@ import p from './Page.module.css'
 
 const PAGE_SIZE = 48
 const FILTERS: Array<MediaType | undefined> = [undefined, 'video', 'image', 'audio', 'other']
+const SORTS = ['uploaded', 'taken'] as const satisfies readonly MediaSort[]
 const VIEWS = ['grid', 'list'] as const
 /** 썸네일 크기 단계 (rem). 슬라이더 값은 이 배열의 위치입니다. */
 const ZOOMS = ['0', '1', '2', '3', '4'] as const
@@ -46,7 +56,8 @@ export function LibraryPage() {
   const [params] = useSearchParams()
   const filter = readFilter(params)
   const { type, person, tag } = filter
-  const listKey = filterKey(filter)
+  const [sort, setSort] = useStoredState<MediaSort>('library-sort', 'uploaded', SORTS)
+  const listKey = filterKey(filter, sort)
   const queue = useUploadQueue()
   const navigate = useNavigate()
   const [view, setView] = useStoredState('library-view', 'grid', VIEWS)
@@ -58,12 +69,21 @@ export function LibraryPage() {
   const query = useInfiniteQuery({
     queryKey: ['media', 'list', listKey],
     queryFn: ({ pageParam, signal }) =>
-      api.list({ type, person, tag, cursor: pageParam, limit: PAGE_SIZE }, signal),
+      api.list({ type, person, tag, sort, cursor: pageParam, limit: PAGE_SIZE }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   })
 
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
+  const selection = useSelection(items)
+  const selecting = selection.active && items.length > 0
+  const selectProps = (m: Media) =>
+    selecting
+      ? {
+          checked: selection.has(m),
+          onToggle: (range: boolean) => selection.toggle(m, range),
+        }
+      : undefined
 
   const startUpload = (files: File[]) => {
     queue.add(files)
@@ -139,12 +159,15 @@ export function LibraryPage() {
   } else {
     content = (
       <>
+        {sort === 'taken' && items.some((m) => !m.takenAt) && (
+          <p className={s.sortNote}>{t('library.takenNote')}</p>
+        )}
         <div
           className={view === 'grid' ? s.days : undefined}
           style={{ '--tile': `${TILE_REM[zoom]}rem` } as CSSProperties}
         >
-          {view === 'list' && <MediaRowHeader />}
-          {groupByDay(items).map((group) => (
+          {view === 'list' && <MediaRowHeader sort={sort} />}
+          {groupByDay(items, undefined, (m) => sortDate(m, sort)).map((group) => (
             <section
               key={group.key}
               className={s.day}
@@ -156,6 +179,7 @@ export function LibraryPage() {
                   {group.label}
                 </h2>
                 <span className={s.dayCount}>{t('library.items', { n: group.items.length })}</span>
+                {selecting && <DaySelect group={group} selection={selection} />}
               </div>
               <ul className={view === 'grid' ? s.grid : s.list}>
                 {group.items.map((m, i) => (
@@ -170,9 +194,9 @@ export function LibraryPage() {
                     }
                   >
                     {view === 'grid' ? (
-                      <MediaTile media={m} from={listKey} />
+                      <MediaTile media={m} from={listKey} select={selectProps(m)} />
                     ) : (
-                      <MediaRow media={m} from={listKey} />
+                      <MediaRow media={m} from={listKey} sort={sort} select={selectProps(m)} />
                     )}
                   </li>
                 ))}
@@ -240,6 +264,17 @@ export function LibraryPage() {
                 <ImageLargeIcon size={16} />
               </Slider.Root>
             )}
+            {items.length > 0 && (
+              <button
+                type="button"
+                className={`btn btn-small ${s.selectButton}`}
+                aria-pressed={selecting}
+                onClick={selecting ? selection.stop : selection.start}
+              >
+                <CheckIcon size={16} />
+                {t('bulk.select')}
+              </button>
+            )}
             <Segmented
               label={t('library.views')}
               value={view}
@@ -281,10 +316,28 @@ export function LibraryPage() {
             })}
           </ul>
           <LabelFilters filter={filter} />
+          <select
+            className={s.select}
+            aria-label={t('library.sort')}
+            value={sort}
+            onChange={(e) => setSort(e.target.value as MediaSort)}
+          >
+            {SORTS.map((o) => (
+              <option key={o} value={o}>
+                {t(`library.sort.${o}`)}
+              </option>
+            ))}
+          </select>
         </nav>
       </PageToolbar>
 
       {content}
+      {selecting && (
+        <>
+          <div className={s.barSpace} />
+          <SelectionBar selection={selection} items={items} hasMore={query.hasNextPage} />
+        </>
+      )}
 
       {dragging && (
         <div className={s.dropOverlay} aria-hidden="true">
@@ -292,6 +345,22 @@ export function LibraryPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** 날짜 제목 옆의 버튼: 그날 것을 모두 고르거나 풉니다. */
+function DaySelect({ group, selection }: { group: DateGroup<Media>; selection: Selection }) {
+  const t = useT()
+  const all = group.items.every(selection.has)
+  return (
+    <button
+      type="button"
+      className={s.daySelect}
+      aria-label={`${group.label} ${t(all ? 'bulk.clear' : 'bulk.all')}`}
+      onClick={() => selection.set(group.items, !all)}
+    >
+      {t(all ? 'bulk.clear' : 'bulk.all')}
+    </button>
   )
 }
 

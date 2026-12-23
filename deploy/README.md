@@ -50,6 +50,12 @@ home service restart                      # 바꾼 값 적용
 
 전에 올린 사진은 웹 서버 화면에서 "전체 다시 분석"을 누르면 새로 태그가 붙습니다. 서버를 업데이트하면 이 분석 프로그램도 함께 바뀝니다.
 
+**GPU로 돌리기 (NVIDIA).** 그래픽카드가 있으면 위 명령이 GPU용으로 설치합니다 (몇 GB 더 받고, GPU에서 안 되면 CPU용으로 설치). 이미 CPU용으로 설치했다면 웹 서버 화면 → AI 모델에서 "GPU용으로 설치"를 누르면 됩니다. 디스크에 10GB 이상 비어 있어야 합니다.
+
+- 지금 CPU와 GPU 중 어디서 도는지, 왜 GPU를 못 쓰는지도 같은 카드에 나옵니다. 장치는 아래 설정의 "연산 장치"에서 고릅니다 (`AUTOTAG_DEVICE=auto|cpu|gpu`).
+- GPU용은 `autotag\venv-gpu`에 따로 설치하고, GPU에서 시험에 성공해야 바꿔 씁니다. GPU로 잘 돌면 예전 CPU용 폴더 `autotag\venv`는 지워도 됩니다.
+- 게임이 GPU 메모리를 다 쓰는 등으로 GPU에서 오류가 나면 CPU로 이어서 돌고, 30분이 지난 뒤 분석할 때 GPU를 다시 써 봅니다.
+
 ### 내 편집을 배우는 자동 보정 켜기 (무료, 이 PC에서만 처리)
 
 관리자 터미널에서 한 번 실행합니다. 전용 폴더(`C:\ProgramData\HomeMedia\autoadjust`)에 학습기를 설치하고, 시험으로 배우고 추천받아 본 뒤 설정을 켜고 서비스를 다시 시작합니다. 100MB쯤 쓰고, 모델 내려받기나 GPU는 필요 없습니다. Python이 없으면 winget으로 설치하고, 중간에 실패하면 설정은 바뀌지 않습니다.
@@ -61,6 +67,19 @@ home service restart                      # 바꾼 값 적용
 - 이미 저장한 편집부터 배웁니다. 색을 바꾼 편집이 3장 이상이면 배운 값을 쓰고, 5장 쌓일 때마다 저절로 다시 배웁니다. 상태는 웹 서버 화면의 "자동 보정" 카드에 나옵니다.
 - 처음 설치할 때 기본 성향을 "피부를 밝고 맑게"로 켭니다. 배운 편집이 적을 때만 쓰이고, 웹 설정에서 "없음"으로 바꿀 수 있습니다 (다시 설치해도 유지).
 - 배운 모델은 `DATA_DIR/autoadjust/model.json` 에 있습니다. 서버를 업데이트하면 학습기도 함께 바뀝니다.
+
+### 배경 정리용 인물 찾기 켜기
+
+편집 화면의 "배경" 탭에서 "인물 찾기" 버튼으로 인물과 배경을 나누는 기능입니다. 무료이고 사진은 이 PC 밖으로 나가지 않습니다. 관리자 터미널에서 한 번 실행합니다.
+
+```powershell
+& "C:\Program Files\HomeMedia\home.exe" cutout install
+```
+
+- 그래픽카드가 있으면 그것으로 돌고(제조사 상관없이, CUDA 설치 필요 없음), 못 쓰면 CPU 로 돕니다. 설치가 끝날 때 어느 쪽으로 도는지 알려 주고, 한 번 쓴 뒤에는 웹 서버 화면의 "AI 모델" 카드에도 나옵니다. 장치는 같은 화면 설정의 "연산 장치"에서 고릅니다 (`CUTOUT_DEVICE=auto|cpu|gpu`).
+- 그래픽 메모리가 8GB 이상이면 `cutout install --model large` 로 가장 정확한 모델(1GB)을 고를 수 있습니다. 기본 모델은 220MB 입니다.
+- CPU 로 돌면 메모리를 7GB 쯤 씁니다. 메모리가 적으면 가벼운 모델(`--model isnet`)로 자동으로 바꿉니다.
+- 설치하지 않아도 배경 탭에서 인물을 브러시로 직접 칠해 쓸 수 있습니다.
 
 ### 설정 파일에 대해 더 알아 둘 것
 
@@ -75,8 +94,9 @@ home service restart                      # 바꾼 값 적용
 | `home service stop` / `start` / `restart` | 서비스 멈추기·시작·다시 시작 |
 | `home service install` (다시) | 업데이트: 새 `home.exe` 로 다시 실행하면 멈춤 → 파일 교체 → 다시 등록·시작. 설정은 그대로 |
 | `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
-| `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명) |
+| `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명). `--device cpu`·`gpu`로 정할 수 있음 |
 | `home autoadjust install` | 내 편집을 배우는 자동 보정 설치 (위 설명) |
+| `home cutout install` | 편집 화면의 인물 찾기(배경 정리) 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
 
 - 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)

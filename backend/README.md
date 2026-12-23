@@ -79,13 +79,16 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | --- | --- | --- |
 | `GET` | `/api/health` | 상태 확인 |
 | `POST` | `/api/media` | 업로드 (multipart, 필드 이름 `files`, 여러 개 가능) → `201 {"items": Media[]}` |
+| `POST` | `/api/media?replace={id}[&different=1]` | 파일 하나를 올려 `{id}`를 대치 → `201 {"items": [Media], "replace": {"result", "unpublished"?}}` (아래 같은 이름 대치 참고) |
+| `POST` | `/api/media/check-names` | `{"names": [...]}` 중 보관함에 이미 있는 이름 → `{"taken": [...]}` (한 번에 1000개까지) |
+| `POST` | `/api/media/compare?name=&size=` | 올리기 전에 파일 앞부분(본문, 최대 128KB)을 이름이 같은 파일과 비교 → `{"media": Media\|null, "kind", "count"}` |
 | `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
 | `GET` | `/api/media/devices?type=` | 촬영 기기별 묶음 → `{"items": Device[]}` |
 | `GET` | `/api/media/dates?group=day\|month\|year&type=&device=&limit=&cursor=` | 날짜별 묶음 → `{"items": [{"date","count","coverId"}], "nextCursor"}` |
 | `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
 | `GET` | `/api/media/{id}` | 미디어 정보 |
 | `GET` | `/api/media/{id}/content` | 원본 파일. Range 지원(영상 탐색), `?download=1`이면 다운로드 |
-| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움) |
+| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움). 내용이 똑같은 사진이 남아 있으면 편집본 연결과 배운 보정값은 그 사진으로 옮김 |
 | `GET` | `/api/media/{id}/thumb.jpg` | 썸네일 (긴 변 640px). 처음 요청할 때 만들고 저장. 못 만드는 형식은 `404 no_preview` |
 | `GET` | `/api/media/{id}/display.jpg` | 크게 보기용 (긴 변 2048px) |
 | `GET` | `/api/media/{id}/public` | 공개 여부 → `{"public": bool, "item"?: GalleryItem}` |
@@ -130,6 +133,22 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `orientation`: EXIF 회전 값(1~8). 6, 8이면 세로 사진입니다.
 - `width`·`height`: 파일의 실제 픽셀 크기(방향을 바로잡기 전). JPEG·PNG·GIF·WebP 는 파일 머리에서 읽고(편집본은 EXIF 크기 값이 원본 그대로라 믿지 않음), 그 밖의 형식(HEIC·RAW)은 EXIF 값입니다. 추출 규칙이 바뀐 2판(`meta_version` 2)이라 서버를 켜면 예전 파일도 다시 읽습니다.
 
+### 같은 이름 대치
+
+카메라 파일 이름은 번호가 한 바퀴 돌면 다시 나오므로, 이름이 같아도 같은 사진인지 따로 봅니다. 한글 이름은 합쳐 쓴 것과 풀어 쓴 것(macOS)을 같은 이름으로 봅니다.
+
+| `kind` | 뜻 | 대치하면 |
+| --- | --- | --- |
+| `same` | 내용이 같은 파일 | 있던 것을 그대로 둠 (`result: "identical"`) |
+| `sameShot` | 촬영 시각과 기기가 같은 사진 | 캡션·모델·태그, 공개, 편집본 연결을 새 파일로 옮김. 자동 보정이 배우던 보정값은 두 사진의 색도 거의 같을 때만 옮김 |
+| `unknown` | 촬영 정보가 없어 모름 | 캡션·모델·태그만 옮기고 비공개로 바꿈 |
+| `different` | 촬영 시각이나 기기가 다른 사진 | `different=1`일 때만 옛 사진을 지우고, 아무것도 옮기지 않음. 없으면 둘 다 둠 (`result: "kept"`) |
+
+- 대치한 미디어는 `id`와 업로드 시각이 새로 정해집니다. 새 파일을 다 저장한 뒤에 옛 파일을 지우므로, 올리다 끊겨도 옛 파일은 남습니다.
+- 이어받지 못하는 편집본과 보정값은, 옛 사진과 내용이 똑같은 사진이 보관함에 또 있으면 그 사진으로 옮깁니다.
+- `unpublished: true`면 공개 중이던 사진이 비공개로 바뀐 것입니다.
+- 웹은 올리기 전에 `check-names`와 `compare`로 확인해 대치·둘 다 두기·건너뛰기를 묻습니다. 최종 판단은 파일 전체를 받은 서버가 다시 합니다.
+
 ### 사진 정리 (목록 옵션과 묶음)
 
 - `sort=uploaded`(기본): 업로드 최신순. `sort=taken`: 촬영 최신순, 촬영 시각이 없는 파일은 업로드 시각을 씁니다.
@@ -139,6 +158,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `coverId`는 묶음의 대표 미디어(가장 최근 사진, 사진이 없으면 가장 최근 미디어)입니다.
 - `on-this-day`는 지난 해들의 같은 날(월-일)에 찍은 미디어를 최근 해부터 묶어 줍니다. `date`를 빼면 서버 기준 오늘입니다.
 - 이 기능 전에 올린 파일은 서버를 시작할 때 백그라운드로 촬영 정보를 채웁니다.
+- 편집본은 원본의 촬영 시각을 그대로 갖습니다. EXIF 가 빠지는 PNG·WebP 로 저장해도 같고, 예전에 저장한 편집본은 서버를 시작할 때 채웁니다.
 - 오류는 `{"error": {"code": "...", "message": "..."}}` 모양이고, 업로드 크기 초과는 `413`입니다.
 - 한 요청에 여러 파일을 올리다 실패하면 그 요청에서 저장한 파일은 모두 되돌립니다.
 
@@ -180,7 +200,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 }
 ```
 
-- 적용 순서: EXIF 방향 바로잡기 → 리터치(`retouch`) → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
+- 적용 순서: EXIF 방향 바로잡기 → 리터치(`retouch`) → 배경 정리(`background`) → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
 - `resize`(선택): 자른 사진을 정확히 이 픽셀 크기로 바꿉니다(Catmull-Rom, 키우기도 됨). 한 변 1~16000, 전체 1억 2천만 화소까지. 프레임은 바꾼 사진 바깥에 둘러지므로 최종 크기는 프레임만큼 큽니다. 비율이 자른 영역과 다르면 늘어나므로 웹은 비율을 맞춰서 보냅니다("픽셀 크기로 자르기", "긴 변 맞추기").
 - `output`(선택): 저장 형식 `jpeg`·`png`·`webp`, `quality` 1~100(0·생략은 기본값 JPEG 92, WebP 90, PNG 는 무시). 없으면 예전처럼 PNG 는 PNG, 나머지는 JPEG 92. WebP 는 libwebp 를 Go 로 옮긴 `github.com/gen2brain/webp`로 만들고(cgo 없음, 시스템에 libwebp 가 있으면 그걸 씀), PNG·WebP 에는 EXIF·색 프로필이 들어가지 않습니다. 투명한 PNG 를 JPEG 로 바꾸면 흰 바탕에 얹습니다. 형식이나 크기만 바꿔도(색·자르기 없이) 새 편집본이 됩니다.
 - `frame`(선택): 사진 둘레에 테두리를 두고 촬영 정보를 적습니다.
@@ -201,6 +221,13 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - 좌표는 회전하기 전 원본의 0~1 비율이라 나중에 돌리거나 잘라도 어긋나지 않습니다. `radius`는 긴 변에 대한 비율(최대 0.15), `strength`는 0 초과 1 이하, `offset`은 `heal`·`clone`이 픽셀을 가져올 거리입니다. `heal`의 `offset`은 웹이 자동으로 찾아 보냅니다.
   - 획 1000개, 한 획에 점 500개, 모두 합쳐 점 20000개까지입니다. 자동 보정 학습기는 `retouch`를 보지 않습니다.
   - 계산식은 `internal/imageedit/retouch.go`와 `web/src/lib/edit/retouch.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/retouch.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-retouch`로 다시 만듭니다.
+- `background`(선택): 인물은 그대로 두고 배경만 바꿉니다. `{"mask":"<base64 PNG>","blur":0.5,"mute":0.5,"brightness":0}` 모양이고, `blur`(흐리기)·`mute`(색 누르기, 튀는 색일수록 많이)는 0~1, `brightness`는 -1~1 입니다.
+  - `mask`는 회전하기 전 사진 전체를 덮는 PNG(한 변 2048 픽셀까지, 사진과 크기가 달라도 됨)로 빨강이 인물, 초록이 지울 자리입니다. 지울 자리는 둘레 배경 색으로 메웁니다.
+  - `mask`는 사본의 편집 기록에 남기지 않습니다(목록을 읽을 때마다 딸려 오는 수백 KB를 피하려고). 세 값은 남습니다.
+  - 계산식은 `internal/imageedit/background.go`와 `web/src/lib/edit/background.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/background.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-background`로 다시 만드세요.
+- `GET /api/media/{id}/subject.png`: 사진에서 인물이 흰색인 흑백 PNG를 만듭니다. 웹이 `background.mask`를 만들 때 씁니다. 설치하지 않았으면 `409 cutout_off`, 너무 오래 걸리면 `504 cutout_timeout`, 실패하면 `502 cutout_failed` 입니다.
+  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다 (웹 서버 화면의 "연산 장치"에서도 고름).
+  - 모델은 첫 사진 때 메모리에 올리고, 5분 쉬면 내려서 그래픽 메모리를 비웁니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
 - 자동 보정(`auto-levels-v1`)은 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 아래 학습기를 켜면 이 값에 "내가 보통 더 고치는 만큼"을 더합니다.
@@ -259,6 +286,8 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
+| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·idle·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
+| POST | `/api/ai/gpu` | `home autotag install`로 설치한 태깅 AI를 GPU용으로 바꾸기 → `202`. 시험까지 성공하면 설정을 바꾸고 서버가 다시 시작됨. `409`: `no_gpu`, `autotag_not_installed`, `disk_space`, `gpu_setup_running` |
 | GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
 | POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |
 | POST | `/api/autotag/train` | 직접 고친 태그를 지금 배우기 → `202` (`409 autotag_no_learner`: command 분석기 꺼짐, `409 autotag_no_labels`: 정답 없음) |
@@ -307,7 +336,9 @@ internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테�
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
 internal/toolfiles/  실행 파일에 담은 Python 프로그램을 폴더에 풀어 놓기 (자동 태깅·보정 공용)
 internal/autoadjust/ 자동 보정 추천: 자동 레벨 또는 내 편집을 배우는 Python 학습기 연결(command)·재학습
+internal/cutout/     사진에서 인물 가려내기: Python 프로그램을 필요할 때 띄우고 쉬면 끝냄
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
+internal/aidevice/   AI 모델의 연산 장치: 설정 값, NVIDIA GPU 찾기, 실행 상태
 internal/autotag/    업로드 사진 자동 태깅: 분석기 어댑터(builtin·command·claude), 분석 큐(media_analysis)
 internal/catalog/    모델·캡션·태그 (자동 태깅도 EnsureTag/AttachAutoTag 로 같은 표를 씀)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
@@ -315,6 +346,7 @@ internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
 tools/autotag/       자동 태깅 분석기 (Python: CLIP + 직접 고친 태그 배우기). 실행 파일에 담겨 home autotag install 이 풀어 놓음
 tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON). 실행 파일에 담겨 home autoadjust install 이 풀어 놓음
+tools/cutout/        인물 분리 (Python: onnxruntime + BiRefNet·IS-Net). 실행 파일에 담겨 home cutout install 이 풀어 놓음
 ```
 
 저장 위치: `MEDIA_DIR/originals/YYYY/MM/<id>.<확장자>`. 업로드는 `MEDIA_DIR/tmp`에 먼저 쓰고 끝나면 옮기므로 중간에 끊겨도 깨진 파일이 남지 않습니다.

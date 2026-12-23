@@ -117,3 +117,53 @@ SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
 FROM media
 GROUP BY type
 ORDER BY type;
+
+-- name: ListMediaByNames :many
+-- Newest first.
+SELECT * FROM media
+WHERE name IN (sqlc.slice('names'))
+ORDER BY id DESC;
+
+-- name: MoveMediaCaption :exec
+UPDATE media
+SET caption = (SELECT old.caption FROM media old WHERE old.id = sqlc.arg('old_id'))
+WHERE media.id = sqlc.arg('new_id');
+
+-- name: MoveMediaPeople :exec
+UPDATE media_people SET media_id = sqlc.arg('new_id') WHERE media_id = sqlc.arg('old_id');
+
+-- name: MoveMediaTags :exec
+-- Rejected tags move too, so they do not come back after the new file is analyzed.
+UPDATE media_tags SET media_id = sqlc.arg('new_id') WHERE media_id = sqlc.arg('old_id');
+
+-- name: MoveMediaSource :exec
+-- When the replaced file was itself an edited copy.
+UPDATE media
+SET source_id = (SELECT old.source_id FROM media old WHERE old.id = sqlc.arg('old_id')),
+    edit_recipe = (SELECT old.edit_recipe FROM media old WHERE old.id = sqlc.arg('old_id'))
+WHERE media.id = sqlc.arg('new_id');
+
+-- name: ForgetEditRecipes :exec
+-- Edits stay, but auto adjust stops learning from them.
+UPDATE media SET edit_recipe = NULL WHERE source_id = ?;
+
+-- name: TwinMedia :one
+-- Another original with exactly the same bytes (uploaded twice), oldest first.
+SELECT t.id FROM media m
+JOIN media t ON t.sha256 = m.sha256 AND t.id != m.id AND t.source_id IS NULL
+WHERE m.id = ?
+ORDER BY t.id
+LIMIT 1;
+
+-- name: MoveEdits :exec
+UPDATE media SET source_id = sqlc.arg('to_id') WHERE source_id = sqlc.arg('from_id');
+
+-- name: InheritTakenAt :execrows
+-- Edits saved without EXIF (PNG, WebP) take the capture time of their source. id NULL = all edits.
+UPDATE media
+SET taken_at     = (SELECT s.taken_at FROM media s WHERE s.id = media.source_id),
+    taken_offset = (SELECT s.taken_offset FROM media s WHERE s.id = media.source_id),
+    sort_at      = (SELECT s.sort_at FROM media s WHERE s.id = media.source_id)
+WHERE taken_at IS NULL
+  AND source_id IN (SELECT o.id FROM media o WHERE o.taken_at IS NOT NULL)
+  AND (media.id = sqlc.narg('id') OR sqlc.narg('id') IS NULL);

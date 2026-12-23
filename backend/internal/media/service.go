@@ -74,6 +74,7 @@ type Media struct {
 
 // Service 는 미디어 저장소다.
 type Service struct {
+	conn     *sql.DB
 	q        *dbq.Queries
 	mediaDir string
 	log      *slog.Logger
@@ -102,7 +103,7 @@ func NewService(conn *sql.DB, mediaDir string, log *slog.Logger) (*Service, erro
 // NewServiceWith 는 Service 를 만들고 저장 폴더를 준비한다.
 // 이전 실행에서 남은 임시 업로드 파일은 지운다.
 func NewServiceWith(conn *sql.DB, mediaDir string, log *slog.Logger, opt Options) (*Service, error) {
-	s := &Service{q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local, store: opt.Store}
+	s := &Service{conn: conn, q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local, store: opt.Store}
 	if s.store == nil {
 		s.store = storage.NewLocal(mediaDir)
 	}
@@ -333,6 +334,14 @@ func (s *Service) SaveEdit(ctx context.Context, source Media, name string, r io.
 		return Media{}, fmt.Errorf("link edit to source: %w", err)
 	}
 	m.SourceID = source.ID
+	if m.TakenAt == nil && source.TakenAt != nil {
+		// 못 옮겨도 편집본은 이미 저장됐으니 성공으로 둔다 (다음 시작 때 다시 채운다).
+		if err := s.inheritTakenAt(ctx, m.ID); err != nil {
+			s.log.Warn("edit capture time", "id", m.ID, "err", err)
+		} else {
+			m.TakenAt, m.SortAt = source.TakenAt, source.SortAt
+		}
+	}
 	return m, nil
 }
 
@@ -432,7 +441,17 @@ func (s *Service) List(ctx context.Context, opt ListOptions) (items []Media, nex
 	return items, nextCursor, nil
 }
 
-// Delete 는 메타데이터와 원본 파일을 지운다.
+// Twin 은 id 와 파일 내용이 똑같은 다른 원본(두 번 올린 사진)의 id 다. 없으면 빈 값.
+func (s *Service) Twin(ctx context.Context, id string) (string, error) {
+	twin, err := s.q.TwinMedia(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return twin, err
+}
+
+// Delete 는 메타데이터와 원본 파일을 지운다. 내용이 똑같은 사진이 남아 있으면, 지운 사진으로 만든
+// 편집본은 남은 사진에 이어 준다 (그래야 자동 보정이 배운 편집이 사라지지 않는다).
 func (s *Service) Delete(ctx context.Context, id string) error {
 	m, err := s.Get(ctx, id)
 	if err != nil {
@@ -443,6 +462,15 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		// (지운 줄 알았는데 원격에 파일만 남는 일을 막는다).
 		if err := s.store.Delete(ctx, m.Path); err != nil {
 			return fmt.Errorf("delete original (%s): %w", s.store.Kind(), err)
+		}
+	}
+	twin, err := s.Twin(ctx, id)
+	if err != nil {
+		return fmt.Errorf("find same photo: %w", err)
+	}
+	if twin != "" {
+		if err := s.q.MoveEdits(ctx, dbq.MoveEditsParams{ToID: sql.NullString{String: twin, Valid: true}, FromID: sql.NullString{String: id, Valid: true}}); err != nil {
+			return fmt.Errorf("move edits: %w", err)
 		}
 	}
 	n, err := s.q.DeleteMedia(ctx, id)

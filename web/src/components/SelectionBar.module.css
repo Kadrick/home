@@ -1,0 +1,83 @@
+/* 스크롤해도 늘 손이 닿게 화면 아래 가운데에 떠 있습니다. */
+.bar {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  translate: -50% 0;
+  animation: bar-in 0.24s var(--ease-out);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--overlay);
+  color: var(--text);
+}
+
+.count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: 0.75rem;
+}
+
+/* 휴대폰: 아래 탭 막대 위에 두 줄로 */
+@media (max-width: 47.99rem) {
+  .bar {
+    right: 0.75rem;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    left: 0.75rem;
+    flex-wrap: wrap;
+    max-width: none;
+    translate: none;
+  }
+
+  .count {
+    flex: 1;
+  }
+
+  .actions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .actions > * {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+  }
+}
+
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}

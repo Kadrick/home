@@ -20,6 +20,12 @@ describe('libraryFilter', () => {
     expect(filterFromKey('audio')).toEqual({ type: 'audio' })
   })
 
+  it('촬영 순은 다른 목록 키를 쓰고, 주소 조건에는 섞이지 않는다', () => {
+    expect(filterKey({}, 'taken')).toBe('sort=taken')
+    expect(filterFromKey('sort=taken')).toEqual({})
+    expect(filterFromKey(filterKey({ type: 'image' }, 'taken'))).toEqual({ type: 'image' })
+  })
+
   it('보관함 주소를 만든다', () => {
     expect(filterHref({})).toBe('/')
     expect(filterHref({ type: 'image' })).toBe('/?type=image')

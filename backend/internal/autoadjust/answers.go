@@ -96,6 +96,16 @@ func lookDistance(a, b []byte) float64 {
 	return sum / lookSize
 }
 
+// SameLook 은 두 사진의 색까지 거의 같은지 알려준다. 비교할 수 없으면 false 다.
+func (s *Service) SameLook(ctx context.Context, a, b media.Media) bool {
+	la, err := s.photoLook(ctx, a)
+	if err != nil {
+		return false
+	}
+	lb, err := s.photoLook(ctx, b)
+	return err == nil && lookDistance(la, lb) <= lookLimit
+}
+
 // SetPreviews 는 정답을 가져올 때 생김새를 비교할 썸네일을 어디서 얻을지 정한다.
 func (s *Service) SetPreviews(p Previewer) { s.previews = p }
 

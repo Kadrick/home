@@ -159,6 +159,18 @@ export const RetouchIcon = ({ size = 18, className }: IconProps) =>
     </>,
   )
 
+/** 배경에서 떼어 낸 인물 */
+export const PersonIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <circle cx="12" cy="9" r="3.2" />
+      <path d="M6 20.5c0-3.6 2.6-5.6 6-5.6s6 2 6 5.6" />
+      <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2" strokeDasharray="2.5 2" />
+    </>,
+  )
+
 export const UndoIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />)
 
@@ -378,3 +390,13 @@ export const ImageSmallIcon = ({ size = 18, className }: IconProps) =>
 
 export const ImageLargeIcon = ({ size = 18, className }: IconProps) =>
   base(size, className, <rect x="3" y="3" width="18" height="18" rx="2" />)
+
+export const LockIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>,
+  )

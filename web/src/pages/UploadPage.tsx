@@ -9,6 +9,7 @@ import { toaster } from '../components/ui/toaster'
 import { parseAnswers } from '../lib/edit/answers'
 import { useAnswersUploadContext } from '../lib/useImportAnswers'
 import { useUploadQueue, useUploads } from '../upload-queue/context'
+import { isActive } from '../upload-queue/queue'
 import { translate, useT } from '../i18n'
 import { PageToolbar } from '../components/PageToolbar'
 import c from '../components/UpdateCard.module.css'
@@ -61,7 +62,7 @@ export function UploadPage() {
   const t = useT()
   const queue = useUploadQueue()
   const uploads = useUploads()
-  const finished = uploads.filter((u) => u.status !== 'queued' && u.status !== 'uploading').length
+  const finished = uploads.filter((u) => !isActive(u)).length
   const active = uploads.length - finished
 
   const { importing, waiting, add: addAnswers } = useAnswersUploadContext()

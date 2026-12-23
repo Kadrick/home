@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	autotagtool "github.com/Kadrick/home/backend/tools/autotag"
 )
 
@@ -19,6 +21,10 @@ type fakePythonWorld struct {
 	failOn   string // 이 글자가 든 명령은 실패
 	checkErr error
 	checked  []string
+	// cutterFails 는 인물 분리 시험이 처음 몇 번 실패할지다 (큰 모델이 메모리가 모자란 경우).
+	cutterFails int
+	card        *aidevice.Card
+	noCUDA      bool // GPU 용을 설치해도 GPU 에서 돌지 않는다
 }
 
 func (w *fakePythonWorld) tools(goos string) pythonTools {
@@ -34,7 +40,8 @@ func (w *fakePythonWorld) tools(goos string) pythonTools {
 			case name == "winget":
 				w.pythons["py"] = "3.12"
 			case slices.Contains(args, "venv"):
-				w.pythons[venvPython(filepath.Dir(args[len(args)-1]))] = "3.12"
+				w.pythons[envPython(args[len(args)-1])] = "3.12"
+			case slices.Contains(args, "--kind"): // 인물 분리 모델
 			case slices.Contains(args, "--download"):
 				model := args[len(args)-1]
 				os.MkdirAll(model, 0o755)
@@ -48,8 +55,23 @@ func (w *fakePythonWorld) tools(goos string) pythonTools {
 			}
 			return "", os.ErrNotExist
 		},
-		checkTagger:   func(args []string) error { w.checked = args; return w.checkErr },
+		checkTagger: func(args []string, gpu bool) error {
+			w.checked = args
+			if gpu && w.noCUDA {
+				return errors.New("it could not use the GPU (no_gpu)")
+			}
+			return w.checkErr
+		},
+		card:          func() *aidevice.Card { return w.card },
 		checkAdjuster: func(args []string) error { w.checked = args; return w.checkErr },
+		checkCutter: func(args []string) (cutout.Runtime, error) {
+			w.checked = args
+			if w.cutterFails > 0 {
+				w.cutterFails--
+				return cutout.Runtime{}, errors.New("cutout process exited")
+			}
+			return cutout.Runtime{Device: "dml"}, w.checkErr
+		},
 	}
 }
 
@@ -173,5 +195,60 @@ func TestRefreshAutotagTool(t *testing.T) {
 	}
 	if notes := refreshPythonTools(cfg); notes != nil {
 		t.Fatalf("already up to date: %v", notes)
+	}
+}
+
+var testCard = aidevice.Card{Name: "NVIDIA GeForce RTX 4070 Ti SUPER", MemoryMB: 16376, Driver: "591.44"}
+
+func TestAutotagInstallGPU(t *testing.T) {
+	h, w := pythonHarness(t, "windows", map[string]string{"py": "3.12"}, map[string]string{})
+	w.card = &testCard
+	if code := cli([]string{"autotag", "install"}, h.d); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.errw)
+	}
+	// 새 환경에 GPU 용 PyTorch 를 먼저 설치하고, 나머지를 설치한다
+	if len(w.runs) != 4 || !strings.HasSuffix(w.runs[0], gpuEnv) ||
+		!strings.Contains(w.runs[1], "torch --index-url https://download.pytorch.org/whl/cu130") || !strings.Contains(w.runs[2], "requirements.txt") {
+		t.Fatalf("runs %q", w.runs)
+	}
+	vals, _ := config.Read(h.cfgPath)
+	if !strings.Contains(vals["AUTOTAG_COMMAND"], "/"+gpuEnv+"/") || vals["AUTOTAG_DEVICE"] != "" {
+		t.Fatalf("settings %v", vals)
+	}
+}
+
+func TestAutotagInstallGPUFallsBackToCPU(t *testing.T) {
+	h, w := pythonHarness(t, "linux", map[string]string{"python3": "3.12"}, map[string]string{})
+	w.card, w.noCUDA = &testCard, true
+	if code := cli([]string{"autotag", "install"}, h.d); code != 0 || !strings.Contains(h.out.String(), "CPU version instead") {
+		t.Fatalf("exit %d: %s%s", code, h.out, h.errw)
+	}
+	vals, _ := config.Read(h.cfgPath)
+	if !strings.Contains(vals["AUTOTAG_COMMAND"], "/"+cpuEnv+"/") {
+		t.Fatalf("settings %v", vals)
+	}
+
+	// GPU 를 꼭 집어 시켰으면 CPU 로 바꾸지 않고 실패한다
+	if code := cli([]string{"autotag", "install", "--device", "gpu"}, h.d); code == 0 || !strings.Contains(h.errw.String(), "could not use the GPU") {
+		t.Fatalf("exit %d: %s", code, h.errw)
+	}
+	w.card = nil
+	h.errw.Reset()
+	if code := cli([]string{"autotag", "install", "--device", "gpu"}, h.d); code == 0 || !strings.Contains(h.errw.String(), "no NVIDIA GPU") {
+		t.Fatalf("exit %d: %s", code, h.errw)
+	}
+}
+
+func TestAutotagInstallCPUChoice(t *testing.T) {
+	h, w := pythonHarness(t, "linux", map[string]string{"python3": "3.12"}, map[string]string{})
+	w.card = &testCard
+	for _, args := range [][]string{{"--device", "cpu"}, nil} { // 두 번째는 저장된 cpu 선택을 따른다
+		if code := cli(append([]string{"autotag", "install"}, args...), h.d); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errw)
+		}
+		vals, _ := config.Read(h.cfgPath)
+		if vals["AUTOTAG_DEVICE"] != "cpu" || strings.Contains(vals["AUTOTAG_COMMAND"], gpuEnv) {
+			t.Fatalf("settings %v", vals)
+		}
 	}
 }

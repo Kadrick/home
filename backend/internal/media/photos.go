@@ -194,7 +194,8 @@ func pixelSize(f io.ReadSeeker) (int, int, bool) {
 }
 
 // BackfillMetadata 는 아직 사진 정보를 읽지 않은(또는 예전 버전으로 읽은) 미디어를 모두 처리한다.
-// 서버 시작 때 백그라운드로 돌린다. 처리한 개수를 돌려준다.
+// 이어서 촬영 시각이 없는 편집본에 원본의 촬영 시각을 채운다.
+// 서버 시작 때 백그라운드로 돌린다. 사진 정보를 읽은 개수를 돌려준다.
 func (s *Service) BackfillMetadata(ctx context.Context) (int, error) {
 	done := 0
 	after := ""
@@ -206,7 +207,7 @@ func (s *Service) BackfillMetadata(ctx context.Context) (int, error) {
 			return done, err
 		}
 		if len(rows) == 0 {
-			return done, nil
+			return done, s.inheritTakenAt(ctx, "")
 		}
 		for _, row := range rows {
 			after = row.ID
@@ -222,6 +223,21 @@ func (s *Service) BackfillMetadata(ctx context.Context) (int, error) {
 				s.log.Warn("backfill metadata", "id", row.ID, "err", err)
 			}
 			done++
+		}
+	}
+}
+
+// inheritTakenAt 은 촬영 시각이 없는 편집본에 원본의 촬영 시각을 옮긴다. PNG·WebP 로 저장한
+// 편집본은 EXIF 가 빠져서 파일만으로는 언제 찍었는지 알 수 없다. id 가 비어 있으면 모든 편집본.
+func (s *Service) inheritTakenAt(ctx context.Context, id string) error {
+	for {
+		// 편집본을 다시 편집한 것은 앞 편집본이 채워진 다음 바퀴에 채워진다.
+		n, err := s.q.InheritTakenAt(ctx, nullStr(id))
+		if err != nil {
+			return fmt.Errorf("inherit capture time: %w", err)
+		}
+		if n == 0 {
+			return nil
 		}
 	}
 }

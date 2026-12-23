@@ -156,6 +156,28 @@ func (s *Service) DeleteSeed(sourceID string) error {
 	})
 }
 
+// MoveSeed 는 사진 from 의 정답을 내용이 똑같은 사진 to 로 옮긴다 (두 번 올린 사진의 한쪽을 지울 때).
+// to 에 이미 정답이 있으면 그것을 남긴다. from 에 정답이 없으면 아무 일도 하지 않는다.
+func (s *Service) MoveSeed(from, to string) error {
+	has := func(seeds []Seed, id string) bool {
+		return slices.ContainsFunc(seeds, func(sd Seed) bool { return sd.SourceID == id })
+	}
+	if seeds, err := s.seeds.load(); err != nil || !has(seeds, from) {
+		return err
+	}
+	return s.seeds.update(func(seeds []Seed) []Seed {
+		if has(seeds, to) {
+			return slices.DeleteFunc(seeds, func(sd Seed) bool { return sd.SourceID == from })
+		}
+		for i := range seeds {
+			if seeds[i].SourceID == from {
+				seeds[i].SourceID = to
+			}
+		}
+		return seeds
+	})
+}
+
 // Bootstrap 은 사진 count 장(또는 ids 로 고른 사진)을 Teacher 에게 맡겨 처음 정답을 만들고, 끝나면 학습한다.
 // 뒤에서 돌고 바로 돌아온다. 진행 상황은 Status().Bootstrap 에 있다.
 func (s *Service) Bootstrap(ctx context.Context, ids []string, count int) (BootstrapStatus, error) {
