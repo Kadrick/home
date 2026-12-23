@@ -17,8 +17,8 @@ import (
 
 const (
 	maxConcurrentEdits = 2
-	// 리터치 획의 좌표가 들어가므로 넉넉하게 잡는다 (획 개수는 imageedit 이 따로 제한한다).
-	maxRecipeBytes = 1 << 20
+	// 리터치 획의 좌표와 배경 마스크 PNG 가 들어가므로 넉넉하게 잡는다 (개수와 크기는 imageedit 이 따로 제한한다).
+	maxRecipeBytes = 4 << 20
 )
 
 // GET /api/media/{id}/auto-adjust
@@ -78,6 +78,12 @@ func (s *server) createEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 배경 마스크는 수백 KB 라서 남기지 않는다. 목록을 읽을 때마다 딸려 오는데 다시 쓰는 곳은 없다.
+	if recipe.Background != nil {
+		kept := *recipe.Background
+		kept.Mask = nil
+		recipe.Background = &kept
+	}
 	recipeJSON, _ := json.Marshal(recipe)
 	m, err := s.media.SaveEdit(r.Context(), src, media.EditName(src.Name, out.Ext),
 		bytes.NewReader(out.Data), string(recipeJSON))

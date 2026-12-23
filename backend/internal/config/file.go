@@ -33,6 +33,8 @@ var Keys = append([]string{
 	// 자동 보정 (internal/autoadjust)
 	"AUTOADJUST", "AUTOADJUST_COMMAND", "AUTOADJUST_PRIOR", "AUTOADJUST_RETRAIN_EVERY", "AUTOADJUST_TIMEOUT_SEC",
 	"AUTOADJUST_TEACHER", "AUTOADJUST_TEACHER_MODEL", "AUTOADJUST_TEACHER_STYLE",
+	// 인물 분리 (internal/cutout)
+	"CUTOUT_COMMAND", "CUTOUT_DEVICE",
 	// Claude API 키 (자동 태깅 claude, 자동 보정 teacher). Anthropic SDK 가 환경 변수에서 읽는다
 	"ANTHROPIC_API_KEY",
 	// 이 기계의 역할: server(기본, 미디어 서버) | backup (다른 PC 의 백업을 받는 수신기)

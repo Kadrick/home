@@ -1,0 +1,5 @@
+numpy>=1.26
+Pillow>=10.1
+# Windows 는 DirectML 판: NVIDIA·AMD·Intel GPU 를 드라이버만으로 쓴다 (CUDA 설치 필요 없음). 못 쓰면 CPU 로 돈다.
+onnxruntime-directml>=1.24; sys_platform == "win32" and platform_machine == "AMD64"
+onnxruntime>=1.18; sys_platform != "win32" or platform_machine != "AMD64"

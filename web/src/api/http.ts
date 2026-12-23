@@ -53,7 +53,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, message, field)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   let res: Response
   try {
     res = await fetch(BASE + path, init)
@@ -62,6 +62,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, 'network_error', translate('upload.network'))
   }
   if (!res.ok) throw await toApiError(res)
+  return res
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init)
   if (res.status === 204 || (res.status === 202 && res.headers.get('Content-Length') === '0'))
     return undefined as T
   return (await res.json()) as T
@@ -175,6 +180,8 @@ export const httpApi: MediaApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(file),
     }),
+  subjectMask: async (id, signal) =>
+    (await send(`/media/${encodeURIComponent(id)}/subject.png`, { signal })).blob(),
   saveEdit: (id, recipe: EditRecipe) =>
     request<Media>(`/media/${encodeURIComponent(id)}/edits`, {
       method: 'POST',

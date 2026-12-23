@@ -256,14 +256,30 @@ export interface RetouchStroke {
   offset?: [number, number]
 }
 
+/** 인물은 그대로 두고 배경만 정리하는 값. 0 이면 그대로입니다. */
+export interface EditBackground {
+  /**
+   * 회전하기 전 원본 전체를 덮는 PNG (base64). 빨강 = 인물, 초록 = 지울 자리.
+   * 크기는 사진과 달라도 됩니다 (긴 변 2048 까지).
+   */
+  mask: string
+  /** 흐리기 0~1 */
+  blur: number
+  /** 색 누르기 0~1. 튀는 색일수록 많이 누릅니다 */
+  mute: number
+  /** 밝기 -1~1 */
+  brightness: number
+}
+
 /**
- * 편집 내용. 적용 순서: 리터치 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
+ * 편집 내용. 적용 순서: 리터치 → 배경 정리 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
  * resize 는 자른 사진을 그 픽셀 크기로 바꾸고(프레임은 그 바깥), output 은 저장 형식입니다.
  * output 이 없으면 PNG 는 PNG, 나머지는 JPEG 품질 92 로 저장합니다.
  */
 export interface EditRecipe {
   /** 리터치 획. 순서대로 적용됩니다 */
   retouch?: RetouchStroke[]
+  background?: EditBackground
   rotate: 0 | 90 | 180 | 270
   flipH: boolean
   crop: EditCrop | null
@@ -428,6 +444,11 @@ export interface MediaApi {
   exportAnswers(): Promise<AnswersFile>
   /** 보정값 파일을 처음 정답으로 가져옵니다. 같은 사진은 서버가 찾고, 뒤에서 다시 배웁니다 */
   importAnswers(file: AnswersFile): Promise<ImportAnswersResult>
+  /**
+   * 사진에서 인물을 찾아 흰색으로 칠한 흑백 PNG (GET /api/media/{id}/subject.png).
+   * 서버에 설치하지 않았으면 409 cutout_off 입니다. CPU 로 돌면 수십 초 걸릴 수 있습니다.
+   */
+  subjectMask(id: string, signal?: AbortSignal): Promise<Blob>
   /** 편집을 적용한 새 미디어를 만듭니다. 원본은 그대로 남습니다. */
   saveEdit(id: string, recipe: EditRecipe): Promise<Media>
   /** 원본 파일 주소. video/img/audio 태그의 src 로 바로 씁니다 (Range 지원). */

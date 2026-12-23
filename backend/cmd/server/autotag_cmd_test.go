@@ -10,6 +10,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	autotagtool "github.com/Kadrick/home/backend/tools/autotag"
 )
 
@@ -20,8 +21,10 @@ type fakePythonWorld struct {
 	failOn   string // 이 글자가 든 명령은 실패
 	checkErr error
 	checked  []string
-	card     *aidevice.Card
-	noCUDA   bool // GPU 용을 설치해도 GPU 에서 돌지 않는다
+	// cutterFails 는 인물 분리 시험이 처음 몇 번 실패할지다 (큰 모델이 메모리가 모자란 경우).
+	cutterFails int
+	card        *aidevice.Card
+	noCUDA      bool // GPU 용을 설치해도 GPU 에서 돌지 않는다
 }
 
 func (w *fakePythonWorld) tools(goos string) pythonTools {
@@ -38,6 +41,7 @@ func (w *fakePythonWorld) tools(goos string) pythonTools {
 				w.pythons["py"] = "3.12"
 			case slices.Contains(args, "venv"):
 				w.pythons[envPython(args[len(args)-1])] = "3.12"
+			case slices.Contains(args, "--kind"): // 인물 분리 모델
 			case slices.Contains(args, "--download"):
 				model := args[len(args)-1]
 				os.MkdirAll(model, 0o755)
@@ -60,6 +64,14 @@ func (w *fakePythonWorld) tools(goos string) pythonTools {
 		},
 		card:          func() *aidevice.Card { return w.card },
 		checkAdjuster: func(args []string) error { w.checked = args; return w.checkErr },
+		checkCutter: func(args []string) (cutout.Runtime, error) {
+			w.checked = args
+			if w.cutterFails > 0 {
+				w.cutterFails--
+				return cutout.Runtime{}, errors.New("cutout process exited")
+			}
+			return cutout.Runtime{Device: "dml"}, w.checkErr
+		},
 	}
 }
 
