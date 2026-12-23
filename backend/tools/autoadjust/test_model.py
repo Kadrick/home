@@ -66,9 +66,36 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(again.n, 12)
         np.testing.assert_allclose(again.predict_delta(X[3]), m.predict_delta(X[3]), atol=1e-4)
 
+    def test_tags_learned_only_when_they_help(self):
+        X, Y = dataset(self.tmp, 30, dark_lover)
+        # 태그가 취향과 상관없으면 쓰지 않는다
+        rng = np.random.default_rng(3)
+        noise = [["a"] if rng.random() < 0.5 else ["b"] for _ in X]
+        m = model.Model().learn(X, Y, noise)
+        self.assertEqual(m.tags, [])
+        self.assertNotIn("colorMae", m.metrics)
+        # "night" 사진만 채도를 많이 올리는 사람. 드문 태그(rare)와 늘 붙는 태그(always)는 빠진다
+        tags = [["always", "night"] if i % 3 == 0 else ["always"] for i in range(30)]
+        tags[1].append("rare")
+        Y2 = Y + np.array([[0, 0, 0.5 if "night" in t else 0, 0] for t in tags])
+        m = model.Model().learn(X, Y2, tags)
+        self.assertEqual(m.tags, ["night"])
+        diff = m.predict_delta(X[1], ["night"]) - m.predict_delta(X[1], ["always"])
+        self.assertGreater(diff[2], 0.25)
+        # 저장했다 읽어도 같다
+        path = os.path.join(self.tmp, "tags.json")
+        m.save(path)
+        again = model.Model.load(path)
+        np.testing.assert_allclose(again.predict_delta(X[1], ["night"]), m.predict_delta(X[1], ["night"]), atol=1e-9)
+
+    def test_few_edits_ignore_tags(self):
+        X, Y = dataset(self.tmp, 8, dark_lover)
+        m = model.Model().learn(X, Y, [["a"], ["b"]] * 4)
+        self.assertEqual(m.tags, [])
+
     def test_missing_or_stale_model_starts_empty(self):
         self.assertEqual(model.Model.load(os.path.join(self.tmp, "none.json")).n, 0)
-        stale = model.Model.from_json({"version": 1, "featureNames": ["old"], "n": 50})
+        stale = model.Model.from_json({"version": model.VERSION, "featureNames": ["old"], "n": 50})
         self.assertEqual(stale.n, 0)
 
     def test_skin_prior_only_where_skin_is(self):

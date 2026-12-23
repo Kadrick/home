@@ -280,7 +280,9 @@ export interface AutoAdjustStatus {
   training: boolean
   trainedAt?: string | null
   /** 처음 보는 사진에서 내 최종값과의 평균 차이 (-1~1). 편집 6장부터 나옵니다 */
-  metrics?: { folds: number; baselineMae: number; modelMae: number }
+  metrics?: { folds: number; baselineMae: number; modelMae: number; colorMae?: number }
+  /** 모델이 함께 쓰는 태그. 색만 볼 때보다 정확해질 때만 있습니다 (예전 서버에는 없음) */
+  tags?: { kind: TagKind | 'person'; name: string }[]
   /** 처음 정답을 만들어 줄 모델. 없으면 꺼짐 */
   teacher?: string
   bootstrap?: AutoAdjustBootstrap

@@ -370,6 +370,9 @@ export const ko = {
   'adjust.learned': '{when}에 편집 {n}장으로 배웠어요.',
   'adjust.metrics':
     '처음 보는 사진으로 시험하니 내가 고른 슬라이더 값과의 차이가 평균 {before}에서 {after}로 바뀌었어요. 작을수록 내 편집에 가까워요.',
+  'adjust.tags': '사진에 붙은 태그도 함께 보고 맞춰요: {tags}.',
+  'adjust.noTags':
+    '지금은 색만 보고 맞춰요. 편집이 10장 이상이면 태그도 함께 시험해 보고, 더 정확해질 때 써요.',
   'adjust.failed': '학습기에 문제가 있어요. 자동 보정은 분석한 값으로 계속 돼요.',
   'server.settings': '설정',
   'server.settingsFailed': '설정을 불러오지 못했어요.',

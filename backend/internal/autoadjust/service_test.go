@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/imageedit"
 	"github.com/Kadrick/home/backend/internal/media"
 )
@@ -40,6 +42,7 @@ func fakeLearner(mode string) {
 			Image    string           `json:"image"`
 			Baseline imageedit.Adjust `json:"baseline"`
 			Samples  []sample         `json:"samples"`
+			Tags     []string         `json:"tags"`
 		}
 		_ = json.Unmarshal(sc.Bytes(), &req)
 		var resp map[string]any
@@ -53,6 +56,9 @@ func fakeLearner(mode string) {
 			}
 			a := req.Baseline
 			a.Brightness += 0.1
+			if len(req.Tags) > 0 { // 태그가 왔는지 테스트가 볼 수 있게
+				a.Warmth = float64(len(req.Tags)) / 10
+			}
 			resp = map[string]any{"adjust": a, "method": "personal-v1", "samples": n}
 		case "train":
 			n = len(req.Samples)
@@ -61,6 +67,7 @@ func fakeLearner(mode string) {
 				_ = os.WriteFile(path, b, 0o644)
 			}
 			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": "2026-12-18T00:00:00Z",
+				"tags":    []string{"category:night", "character:A:B"},
 				"metrics": map[string]any{"folds": 5, "baselineMae": 0.1, "modelMae": 0.05}}
 		case "status":
 			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": nil, "metrics": map[string]any{}}
@@ -79,11 +86,18 @@ type fakeStore struct {
 	pairs  []media.EditPair
 	photos []media.Media // List 가 돌려줄 사진 (최신 것 먼저)
 
+	onPairs func() // EditPairs 를 부를 때 끼어들 일 (순서가 얽히는 경우 재현용)
+
 	held atomic.Int32 // LocalPath 로 빌려 가고 아직 돌려주지 않은 수
 }
 
-func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) { return f.pairs, nil }
-func (f *fakeStore) FilePath(m media.Media) string                       { return filepath.Join(f.dir, m.Path) }
+func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) {
+	if f.onPairs != nil {
+		f.onPairs()
+	}
+	return f.pairs, nil
+}
+func (f *fakeStore) FilePath(m media.Media) string { return filepath.Join(f.dir, m.Path) }
 func (f *fakeStore) ReadFile(_ context.Context, m media.Media) ([]byte, error) {
 	return os.ReadFile(f.FilePath(m))
 }
@@ -249,6 +263,52 @@ func TestCommandSuggestAndTrain(t *testing.T) {
 	got, _ = s.Suggest(ctx, jpegMedia("a"), []byte("x"))
 	if got.Samples != 1 {
 		t.Fatalf("suggest after train = %+v", got)
+	}
+}
+
+type fakeLabels struct {
+	byID map[string]catalog.Labels
+	err  error
+}
+
+func (f *fakeLabels) LabelsFor(context.Context, []string) (map[string]catalog.Labels, error) {
+	return f.byID, f.err
+}
+
+func TestTagsGoToTheLearner(t *testing.T) {
+	s, store, log := newFake(t, "ok", Config{})
+	ctx := context.Background()
+	labels := &fakeLabels{byID: map[string]catalog.Labels{"s1": {
+		Tags:   []catalog.TagRef{{Kind: "category", Name: "night"}, {Kind: "character", Name: "A:B"}},
+		People: []catalog.PersonRef{{Name: "하루"}},
+	}}}
+	s.SetLabels(labels)
+	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
+	store.add(t, "s2", `{"adjust":{"brightness":0.2}}`, media.KindImage, "image/jpeg")
+
+	st, err := s.Train(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Tag{{"category", "night"}, {"character", "A:B"}}; !slices.Equal(st.Tags, want) {
+		t.Fatalf("status tags = %+v", st.Tags)
+	}
+	var sent []sample
+	b, _ := os.ReadFile(log)
+	if err := json.Unmarshal(b, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || !slices.Equal(sent[0].Tags, []string{"category:night", "character:A:B", "person:하루"}) || sent[1].Tags != nil {
+		t.Fatalf("sent = %+v", sent)
+	}
+	got, _ := s.Suggest(ctx, jpegMedia("s1"), []byte("x"))
+	if got.Adjust.Warmth != 0.3 {
+		t.Fatalf("suggest did not send tags: %+v", got)
+	}
+	// 태그를 못 읽어도 색만으로 추천한다
+	labels.err = errors.New("db busy")
+	if got, err = s.Suggest(ctx, jpegMedia("s1"), []byte("x")); err != nil || got.Method != "personal-v1" || got.Adjust.Warmth != 0 {
+		t.Fatalf("without tags: %+v %v", got, err)
 	}
 }
 

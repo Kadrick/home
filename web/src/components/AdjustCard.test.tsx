@@ -52,6 +52,18 @@ describe('자동 보정 카드', () => {
     expect(c).toHaveTextContent('평균 12.4에서 5.1로')
   })
 
+  it('태그를 함께 쓰는지 보여준다', async () => {
+    const tags: AutoAdjustStatus['tags'] = [
+      { kind: 'category', name: 'cosplay' },
+      { kind: 'person', name: '하루' },
+    ]
+    expect(await show({ available: 12, tags }).card).toHaveTextContent('맞춰요: 코스프레, 하루.')
+  })
+
+  it('태그가 도움이 안 되면 색만 본다고 알려준다', async () => {
+    expect(await show({ available: 12, tags: [] }).card).toHaveTextContent('지금은 색만 보고')
+  })
+
   it('배울 편집이 없으면 배우기를 막고, 실패한 이유를 보여준다', async () => {
     const c = await show({ error: "autoadjust process exited: No module named 'numpy'" }).card
     expect(within(c).getByRole('button', { name: '지금 배우기' })).toBeDisabled()

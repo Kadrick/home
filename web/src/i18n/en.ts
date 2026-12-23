@@ -372,6 +372,9 @@ export const en: Messages = {
   'adjust.learned': 'Learned from {n} edits on {when}.',
   'adjust.metrics':
     'Tested on photos it had not seen, the average gap to the slider values you chose went from {before} to {after}. Smaller is closer to your edits.',
+  'adjust.tags': 'It also looks at photo tags: {tags}.',
+  'adjust.noTags':
+    'Right now it only looks at colors. From 10 edits on it also tests photo tags, and uses them when they make it more accurate.',
   'adjust.failed': 'The learner has a problem. Auto adjust still works from the photo analysis.',
   'server.settings': 'Settings',
   'server.settingsFailed': 'Could not load the settings.',

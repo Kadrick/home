@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type ServerStatus } from '../api'
 import { useLang, useT } from '../i18n'
+import { categoryLabel } from '../lib/labels'
 import { toaster } from './ui/toaster'
 import c from './UpdateCard.module.css'
 import s from './ServerSettingsForm.module.css'
@@ -34,6 +35,7 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
   const busy = st.training || train.isPending
   const command = status.os === 'windows' ? `& "${status.executable}"` : `sudo ${status.executable}`
   // 서버는 -1~1 로, 화면의 슬라이더는 -100~100 으로 씁니다.
+  const tags = (st.tags ?? []).map((g) => (g.kind === 'category' ? categoryLabel(g.name) : g.name))
   const points = (v: number) => Math.round(v * 1000) / 10
 
   return (
@@ -92,6 +94,11 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
                 before: points(st.metrics.baselineMae),
                 after: points(st.metrics.modelMae),
               })}
+            </p>
+          )}
+          {st.tags && (
+            <p className={c.note}>
+              {tags.length > 0 ? t('adjust.tags', { tags: tags.join(', ') }) : t('adjust.noTags')}
             </p>
           )}
         </>

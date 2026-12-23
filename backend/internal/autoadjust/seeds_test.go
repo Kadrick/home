@@ -62,6 +62,25 @@ func waitBootstrap(t *testing.T, s *Service) Status {
 	}
 }
 
+// 상태를 읽는 도중에 처음 정답 만들기와 학습이 끝나도, 배우기 전 숫자와 "끝남"을 섞어서 돌려주면 안 된다.
+// 웹은 끝났다고 하면 더 묻지 않으므로 옛 숫자가 화면에 남는다.
+func TestStatusDoesNotMixOldSamplesWithFinishedBootstrap(t *testing.T) {
+	s, store, _ := newFake(t, "ok", Config{})
+	now := time.Now()
+	s.boot = BootstrapStatus{Running: true, Total: 1, StartedAt: &now}
+	store.onPairs = func() { // 학습기에 상태를 물은 뒤에 불린다
+		s.mu.Lock()
+		s.boot.Running, s.boot.Done = false, 1
+		s.mu.Unlock()
+	}
+	if st := s.Status(context.Background()); !st.Bootstrap.Running {
+		t.Fatalf("says finished with samples from before training: %+v", st)
+	}
+	if st := s.Status(context.Background()); st.Bootstrap.Running {
+		t.Fatalf("next status should say finished: %+v", st)
+	}
+}
+
 func TestBootstrapGradesTrainsAndYieldsToMyEdits(t *testing.T) {
 	data := t.TempDir()
 	s, store, log := newFakeIn(t, "ok", Config{}, data)
