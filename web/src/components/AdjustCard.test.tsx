@@ -1,0 +1,60 @@
+/** @vitest-environment jsdom */
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api, type AutoAdjustStatus } from '../api'
+import { renderApp } from '../test/renderApp'
+
+vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
+afterEach(() => vi.restoreAllMocks())
+
+const base: AutoAdjustStatus = {
+  mode: 'command',
+  method: 'personal-v1',
+  samples: 0,
+  available: 0,
+  seeds: 0,
+  training: false,
+}
+const show = (st: Partial<AutoAdjustStatus>) => {
+  const spy = vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({ ...base, ...st })
+  renderApp(api, '/server')
+  return { spy, card: screen.findByRole('region', { name: '자동 보정' }) }
+}
+
+describe('자동 보정 카드', () => {
+  it('학습기가 꺼져 있으면 설치 명령을 보여준다', async () => {
+    const card = await show({ mode: 'builtin', available: 4 }).card
+    expect(card).toHaveTextContent('home.exe" autoadjust install')
+    expect(card).toHaveTextContent('편집 4장')
+    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('지금 배우기를 누르면 배우고, 배운 결과를 보여준다', async () => {
+    const user = userEvent.setup()
+    const { spy, card } = show({ available: 12 })
+    const c = await card
+    expect(c).toHaveTextContent('3장부터')
+    const learned: AutoAdjustStatus = {
+      ...base,
+      samples: 12,
+      available: 12,
+      trainedAt: '2026-12-23T03:00:00Z',
+      metrics: { folds: 5, baselineMae: 0.124, modelMae: 0.051 },
+    }
+    const train = vi.spyOn(api, 'trainAutoAdjust').mockImplementation(async () => {
+      spy.mockResolvedValue(learned)
+      return learned
+    })
+    await user.click(within(c).getByRole('button', { name: '지금 배우기' }))
+    expect(train).toHaveBeenCalledOnce()
+    await waitFor(() => expect(c).toHaveTextContent('편집 12장으로 배웠어요'))
+    expect(c).toHaveTextContent('평균 12.4에서 5.1로')
+  })
+
+  it('배울 편집이 없으면 배우기를 막고, 실패한 이유를 보여준다', async () => {
+    const c = await show({ error: "autoadjust process exited: No module named 'numpy'" }).card
+    expect(within(c).getByRole('button', { name: '지금 배우기' })).toBeDisabled()
+    expect(within(c).getByRole('alert')).toHaveTextContent("No module named 'numpy'")
+  })
+})

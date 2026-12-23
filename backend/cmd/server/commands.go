@@ -40,7 +40,7 @@ type deps struct {
 	configPath     string                            // 기본 설정 파일 위치
 	installPath    string                            // 실행 파일을 복사해 둘 위치
 	sleep          func(time.Duration)
-	autotag        autotagTools // home autotag install 이 쓰는 바깥 프로그램
+	python         pythonTools  // home autotag·autoadjust install 이 쓰는 바깥 프로그램
 	resolver       pathResolver // 명령(AUTOTAG_COMMAND 등)의 경로를 절대 경로로 풀 때
 }
 
@@ -56,7 +56,7 @@ func defaultDeps() deps {
 		configPath:  config.DefaultFilePath(),
 		installPath: defaultInstallPath(),
 		sleep:       time.Sleep,
-		autotag:     defaultAutotagTools(),
+		python:      defaultPythonTools(),
 		resolver:    defaultResolver(),
 	}
 	if runtime.GOOS == "windows" {

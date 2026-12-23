@@ -24,6 +24,7 @@ function fakeApi() {
     saveServerSettings: vi.fn(),
     restartServer: vi.fn(),
     autoAdjustStatus: vi.fn(),
+    trainAutoAdjust: vi.fn(),
     bootstrapAutoAdjust: vi.fn(),
     saveEdit: vi.fn(),
     contentUrl: () => '',

@@ -21,8 +21,8 @@ type fakePythonWorld struct {
 	checked  []string
 }
 
-func (w *fakePythonWorld) tools(goos string) autotagTools {
-	return autotagTools{
+func (w *fakePythonWorld) tools(goos string) pythonTools {
+	return pythonTools{
 		goos: goos,
 		run: func(d deps, name string, args ...string) error {
 			line := strings.Join(append([]string{name}, args...), " ")
@@ -48,15 +48,16 @@ func (w *fakePythonWorld) tools(goos string) autotagTools {
 			}
 			return "", os.ErrNotExist
 		},
-		check: func(args []string) error { w.checked = args; return w.checkErr },
+		checkTagger:   func(args []string) error { w.checked = args; return w.checkErr },
+		checkAdjuster: func(args []string) error { w.checked = args; return w.checkErr },
 	}
 }
 
-func autotagHarness(t *testing.T, goos string, pythons map[string]string, settings map[string]string) (*harness, *fakePythonWorld) {
+func pythonHarness(t *testing.T, goos string, pythons map[string]string, settings map[string]string) (*harness, *fakePythonWorld) {
 	t.Helper()
 	h := newHarness(t)
 	w := &fakePythonWorld{pythons: pythons}
-	h.d.autotag = w.tools(goos)
+	h.d.python = w.tools(goos)
 	if err := os.MkdirAll(filepath.Dir(h.cfgPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func autotagHarness(t *testing.T, goos string, pythons map[string]string, settin
 }
 
 func TestAutotagInstall(t *testing.T) {
-	h, w := autotagHarness(t, "windows", map[string]string{"py": "3.9"}, map[string]string{"AUTOTAG_ANALYZERS": "claude", "ANTHROPIC_API_KEY": "sk-secret"})
+	h, w := pythonHarness(t, "windows", map[string]string{"py": "3.9"}, map[string]string{"AUTOTAG_ANALYZERS": "claude", "ANTHROPIC_API_KEY": "sk-secret"})
 	if code := cli([]string{"autotag", "install"}, h.d); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.errw)
 	}
@@ -105,7 +106,7 @@ func TestAutotagInstall(t *testing.T) {
 }
 
 func TestAutotagInstallRestartsRunningService(t *testing.T) {
-	h, _ := autotagHarness(t, "linux", map[string]string{"python3": "3.12"}, map[string]string{})
+	h, _ := pythonHarness(t, "linux", map[string]string{"python3": "3.12"}, map[string]string{})
 	h.world.installed, h.world.running = true, true
 	if code := cli([]string{"autotag", "install"}, h.d); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.errw)
@@ -128,7 +129,7 @@ func TestAutotagInstallFailureKeepsSettings(t *testing.T) {
 		"check fails":   {map[string]string{"python3": "3.12"}, "", errors.New("ImportError: x"), "ImportError: x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, w := autotagHarness(t, "linux", tc.pythons, map[string]string{"AUTOTAG_ANALYZERS": "builtin"})
+			h, w := pythonHarness(t, "linux", tc.pythons, map[string]string{"AUTOTAG_ANALYZERS": "builtin"})
 			w.failOn, w.checkErr = tc.failOn, tc.checkErr
 			if code := cli([]string{"autotag", "install"}, h.d); code == 0 || !strings.Contains(h.errw.String(), tc.want) {
 				t.Fatalf("exit %d: %s", code, h.errw)
@@ -156,7 +157,7 @@ func TestRefreshAutotagTool(t *testing.T) {
 	os.WriteFile(script, []byte("old"), 0o644)
 
 	t.Setenv("AUTOTAG_COMMAND", "python /somewhere/else/clip_tagger.py")
-	if notes := refreshAutotagTool(cfg); notes != nil {
+	if notes := refreshPythonTools(cfg); notes != nil {
 		t.Fatalf("should not touch other programs: %v", notes)
 	}
 	if b, _ := os.ReadFile(script); string(b) != "old" {
@@ -164,13 +165,13 @@ func TestRefreshAutotagTool(t *testing.T) {
 	}
 
 	t.Setenv("AUTOTAG_COMMAND", joinCommand([]string{"python", script, "--model", "x"}))
-	if notes := refreshAutotagTool(cfg); len(notes) != 1 {
+	if notes := refreshPythonTools(cfg); len(notes) != 1 {
 		t.Fatalf("notes %v", notes)
 	}
 	if b, _ := os.ReadFile(script); !strings.Contains(string(b), "class Tagger") || !fileExists(filepath.Join(dir, "learn.py")) {
 		t.Fatal("script not updated")
 	}
-	if notes := refreshAutotagTool(cfg); notes != nil {
+	if notes := refreshPythonTools(cfg); notes != nil {
 		t.Fatalf("already up to date: %v", notes)
 	}
 }

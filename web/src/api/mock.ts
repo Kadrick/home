@@ -251,6 +251,7 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       b.running = false
       b.finishedAt = new Date().toISOString()
       learner.samples = learner.available
+      learner.trainedAt = b.finishedAt
       learner.method = learner.samples >= 3 ? 'personal-v1' : 'auto-levels-v1'
     }
   }
@@ -499,6 +500,13 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 
     async autoAdjustStatus(signal) {
       await delay(latency, signal)
+      return structuredClone(learner)
+    },
+
+    async trainAutoAdjust() {
+      await delay(latency)
+      learner.samples = learner.available
+      learner.trainedAt = new Date().toISOString()
       return structuredClone(learner)
     },
 

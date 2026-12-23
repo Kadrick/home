@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { api, ApiError, type ServerStatus } from '../api'
+import { AdjustCard } from '../components/AdjustCard'
 import { AlertIcon } from '../components/Icon'
 import { PageToolbar } from '../components/PageToolbar'
 import { ServerSettingsForm } from '../components/ServerSettingsForm'
@@ -71,6 +72,7 @@ export function ServerPage() {
         <StatusCards status={status} />
         <UpdateCard />
         <TaggingCard status={status} />
+        <AdjustCard status={status} />
         <ServerSettingsForm status={status} restarting={restarting} onRestart={restart} />
       </>
     )

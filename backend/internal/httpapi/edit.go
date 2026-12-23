@@ -112,7 +112,7 @@ func (s *server) trainAutoAdjust(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "training", "이미 학습 중입니다")
 	case errors.Is(err, autoadjust.ErrBuiltin):
 		writeError(w, http.StatusConflict, "autoadjust_builtin",
-			"학습기가 꺼져 있습니다. .env 에 AUTOADJUST=command 와 AUTOADJUST_COMMAND 를 넣어 주세요")
+			"학습기가 꺼져 있습니다. 서버 PC 의 관리자 터미널에서 home autoadjust install 을 실행하세요")
 	case err != nil:
 		s.internalError(w, r, err)
 	default:
@@ -188,7 +188,7 @@ func (s *server) bootstrapAutoAdjust(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, autoadjust.ErrBuiltin):
 		writeError(w, http.StatusConflict, "autoadjust_builtin",
-			"학습기가 꺼져 있습니다. .env 에 AUTOADJUST=command 와 AUTOADJUST_COMMAND 를 넣어 주세요")
+			"학습기가 꺼져 있습니다. 서버 PC 의 관리자 터미널에서 home autoadjust install 을 실행하세요")
 	case errors.Is(err, autoadjust.ErrNoTeacher):
 		writeError(w, http.StatusConflict, "no_teacher",
 			"처음 정답을 만들 모델이 꺼져 있습니다. .env 에 AUTOADJUST_TEACHER=claude 와 ANTHROPIC_API_KEY 를 넣어 주세요")
