@@ -53,6 +53,12 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
   const command = status.os === 'windows' ? `& "${status.executable}"` : `sudo ${status.executable}`
   // 서버는 -1~1 로, 화면의 슬라이더는 -100~100 으로 씁니다.
   const tags = (st.tags ?? []).map((g) => (g.kind === 'category' ? categoryLabel(g.name) : g.name))
+  const subjects = Object.entries(st.subjects ?? {}).map(([name, n]) =>
+    t('adjust.subject', {
+      name: name === 'people' ? t('adjust.people') : categoryLabel(name),
+      n,
+    }),
+  )
   const points = (v: number) => Math.round(v * 1000) / 10
 
   return (
@@ -104,6 +110,9 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
             </p>
           ) : (
             <p>{t('adjust.needMore', { n: MIN_SAMPLES })}</p>
+          )}
+          {subjects.length > 0 && (
+            <p className={c.note}>{t('adjust.subjects', { list: subjects.join(', ') })}</p>
           )}
           {st.metrics && (
             <p className={c.note}>

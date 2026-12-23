@@ -7,11 +7,14 @@ package autoadjust
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -78,8 +81,10 @@ type Status struct {
 	TrainedAt *string  `json:"trainedAt"`
 	Metrics   *Metrics `json:"metrics,omitempty"`
 	// Tags 는 모델이 함께 쓰는 태그다. 색만 볼 때보다 정확해질 때만 있다.
-	Tags  []Tag  `json:"tags"`
-	Error string `json:"error,omitempty"`
+	Tags []Tag `json:"tags"`
+	// Subjects 는 사진 주제(people, landscape 등)마다 배운 편집 수다. 배우지 않은 주제에는 자동 레벨만 쓴다.
+	Subjects map[string]int `json:"subjects,omitempty"`
+	Error    string         `json:"error,omitempty"`
 	// Bootstrap 은 처음 정답 만들기 진행 상황이다 (한 번도 안 했으면 nil).
 	Bootstrap *BootstrapStatus `json:"bootstrap,omitempty"`
 }
@@ -108,6 +113,9 @@ type Service struct {
 	bootstrapping atomic.Bool
 	boot          BootstrapStatus // s.mu 로 지킨다
 	mu            sync.Mutex
+	tagsEvery     time.Duration               // 학습한 사진의 태그가 바뀌었는지 살펴보는 간격
+	trainedKey    string                      // 모델이 배운 태그 상태 (tagsKey)
+	triedKey      string                      // 마지막으로 학습해 본 태그 상태 (실패해도 되풀이하지 않게)
 	pending       int                         // 마지막 학습 뒤 저장한 색 편집 수
 	baselines     map[string]imageedit.Adjust // 원본 id → 자동 레벨 값 (학습 때 다시 계산하지 않게)
 	last          Status                      // 학습기에서 마지막으로 받은 상태
@@ -118,7 +126,7 @@ func New(cfg Config, store Store, dataDir string, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &Service{cfg: cfg, store: store, log: log, baseline: imageedit.AutoAdjust, baselines: map[string]imageedit.Adjust{}}
+	s := &Service{cfg: cfg, store: store, log: log, baseline: imageedit.AutoAdjust, baselines: map[string]imageedit.Adjust{}, tagsEvery: time.Minute}
 	if dataDir != "" {
 		s.seeds.path = filepath.Join(dataDir, "autoadjust", "seeds.json")
 	}
@@ -139,14 +147,21 @@ func (s *Service) SetLabels(l Labels) { s.labels = l }
 
 // tagsOf 는 사진마다 학습기에 넘길 태그("종류:이름")다. 못 읽으면 색만으로 계속한다.
 func (s *Service) tagsOf(ctx context.Context, ids ...string) map[string][]string {
+	tags, err := s.readTags(ctx, ids)
+	if err != nil {
+		s.log.Warn("autoadjust: read tags, using colors only", "err", err)
+	}
+	return tags
+}
+
+func (s *Service) readTags(ctx context.Context, ids []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	if s.labels == nil {
-		return out
+		return out, nil
 	}
 	labels, err := s.labels.LabelsFor(ctx, ids)
 	if err != nil {
-		s.log.Warn("autoadjust: read tags, using colors only", "err", err)
-		return out
+		return out, err
 	}
 	for id, l := range labels {
 		for _, t := range l.Tags {
@@ -156,7 +171,49 @@ func (s *Service) tagsOf(ctx context.Context, ids ...string) map[string][]string
 			out[id] = append(out[id], "person:"+p.Name)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// tagsKey 는 학습에 쓸 사진들의 지금 태그 상태를 줄인 값이다. 못 읽으면 빈 값.
+func (s *Service) tagsKey(ctx context.Context) string {
+	if s.labels == nil {
+		return ""
+	}
+	samples, err := s.samples(ctx, false)
+	if err != nil || len(samples) == 0 {
+		return ""
+	}
+	ids := make([]string, len(samples))
+	for i, sm := range samples {
+		ids[i] = sm.src.ID
+	}
+	tags, err := s.readTags(ctx, ids)
+	if err != nil {
+		return ""
+	}
+	slices.Sort(ids)
+	h := sha256.New()
+	for _, id := range ids {
+		row := slices.Clone(tags[id])
+		slices.Sort(row)
+		fmt.Fprintf(h, "%q %q\n", id, row)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// retrainIfTagged 는 배운 사진의 태그가 그 뒤에 바뀌었으면 다시 학습한다. 자동 분류는 업로드보다 늦게 끝나므로,
+// 그 전에 배운 모델은 인물 사진인지 모른 채 배운 것이다.
+func (s *Service) retrainIfTagged(ctx context.Context) {
+	if s.training.Load() {
+		return
+	}
+	key := s.tagsKey(ctx)
+	s.mu.Lock()
+	changed := key != "" && s.last.Samples > 0 && key != s.trainedKey && key != s.triedKey
+	s.mu.Unlock()
+	if changed {
+		s.trainInBackground("tags changed")
+	}
 }
 
 // Close 는 학습기 프로세스를 끝낸다.
@@ -224,7 +281,8 @@ func (s *Service) EditSaved(r imageedit.Recipe) {
 // changesColor 는 색을 바꾼 편집인지 알려준다. 자르기·프레임만 한 편집은 배울 것이 없다.
 func changesColor(r imageedit.Recipe) bool { return !r.Adjust.IsZero() || !r.Grade.IsZero() }
 
-// Start 는 서버가 뜰 때 부른다. 모델이 아직 배우지 못한 편집이 있으면 뒤에서 학습한다.
+// Start 는 서버가 뜰 때 부른다. 모델이 아직 배우지 못한 편집이 있으면 뒤에서 학습하고,
+// ctx 가 끝날 때까지 배운 사진의 태그가 바뀌는지 살펴본다.
 func (s *Service) Start(ctx context.Context) {
 	if s.cmd == nil {
 		return
@@ -233,6 +291,16 @@ func (s *Service) Start(ctx context.Context) {
 		st := s.Status(ctx)
 		if st.Error == "" && st.Available > st.Samples {
 			s.trainInBackground("startup")
+		}
+		tick := time.NewTicker(s.tagsEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				s.retrainIfTagged(ctx)
+			}
 		}
 	}()
 }
@@ -400,17 +468,20 @@ func (s *Service) baselineOf(ctx context.Context, src media.Media) (imageedit.Ad
 }
 
 type modelStatus struct {
-	Samples   int      `json:"samples"`
-	Method    string   `json:"method"`
-	TrainedAt *string  `json:"trainedAt"`
-	Metrics   *Metrics `json:"metrics"`
-	Tags      []string `json:"tags"`
+	Samples   int            `json:"samples"`
+	Method    string         `json:"method"`
+	TrainedAt *string        `json:"trainedAt"`
+	Metrics   *Metrics       `json:"metrics"`
+	Tags      []string       `json:"tags"`
+	Subjects  map[string]int `json:"subjects"`
+	TagsKey   string         `json:"tagsKey"`
 }
 
 func (s *Service) remember(ms modelStatus) Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.last.Samples, s.last.Method, s.last.TrainedAt = ms.Samples, ms.Method, ms.TrainedAt
+	s.last.Subjects, s.trainedKey = ms.Subjects, ms.TagsKey
 	s.last.Metrics = nil
 	s.last.Tags = make([]Tag, 0, len(ms.Tags))
 	for _, t := range ms.Tags {
@@ -436,6 +507,10 @@ func (s *Service) Train(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	s.pending = 0
 	s.mu.Unlock()
+	key := s.tagsKey(ctx) // 태그를 읽기 전에 정한다. 그 사이 바뀌면 다음에 다시 배운다
+	s.mu.Lock()
+	s.triedKey = key
+	s.mu.Unlock()
 
 	samples, err := s.samples(ctx, true)
 	if err != nil {
@@ -455,7 +530,7 @@ func (s *Service) Train(ctx context.Context) (Status, error) {
 		samples[i].Tags = tags[ids[i]]
 	}
 	var ms modelStatus
-	if err := s.cmd.Call(ctx, map[string]any{"op": "train", "samples": samples}, &ms); err != nil {
+	if err := s.cmd.Call(ctx, map[string]any{"op": "train", "samples": samples, "tagsKey": key}, &ms); err != nil {
 		s.mu.Lock()
 		s.last.Error = err.Error()
 		s.mu.Unlock()

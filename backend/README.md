@@ -215,6 +215,8 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 전문 보정(`grade`)도 배웁니다. 서버가 노출·하이라이트·색상별·곡선 등을 이름 붙은 숫자로 펴서(`internal/imageedit/gradevector.go`) 넘기고, 편집 3장 이상에서 쓴 항목만 출력에 넣습니다. 추천에 있으면 응답에 `grade`가 붙습니다. 슬라이더를 새로 만들면 `sliderFields`에 한 줄만 더하면 됩니다.
 - 기본 성향 `skin-bright`는 전문 보정으로 피부(주황·빨강·노랑)를 밝고 맑게 합니다. 피부가 보이는 사진에만 걸리고, 편집이 쌓일수록 내 취향으로 바뀝니다.
 - 사진 태그(자동 분류·캐릭터·작품·행사·일반)와 모델 이름도 함께 배웁니다. 예: 코스프레는 밝게, 풍경은 진하게. 편집이 10장 이상이고, 붙은 편집과 안 붙은 편집이 각각 3장 이상인 태그만 후보입니다. 색만 본 모델과 교차 검증으로 비교해 오차가 3% 넘게 줄 때만 쓰고, 태그가 없는 사진은 색만으로 추천합니다. 쓰고 있는 태그는 status 의 `tags`, 색만 봤을 때의 오차는 `metrics.colorMae` 에 나옵니다.
+- 사진의 주제는 자동 분류 태그로 나눠 따로 배웁니다: 인물(`portrait`·`group`·`cosplay`, 모델이나 캐릭터를 단 사진), 풍경(`landscape`·`cityscape`·`architecture`), `food`, `animal`, `plant`, `vehicle`. 편집이 3장 미만인 주제에는 배운 값도 기본 성향도 쓰지 않고 자동 레벨만 씁니다(인물은 기본 성향까지). 그래서 인물 사진만 배운 상태에서 풍경 사진에 피부 보정을 권하지 않습니다. 주제를 알 수 없는 편집은 모든 주제에 함께 쓰고, 주제를 알 수 없는 사진은 전체 편집에서 배운 값으로 추천합니다. 주제별 편집 수는 status 의 `subjects`(`{"people":13}`)에 나옵니다.
+- 배운 사진의 태그가 나중에 붙거나 바뀌면 1분 안에 저절로 다시 배웁니다(자동 분류가 업로드보다 늦게 끝나므로).
 - 색을 바꾼 편집을 `AUTOADJUST_RETRAIN_EVERY`(기본 5)개 저장할 때마다, 그리고 서버를 켰을 때 못 배운 편집이 있으면 뒤에서 다시 학습합니다.
 - `GET /api/auto-adjust/status`: `{"mode","method","samples"(배운 편집 수),"available"(지금 쓸 수 있는 편집 수),"training","trainedAt","metrics":{"folds","baselineMae","modelMae"}}`. `metrics`는 편집 6장부터 나오는 교차 검증 결과로, 처음 보는 사진에서 자동 레벨과 학습한 추천이 내 최종값과 평균 얼마나 다른지(슬라이더 -1~1 기준, 화면 값은 ×100)입니다. `modelMae`가 `baselineMae`보다 작으면 학습이 도움이 되고 있다는 뜻입니다.
 - `POST /api/auto-adjust/train`: 바로 다시 학습하고 상태를 돌려줍니다. 학습 중이면 `409 training`, 학습기가 꺼져 있으면 `409 autoadjust_builtin`.

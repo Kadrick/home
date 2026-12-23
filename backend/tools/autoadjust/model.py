@@ -7,6 +7,9 @@ delta 는 두 가지를 섞어 계산한다:
 태그(인물, 코스프레, 야간, 캐릭터, 행사, 모델 이름 등)가 있으면 ridge 회귀에 함께 넣는다. 사진 종류마다
 다르게 고치는 습관을 배우려는 것이다. 태그는 편집이 적을 때 우연히 맞기 쉬워서, 처음 보는 사진으로
 시험(교차 검증)했을 때 색만 본 것보다 나아질 때만 쓴다. 태그가 하나도 없는 사진은 색만으로 추천한다.
+사진의 주제(인물, 풍경, 음식 등)는 태그로 나눠 따로 배운다. 인물 사진에서 배운 피부 보정을 풍경 사진에
+권하지 않으려는 것이다. 아직 배우지 않은 주제에는 기본 자동 보정만 쓰고, 주제를 모르는 사진(태그 없음)은
+모든 편집에서 배운 값으로 추천한다.
 편집이 적을 때는 delta 를 0(또는 사전값 prior)으로 끌어당겨서, 몇 장만으로 과하게 바뀌지 않게 한다.
 
 출력은 기본 슬라이더 4개(color.KEYS)와, 전문 보정(노출·하이라이트·색상별·곡선 등) 중 내가 실제로 쓰는
@@ -28,7 +31,7 @@ import numpy as np
 import color
 import features
 
-VERSION = 3
+VERSION = 4
 METHOD = "personal-v1"
 BASE_METHOD = "auto-levels-v1"
 
@@ -43,6 +46,23 @@ TAG_MIN_EDITS = 10  # 편집이 이보다 적으면 태그를 시험하지 않�
 TAG_MIN_COUNT = 3  # 이 태그가 붙은(그리고 안 붙은) 편집이 이만큼은 있어야 배운다
 TAG_LAMBDA = 2.0  # 태그 규제: 붙은 편집이 적은 태그일수록 덜 믿는다
 TAG_GAIN = 0.03  # 색만 본 것보다 오차가 이 비율 넘게 줄어야 태그를 쓴다
+
+# 사진의 주제를 알려 주는 태그 → 주제. 여러 개면 앞의 것이 이긴다 (풍경 속 인물은 인물 사진).
+# indoor·night 처럼 주제를 알 수 없는 태그는 넣지 않는다.
+PEOPLE = "people"
+SUBJECTS = {
+    "category:portrait": PEOPLE,
+    "category:group": PEOPLE,
+    "category:cosplay": PEOPLE,
+    "category:landscape": "landscape",
+    "category:cityscape": "landscape",
+    "category:architecture": "landscape",
+    "category:food": "food",
+    "category:animal": "animal",
+    "category:plant": "plant",
+    "category:vehicle": "vehicle",
+}
+PEOPLE_KINDS = ("person:", "character:")  # 모델이나 캐릭터를 단 사진도 인물 사진이다
 
 PRIORS = {
     # 피부를 밝고 맑게: Lightroom 피부 보정 튜토리얼들의 중간값. 피부는 주황·빨강 쪽 색이라 의상·배경 색은
@@ -75,14 +95,30 @@ class Model:
         self.n = 0
         self.trained_at: str | None = None
         self.metrics: dict = {}
+        self.tags_key = ""  # 학습 때의 태그 상태 (서버가 정한 값, 뜻은 모른다)
         self.mean = self.std = self.W = self.b = self.X = self.R = None
         self.lam = LAMBDAS[-1]
         # 태그: 이름, 학습 때 붙어 있던 비율, 태그마다 더할 값
         self.tags: list[str] = []
         self.tag_mean = np.zeros(0)
         self.V = np.zeros((0, len(self.outputs)))
+        self.subjects: dict[str, int] = {}  # 주제 → 배운 편집 수
+        self.parts: dict[str, Model] = {}  # 주제 → 그 주제의 편집으로만 배운 모델
 
     # ---------- 예측 ----------
+
+    def pick(self, tags=()) -> "Model":
+        """이 사진에 쓸 모델. 배운 적 없는 주제면 아무것도 배우지 않은 모델(기본 자동 보정)."""
+        kind = subject(tags)
+        if kind is None:
+            return self
+        if kind in self.parts:
+            return self.parts[kind]
+        if self.n >= MIN_SAMPLES and sum(self.subjects.values()) < MIN_SAMPLES:
+            return self  # 태그를 쓰기 전에 한 편집뿐이라 주제를 가릴 수 없다
+        return Model(self.prior if kind == PEOPLE else None)
+
+    # ---------- 한 모델 ----------
 
     def prior_delta(self, feat: np.ndarray) -> dict[str, float]:
         if not self.prior:
@@ -116,14 +152,30 @@ class Model:
 
     def suggest(self, feat: np.ndarray, baseline: dict, tags=()) -> tuple[dict, dict]:
         """(기본 슬라이더 최종값, 전문 보정 값). 전문 보정의 범위는 서버가 확인한다."""
-        d = self.predict(feat, tags)
+        m = self.pick(tags)
+        d = m.predict(feat, tags)
         adjust = color.to_dict(color.to_vector(baseline) + color.to_vector(d))
         return adjust, {k: round(v, 4) for k, v in d.items() if k not in color.KEYS}
 
     # ---------- 학습 ----------
 
     def learn(self, X: np.ndarray, Y: np.ndarray, tags: list) -> "Model":
-        """시험해 보고 나은 쪽(색만 / 색 + 태그)으로 배운다. tags 는 편집마다 태그 이름 목록."""
+        """모든 편집으로 한 번, 편집이 충분한 주제마다 한 번씩 배운다. tags 는 편집마다 태그 이름 목록."""
+        self._learn_one(X, Y, tags)
+        kinds = [subject(row) for row in tags]
+        self.subjects = {k: kinds.count(k) for k in sorted({k for k in kinds if k})}
+        self.parts = {}
+        for kind, count in self.subjects.items():
+            if count < MIN_SAMPLES:
+                continue
+            # 주제를 모르는 편집은 버리지 않고 어느 주제에나 함께 쓴다
+            rows = [i for i, k in enumerate(kinds) if k in (kind, None)]
+            part = Model(self.prior if kind == PEOPLE else None, self.outputs[len(color.KEYS) :])
+            self.parts[kind] = part._learn_one(X[rows], Y[rows], [tags[i] for i in rows])
+        return self
+
+    def _learn_one(self, X: np.ndarray, Y: np.ndarray, tags: list) -> "Model":
+        """시험해 보고 나은 쪽(색만 / 색 + 태그)으로 배운다."""
         self.metrics = self.evaluate(X, Y)
         use = None
         if len(X) >= TAG_MIN_EDITS and _common_tags(tags):
@@ -200,6 +252,9 @@ class Model:
             "tags": self.tags,
             "tagMean": arr(self.tag_mean),
             "V": arr(self.V),
+            "tagsKey": self.tags_key,
+            "subjects": self.subjects,
+            "parts": {k: m.to_json() for k, m in self.parts.items()},
         }
 
     @classmethod
@@ -217,6 +272,9 @@ class Model:
         m.mean, m.std, m.W, m.b, m.X, m.R = (get(k) for k in ("mean", "std", "W", "b", "X", "R"))
         if data.get("tags"):
             m.tags, m.tag_mean, m.V = list(data["tags"]), get("tagMean"), get("V")
+        m.tags_key = data.get("tagsKey") or ""
+        m.subjects = dict(data.get("subjects") or {})
+        m.parts = {k: cls.from_json(d, prior if k == PEOPLE else None) for k, d in (data.get("parts") or {}).items()}
         return m
 
     def save(self, path: str) -> None:
@@ -233,6 +291,14 @@ class Model:
                 return cls.from_json(json.load(f), prior)
         except FileNotFoundError:
             return cls(prior)
+
+
+def subject(tags) -> str | None:
+    """태그로 본 사진의 주제. 알 수 없으면 None."""
+    found = {SUBJECTS[t] for t in tags if t in SUBJECTS}
+    if PEOPLE in found or any(t.startswith(PEOPLE_KINDS) for t in tags):
+        return PEOPLE
+    return next((k for k in SUBJECTS.values() if k in found), None)
 
 
 def extras_to_learn(rows: list[dict], prior: str | None = None) -> list[str]:

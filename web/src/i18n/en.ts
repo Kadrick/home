@@ -370,6 +370,10 @@ export const en: Messages = {
   'adjust.needMore':
     'Learned values are used from {n} edits on. Until then it uses the photo analysis and the default look.',
   'adjust.learned': 'Learned from {n} edits on {when}.',
+  'adjust.people': 'People',
+  'adjust.subject': '{name} ({n})',
+  'adjust.subjects':
+    'It learns each kind of photo separately: {list}. Kinds with fewer than 3 edits only get the photo analysis.',
   'adjust.metrics':
     'Tested on photos it had not seen, the average gap to the slider values you chose went from {before} to {after}. Smaller is closer to your edits.',
   'adjust.tags': 'It also looks at photo tags: {tags}.',

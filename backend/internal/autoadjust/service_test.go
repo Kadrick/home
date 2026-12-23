@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 }
 
 func fakeLearner(mode string) {
-	n := 0
+	n, key := 0, ""
 	out := bufio.NewWriter(os.Stdout)
 	fmt.Fprintln(out, "loading model...") // 라이브러리가 찍는 잡음은 건너뛰어야 한다
 	out.Flush()
@@ -44,6 +44,7 @@ func fakeLearner(mode string) {
 			Baseline imageedit.Adjust `json:"baseline"`
 			Samples  []sample         `json:"samples"`
 			Tags     []string         `json:"tags"`
+			TagsKey  string           `json:"tagsKey"`
 		}
 		_ = json.Unmarshal(sc.Bytes(), &req)
 		var resp map[string]any
@@ -62,16 +63,16 @@ func fakeLearner(mode string) {
 			}
 			resp = map[string]any{"adjust": a, "extra": map[string]float64{"exposure": 0.2, "tint": 0.001}, "method": "personal-v1", "samples": n}
 		case "train":
-			n = len(req.Samples)
+			n, key = len(req.Samples), req.TagsKey
 			if path := os.Getenv("FAKE_TRAIN_LOG"); path != "" {
 				b, _ := json.Marshal(req.Samples)
 				_ = os.WriteFile(path, b, 0o644)
 			}
-			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": "2026-12-18T00:00:00Z",
+			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": "2026-12-18T00:00:00Z", "tagsKey": key, "subjects": map[string]int{"people": n},
 				"tags":    []string{"category:night", "character:A:B"},
 				"metrics": map[string]any{"folds": 5, "baselineMae": 0.1, "modelMae": 0.05}}
 		case "status":
-			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": nil, "metrics": map[string]any{}}
+			resp = map[string]any{"samples": n, "method": "personal-v1", "trainedAt": nil, "metrics": map[string]any{}, "tagsKey": key}
 		default:
 			resp = map[string]any{"error": "unknown op"}
 		}
@@ -311,6 +312,50 @@ func TestTagsGoToTheLearner(t *testing.T) {
 	labels.err = errors.New("db busy")
 	if got, err = s.Suggest(ctx, jpegMedia("s1"), []byte("x")); err != nil || got.Method != "personal-v1" || got.Adjust.Warmth != 0 {
 		t.Fatalf("without tags: %+v %v", got, err)
+	}
+}
+
+// 자동 분류는 업로드보다 늦게 끝난다. 배운 뒤에 태그가 붙으면 한 번 다시 배워야 한다.
+func TestRetrainWhenTagsArrive(t *testing.T) {
+	s, store, log := newFake(t, "ok", Config{})
+	s.tagsEvery = 10 * time.Millisecond
+	labels := &fakeLabels{byID: map[string]catalog.Labels{}}
+	s.SetLabels(labels)
+	store.add(t, "s1", `{"adjust":{"brightness":0.1}}`, media.KindImage, "image/jpeg")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	st, err := s.Train(ctx)
+	if err != nil || st.Subjects["people"] != 1 {
+		t.Fatalf("train: %+v %v", st, err)
+	}
+	trained := func() bool { _, err := os.Stat(log); return err == nil }
+	forget := func() { _ = os.Remove(log) }
+
+	forget()
+	s.retrainIfTagged(ctx)
+	if trained() {
+		t.Fatal("retrained though nothing changed")
+	}
+	labels.err = errors.New("db busy")
+	s.retrainIfTagged(ctx)
+	if trained() {
+		t.Fatal("retrained though tags could not be read")
+	}
+	labels.err = nil
+	labels.byID = map[string]catalog.Labels{"s1": {Tags: []catalog.TagRef{{Kind: "category", Name: "cosplay"}}}}
+	s.Start(ctx)
+	for deadline := time.Now().Add(10 * time.Second); !trained(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("not retrained after tags arrived")
+		}
+	}
+	for s.training.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	forget()
+	time.Sleep(200 * time.Millisecond)
+	if trained() {
+		t.Fatal("keeps retraining")
 	}
 }
 
