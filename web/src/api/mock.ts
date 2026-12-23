@@ -3,6 +3,7 @@
 
 import { createMockUpdater } from './mockUpdate'
 import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
+import { gradePixels } from '../lib/edit/grade'
 import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
 import { typeFromMime } from '../lib/format'
@@ -586,9 +587,10 @@ async function renderMockEdit(
       maxSize: 2400,
     })
     if (!ok) return null
-    if (!isZeroAdjust(recipe.adjust)) {
+    if (recipe.grade || !isZeroAdjust(recipe.adjust)) {
       const ctx = canvas.getContext('2d')!
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      if (recipe.grade) gradePixels(data.data, canvas.width, canvas.height, recipe.grade)
       applyToPixels(data.data, recipe.adjust)
       ctx.putImageData(data, 0, 0)
     }

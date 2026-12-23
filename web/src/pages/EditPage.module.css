@@ -33,7 +33,7 @@
 
 @media (min-width: 64rem) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 21rem;
+    grid-template-columns: minmax(0, 1fr) 24rem;
     align-items: start;
   }
 }
@@ -411,6 +411,36 @@
 
   .panel {
     padding: 1.25rem;
+  }
+}
+
+/*
+ * 한 줄로 쌓이는 화면: 색을 만지는 동안 사진이 계속 보이게 위쪽에 붙여 둡니다.
+ * 위쪽 고정 막대(휴대폰) 바로 아래에서 멈춥니다.
+ */
+@media (max-width: 63.99rem) {
+  /* grid 칸 안에서는 sticky 가 자기 칸을 못 벗어나므로 세로 flex 로 쌓습니다. */
+  .layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stage[data-pinned] {
+    position: sticky;
+    top: var(--stage-top, 0);
+    z-index: 2;
+    min-height: 0;
+    padding: 0.5rem;
+  }
+
+  .stage[data-pinned] .picture {
+    max-height: 34vh;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .stage {
+    --stage-top: calc(3.6rem + env(safe-area-inset-top));
   }
 }
 
