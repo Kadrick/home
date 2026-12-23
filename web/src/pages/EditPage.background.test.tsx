@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../api'
@@ -150,6 +150,56 @@ describe('배경 정리', () => {
     drag(photo, [180, 150])
     expect(slider('흐리기')).toBeEnabled()
     expect((await saved(user)).background).toMatchObject({ mask: '....P.....', blur: 0.5 })
+  })
+
+  describe('자동 보정의 배경 추천', () => {
+    const background = { blur: 0.4, mute: 0.3, brightness: 0 }
+    const adjust = { brightness: 0.1, contrast: 0, saturation: 0, warmth: 0 }
+    async function auto() {
+      vi.spyOn(api, 'autoAdjust').mockResolvedValue({
+        adjust,
+        background,
+        method: 'personal-v1',
+        samples: 13,
+      })
+      const user = userEvent.setup()
+      renderApp(api, '/media/mock-001/edit')
+      await user.click(await screen.findByRole('button', { name: '자동 보정' }))
+      return user
+    }
+
+    it('인물을 찾아 배경까지 정리하고, 끄면 함께 되돌린다', async () => {
+      const user = await auto()
+      expect(await screen.findByText(/배경도 흐리기 40, 색 누르기 30으로/)).toBeInTheDocument()
+      await user.click(button('자동 보정 끄기'))
+      expect(screen.queryByText(/배경도 흐리기/)).not.toBeInTheDocument()
+      expect(button('사본으로 저장')).toBeDisabled()
+      await user.click(button('자동 보정'))
+      expect(await screen.findByText(/배경도 흐리기 40/)).toBeInTheDocument()
+      const recipe = await saved(user)
+      expect(recipe.adjust.brightness).toBe(0.1)
+      expect(recipe.background).toEqual({ mask: '....PP....', ...background })
+    })
+
+    it('인물을 찾는 동안에는 저장을 막고, 그사이 끄면 늦게 온 인물을 버린다', async () => {
+      let finish = (_mask: Blob) => {}
+      vi.spyOn(api, 'subjectMask').mockReturnValue(new Promise((r) => (finish = r)))
+      const user = await auto()
+      expect(await screen.findByText(/인물을 찾는 중이에요. 끝나면 저장/)).toBeInTheDocument()
+      expect(button('사본으로 저장')).toBeDisabled()
+      await user.click(button('자동 보정 끄기'))
+      await act(async () => finish(new Blob()))
+      expect(button('사본으로 저장')).toBeDisabled() // 바뀐 것이 없다
+    })
+
+    it('인물 찾기가 없어도 색 보정은 저장할 수 있다', async () => {
+      vi.spyOn(api, 'subjectMask').mockRejectedValue(new ApiError(409, 'cutout_off', '없음'))
+      const user = await auto()
+      expect(await screen.findByText(/서버에 인물 찾기가 없어서/)).toBeInTheDocument()
+      const recipe = await saved(user)
+      expect(recipe.adjust.brightness).toBe(0.1)
+      expect(recipe.background).toBeUndefined()
+    })
   })
 
   it('인물이 없는 사진이면 직접 칠하라고 알려 준다', async () => {

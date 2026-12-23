@@ -35,12 +35,19 @@ export function useBackdrop(mediaId: string, img: Loaded | null) {
   const [before, setBefore] = useState(false)
   const [showMask, setShowMask] = useState(false)
 
+  // 자동 보정이 추천한 값. 인물을 찾아야 쓸 수 있어서, 찾는 일까지 이어서 합니다.
+  const [suggested, setSuggested] = useState<BackgroundValues | null>(null)
+  // 처음으로 되돌린 뒤에 늦게 끝난 인물 찾기는 버립니다.
+  const session = useRef(0)
+
   const find = useMutation({
+    onMutate: () => session.current,
     mutationFn: async () => {
       const { w, h } = maskSize(img!.naturalWidth, img!.naturalHeight)
       return readSubject(await api.subjectMask(mediaId), w, h)
     },
-    onSuccess: (mask) => {
+    onSuccess: (mask, _, started) => {
+      if (started !== session.current) return
       setFound(mask)
       setBefore(false)
     },
@@ -68,8 +75,14 @@ export function useBackdrop(mediaId: string, img: Loaded | null) {
     setValues((v) => ({ ...v, [key]: value }))
     setBefore(false)
   }, [])
-  const { reset: resetFind } = find
+  const { reset: resetFind, mutate: startFind, isIdle: findIdle } = find
+  const ready = img !== null
+  useEffect(() => {
+    if (suggested && ready && findIdle) startFind()
+  }, [suggested, ready, findIdle, startFind])
   const reset = useCallback(() => {
+    session.current += 1
+    setSuggested(null)
     clear()
     resetFind()
     setFound(null)
@@ -80,8 +93,28 @@ export function useBackdrop(mediaId: string, img: Loaded | null) {
     setZoom(FIT)
   }, [clear, resetFind, setHand, setZoom])
 
+  /** 추천 값을 넣습니다. 이미 배경을 손보고 있으면 그대로 두고, replace 면 값만 바꿉니다. */
+  const suggest = (v: BackgroundValues, replace = false) => {
+    if (used || find.isPending) {
+      if (replace) setValues(v)
+      return
+    }
+    resetFind()
+    setValues(v)
+    setSuggested(v)
+    setBefore(false)
+  }
+  /** 추천을 되돌립니다. 그 뒤에 직접 고쳤으면 그대로 둡니다. */
+  const undoSuggestion = () => {
+    if (suggested && values === suggested && strokes.length === 0) reset()
+    else setSuggested(null)
+  }
+
   return {
     ...brush,
+    suggested,
+    suggest,
+    undoSuggestion,
     find,
     found: found !== null,
     mask,

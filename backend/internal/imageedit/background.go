@@ -49,14 +49,8 @@ const (
 
 func (b *Background) validate() error {
 	bad := func(msg string) error { return fmt.Errorf("%w: background.%s", ErrInvalidRecipe, msg) }
-	if !(b.Blur >= 0 && b.Blur <= 1) {
-		return bad("blur 는 0 ~ 1 이어야 합니다")
-	}
-	if !(b.Mute >= 0 && b.Mute <= 1) {
-		return bad("mute 는 0 ~ 1 이어야 합니다")
-	}
-	if !(b.Brightness >= -1 && b.Brightness <= 1) {
-		return bad("brightness 는 -1 ~ 1 이어야 합니다")
+	if err := b.Amount().Validate(); err != nil {
+		return err
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(b.Mask))
 	if err != nil {

@@ -1,4 +1,11 @@
-import type { AnswerItem, AnswersFile, EditAdjust, EditGrade, Media } from '../../api/types'
+import type {
+  AnswerItem,
+  AnswersFile,
+  BackgroundValues,
+  EditAdjust,
+  EditGrade,
+  Media,
+} from '../../api/types'
 import { ZERO_ADJUST } from './colorMatrix'
 import { cleanGrade, SLIDER_KEYS } from './grade'
 
@@ -49,6 +56,12 @@ function readGrade(v: unknown): EditGrade {
   return cleanGrade(v as EditGrade) ?? {}
 }
 
+function readBackground(v: unknown): BackgroundValues | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!isObject(v)) throw new Error('bad background')
+  return { blur: amount(v.blur, 0), mute: amount(v.mute, 0), brightness: amount(v.brightness) }
+}
+
 /** 파일 내용을 읽습니다. 보정값 파일이 아니거나 값이 잘못됐으면 null 입니다. */
 export function parseAnswers(text: string): AnswersFile | null {
   try {
@@ -61,6 +74,7 @@ export function parseAnswers(text: string): AnswersFile | null {
         name: typeof v.name === 'string' ? v.name : '',
         adjust: readAdjust(v.adjust),
         grade: readGrade(v.grade),
+        background: readBackground(v.background),
       }
     })
     return { items }
@@ -86,10 +100,15 @@ export function answerOf(
   media: Pick<Media, 'id' | 'name'>,
   adjust: EditAdjust,
   grade: EditGrade,
+  background?: BackgroundValues,
 ): AnswersFile {
   const item: AnswerItem = { mediaId: media.id, name: media.name, adjust, origin: 'me' }
   const clean = cleanGrade(grade)
   if (clean) item.grade = clean
+  if (background && Object.values(background).some((v) => v !== 0)) {
+    const { blur, mute, brightness } = background
+    item.background = { blur, mute, brightness }
+  }
   return { items: [item] }
 }
 

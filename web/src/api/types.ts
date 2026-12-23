@@ -271,6 +271,9 @@ export interface EditBackground {
   brightness: number
 }
 
+/** 배경 정리 값에서 사진마다 다른 마스크를 뺀 것 */
+export type BackgroundValues = Omit<EditBackground, 'mask'>
+
 /**
  * 편집 내용. 적용 순서: 리터치 → 배경 정리 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
  * resize 는 자른 사진을 그 픽셀 크기로 바꾸고(프레임은 그 바깥), output 은 저장 형식입니다.
@@ -295,6 +298,8 @@ export interface AutoAdjustResult {
   adjust: EditAdjust
   /** 전문 보정 추천. 학습기가 배운 항목이나 기본 성향이 있을 때만 있습니다 */
   grade?: EditGrade
+  /** 배경 정리 추천. 인물 자리는 subjectMask 로 따로 찾습니다 */
+  background?: BackgroundValues
   /**
    * 보정 값을 계산한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내가 저장한 편집을 배운 값).
    * 기본 성향을 켜면 "personal-v1+skin-bright" 처럼 뒤에 붙습니다.
@@ -324,6 +329,8 @@ export interface AnswerItem {
   look?: string
   adjust: EditAdjust
   grade?: EditGrade
+  /** 배경 정리 값. 인물 자리는 사진마다 달라서 담지 않습니다 */
+  background?: BackgroundValues
   reason?: string
   /** me = 내가 편집한 값, 그 밖에는 모델 이름 */
   origin?: string

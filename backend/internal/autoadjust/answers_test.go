@@ -175,10 +175,11 @@ func TestImportRejects(t *testing.T) {
 	}
 	s, _, _ := newFake(t, "ok", Config{})
 	for name, answers := range map[string][]Answer{
-		"empty":     nil,
-		"too many":  make([]Answer, MaxAnswers+1),
-		"bad value": {{Name: "a.jpg", Adjust: imageedit.Adjust{Brightness: 3}}},
-		"bad grade": {{Name: "a.jpg", Grade: &imageedit.Grade{Sharpness: -1}}},
+		"empty":          nil,
+		"too many":       make([]Answer, MaxAnswers+1),
+		"bad value":      {{Name: "a.jpg", Adjust: imageedit.Adjust{Brightness: 3}}},
+		"bad background": {{Name: "a.jpg", Background: &imageedit.BackgroundAmount{Blur: 2}}},
+		"bad grade":      {{Name: "a.jpg", Grade: &imageedit.Grade{Sharpness: -1}}},
 	} {
 		if _, err := s.Import(ctx, answers); !errors.Is(err, ErrBadAnswers) {
 			t.Errorf("%s: %v", name, err)
