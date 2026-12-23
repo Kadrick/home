@@ -447,7 +447,7 @@ export const en: Messages = {
   'adjust.fileHint':
     'Export the values of your saved edits as a JSON file, or import such a file to learn from it. Matching photos are found for you, and your own edits come first.',
   'adjust.fileHintOff':
-    'Export the values of your saved edits as a JSON file. Importing works once the learner is installed.',
+    'Export the values of your saved edits as a JSON file, or import one. Imported values are kept and learned once the learner is installed.',
   'adjust.export': 'Export values',
   'adjust.exporting': 'Collecting',
   'adjust.import': 'Import values',
@@ -456,6 +456,14 @@ export const en: Messages = {
   'adjust.badFile': 'This is not a values file, or a value is wrong.',
   'adjust.imported': 'Imported values for {n} photos.',
   'adjust.missing': 'No matching photo on the server. Upload these first: {names}',
+  'adjust.importedOff': 'The values are saved. Install the learner and it starts from them.',
+  'adjust.openServer': 'See how to install it on the server page',
+  'adjust.findAgain': 'Search again',
+  'answers.title': 'Upload edit values',
+  'answers.lede':
+    'Pick a values file (JSON). Matching photos are found and auto adjust learns from them. You can also drop it above together with the photos.',
+  'answers.waiting': 'The values go in after the photos finish uploading.',
+  'answers.pick': 'Pick a values file',
   'adjust.failed': 'The learner has a problem. Auto adjust still works from the photo analysis.',
   'ai.title': 'AI models',
   'ai.gpu': 'Graphics card in this PC: {name} ({gb} GB). Pick the device in the settings below.',

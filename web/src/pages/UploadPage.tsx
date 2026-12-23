@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { AnswersResult } from '../components/AnswersResult'
 import { DropScreen } from '../components/DropScreen'
 import { parseShareParam, takeSharedFiles } from '../pwa/sharedFiles'
 import { UploadList } from '../components/UploadList'
+import { JsonFileButton } from '../components/JsonFileButton'
+import { toaster } from '../components/ui/toaster'
+import { parseAnswers } from '../lib/edit/answers'
+import { useAnswersUploadContext } from '../lib/useImportAnswers'
 import { useUploadQueue, useUploads } from '../upload-queue/context'
 import { isActive } from '../upload-queue/queue'
 import { translate, useT } from '../i18n'
 import { PageToolbar } from '../components/PageToolbar'
+import c from '../components/UpdateCard.module.css'
 import p from './Page.module.css'
 
 /**
@@ -58,7 +64,26 @@ export function UploadPage() {
   const uploads = useUploads()
   const finished = uploads.filter((u) => !isActive(u)).length
   const active = uploads.length - finished
-  const shareNote = useSharedFiles((files) => queue.add(files))
+
+  const { importing, waiting, add: addAnswers } = useAnswersUploadContext()
+
+  // 사진과 함께 놓은 보정값 파일은 따로 가려냅니다. 다른 JSON 파일은 그냥 올립니다.
+  const addFiles = (files: File[]) => {
+    const isJson = (f: File) => /\.json$/i.test(f.name)
+    const rest = files.filter((f) => !isJson(f))
+    if (rest.length) queue.add(rest)
+    for (const f of files.filter(isJson)) {
+      void f.text().then(
+        (text) => {
+          const found = parseAnswers(text)
+          if (found) addAnswers(found)
+          else queue.add([f])
+        },
+        () => queue.add([f]),
+      )
+    }
+  }
+  const shareNote = useSharedFiles(addFiles)
 
   return (
     <div className={`${p.page} ${p.narrow}`}>
@@ -79,7 +104,32 @@ export function UploadPage() {
         </p>
       )}
 
-      <DropScreen onFiles={(files) => queue.add(files)} />
+      <DropScreen onFiles={addFiles} />
+
+      <section className={c.card} aria-labelledby="answers-title">
+        <div className={c.head}>
+          <div>
+            <h2 id="answers-title" className={c.title}>
+              {t('answers.title')}
+            </h2>
+            <p className={c.note} role="status">
+              {t(waiting ? 'answers.waiting' : 'answers.lede')}
+            </p>
+          </div>
+          <JsonFileButton
+            label={t('adjust.importLabel')}
+            disabled={importing.isPending || waiting}
+            onText={(text) => {
+              const found = parseAnswers(text)
+              if (found) addAnswers(found)
+              else toaster.create({ type: 'error', title: t('adjust.badFile') })
+            }}
+          >
+            {t(importing.isPending ? 'adjust.importing' : 'answers.pick')}
+          </JsonFileButton>
+        </div>
+        <AnswersResult importing={importing} />
+      </section>
 
       {uploads.length > 0 && (
         <section className={p.section} aria-labelledby="upload-list-title">

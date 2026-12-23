@@ -247,6 +247,7 @@ func (s *server) exportAnswers(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auto-adjust/answers  {"items":[{"name":"a.jpg","sha256":"...","look":"...","adjust":{...},"grade":{...}}]}
 // 보정값 파일을 처음 정답으로 가져온다. 서버에 있는 같은 사진을 찾아 붙이고, 뒤에서 다시 배운다.
+// 학습기가 없으면 저장만 해 두고 설치한 뒤에 배운다.
 func (s *server) importAnswers(w http.ResponseWriter, r *http.Request) {
 	var req answersFile
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20))
@@ -257,9 +258,6 @@ func (s *server) importAnswers(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.autoadj.Import(r.Context(), req.Items)
 	switch {
-	case errors.Is(err, autoadjust.ErrBuiltin):
-		writeError(w, http.StatusConflict, "autoadjust_builtin",
-			"학습기가 꺼져 있습니다. 서버 PC 의 관리자 터미널에서 home autoadjust install 을 실행하세요")
 	case errors.Is(err, autoadjust.ErrBadAnswers):
 		writeError(w, http.StatusBadRequest, "invalid_answers", "보정값 파일의 값이 올바르지 않습니다: "+err.Error())
 	case err != nil:

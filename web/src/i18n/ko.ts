@@ -444,7 +444,7 @@ export const ko = {
   'adjust.fileHint':
     '저장한 편집의 보정값을 JSON 파일로 내보내거나, 보정값 파일을 가져와 배울 수 있어요. 같은 사진은 저절로 찾고, 내가 편집한 사진은 내 편집이 우선이에요.',
   'adjust.fileHintOff':
-    '저장한 편집의 보정값을 JSON 파일로 내보낼 수 있어요. 가져오기는 학습기를 설치하면 할 수 있어요.',
+    '저장한 편집의 보정값을 JSON 파일로 내보내거나 가져올 수 있어요. 지금 가져온 값은 보관해 두었다가 학습기를 설치하면 배워요.',
   'adjust.export': '보정값 내보내기',
   'adjust.exporting': '모으는 중',
   'adjust.import': '보정값 가져오기',
@@ -453,6 +453,14 @@ export const ko = {
   'adjust.badFile': '보정값 파일이 아니거나 값이 잘못됐어요.',
   'adjust.imported': '{n}장의 보정값을 가져왔어요.',
   'adjust.missing': '서버에서 같은 사진을 찾지 못했어요. 먼저 올려 주세요: {names}',
+  'adjust.importedOff': '값은 보관했어요. 보정 모델을 설치하면 이 값부터 배워요.',
+  'adjust.openServer': '서버 화면에서 설치 방법 보기',
+  'adjust.findAgain': '다시 찾기',
+  'answers.title': '보정값 올리기',
+  'answers.lede':
+    '보정값 파일(JSON)을 고르면 같은 사진을 찾아 자동 보정이 배워요. 위에 사진과 함께 놓아도 돼요.',
+  'answers.waiting': '사진을 다 올린 뒤에 보정값을 넣을게요.',
+  'answers.pick': '보정값 파일 고르기',
   'adjust.failed': '학습기에 문제가 있어요. 자동 보정은 분석한 값으로 계속 돼요.',
   'ai.title': 'AI 모델',
   'ai.gpu': '이 PC의 그래픽카드: {name} ({gb}GB). 연산 장치는 아래 설정에서 골라요.',

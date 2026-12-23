@@ -27,12 +27,12 @@ describe('자동 보정 카드', () => {
     const card = await show({ mode: 'builtin', available: 4 }).card
     expect(card).toHaveTextContent('home.exe" autoadjust install')
     expect(card).toHaveTextContent('편집 4장')
-    // 편집을 내보내는 것은 학습기 없이도 되고, 배우기와 가져오기는 안 된다.
+    // 내보내기와 가져오기는 학습기 없이도 되고, 배우기는 안 된다.
     expect(
       within(card)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['보정값 내보내기'])
+    ).toEqual(['보정값 내보내기', '보정값 가져오기'])
   })
 
   it('지금 배우기를 누르면 배우고, 배운 결과를 보여준다', async () => {
@@ -103,6 +103,20 @@ describe('자동 보정 카드', () => {
     expect(await within(card).findByText('1장의 보정값을 가져왔어요.')).toBeInTheDocument()
     expect(card).toHaveTextContent('먼저 올려 주세요: b.jpg')
     expect(send.mock.calls[0][0].items.map((a) => a.name)).toEqual(['a.jpg', 'b.jpg'])
+  })
+
+  it('학습기가 없어도 보정값을 가져오고, 설치하면 배운다고 알려준다', async () => {
+    const user = userEvent.setup()
+    const card = await show({ mode: 'builtin' }).card
+    vi.spyOn(api, 'importAnswers').mockResolvedValue({
+      matched: [{ name: 'a.jpg', mediaId: '1', mediaName: 'a.jpg' }],
+      missing: [],
+    })
+    await user.upload(
+      within(card).getByLabelText('가져올 보정값 파일'),
+      new File(['{"items":[{"name":"a.jpg"}]}'], 'v.json', { type: 'application/json' }),
+    )
+    expect(await within(card).findByText(/보정 모델을 설치하면 이 값부터/)).toBeInTheDocument()
   })
 
   it('저장한 편집의 보정값을 파일로 내보낸다', async () => {
