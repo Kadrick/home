@@ -7,7 +7,7 @@ import { gradePixels } from '../lib/edit/grade'
 import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
 import { RetouchLayer } from '../lib/edit/retouchLayer'
-import { typeFromMime } from '../lib/format'
+import { sortDate, typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
 import { createMockCatalog } from './mockCatalog'
@@ -189,8 +189,9 @@ const IPHONE = {
 }
 
 /** 목업 사진의 카메라·촬영 설정 (EXIF 프레임 미리보기용) */
-const MOCK_PHOTO_INFO: Record<string, Pick<Media, 'camera' | 'exif'>> = {
+const MOCK_PHOTO_INFO: Record<string, Pick<Media, 'camera' | 'exif' | 'takenAt'>> = {
   '서울_야경_남산.jpg': {
+    takenAt: '2026-11-28T19:42:10+09:00',
     camera: SONY,
     exif: {
       lens: 'FE 24-70mm F2.8 GM II',
@@ -201,10 +202,12 @@ const MOCK_PHOTO_INFO: Record<string, Pick<Media, 'camera' | 'exif'>> = {
     },
   },
   '제주_협재해변.jpg': {
+    takenAt: '2025-08-03T14:05:33+09:00',
     camera: SONY,
     exif: { lens: 'FE 20mm F1.8 G', iso: 100, exposureTime: '1/1000', fNumber: 8, focalLength: 20 },
   },
   '겨울_첫눈_아파트_놀이터.jpg': {
+    takenAt: '2025-12-04T08:20:00+09:00',
     camera: IPHONE,
     exif: { iso: 50, exposureTime: '1/2700', fNumber: 1.78, focalLength: 6.86 },
   },
@@ -296,6 +299,10 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         (e) =>
           (!params.type || e.media.type === params.type) && catalog.matches(e.media.id, params),
       )
+      if (params.sort === 'taken') {
+        const at = (e: Entry) => Date.parse(sortDate(e.media, 'taken'))
+        filtered.sort((a, b) => at(b) - at(a))
+      }
       const start = params.cursor ? Number(params.cursor) : 0
       const page = filtered.slice(start, start + limit)
       const next = start + limit < filtered.length ? String(start + limit) : null
@@ -627,6 +634,7 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         width: rendered?.width ?? recipe.resize?.width ?? null,
         height: rendered?.height ?? recipe.resize?.height ?? null,
         createdAt: new Date().toISOString(),
+        takenAt: entry.media.takenAt,
         sourceId: entry.media.id,
       }
       entries = [{ media, url }, ...entries]

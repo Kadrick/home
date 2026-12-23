@@ -5,9 +5,12 @@ import {
   fileExtension,
   splitName,
   formatBytes,
+  formatDateTime,
   formatRelativeDay,
   groupByDay,
   isMediaType,
+  sortDate,
+  takenWallTime,
 } from './format'
 
 describe('formatBytes', () => {
@@ -100,5 +103,30 @@ describe('groupByDay', () => {
       ['11월 2일 월요일', 1],
       ['2025년 10월 1일 수요일', 1],
     ])
+  })
+})
+
+describe('촬영 날짜', () => {
+  const uploaded = new Date(2026, 11, 12, 9).toISOString()
+
+  it('카메라에 찍힌 시각을 보는 곳의 시간대로 바꾸지 않는다', () => {
+    expect(takenWallTime({ takenAt: '2024-05-01T23:45:10-11:00' })).toBe('2024-05-01T23:45:10')
+    expect(takenWallTime({ takenAt: '2024-05-01T23:45:10' })).toBe('2024-05-01T23:45:10')
+    expect(takenWallTime({ takenAt: null })).toBeUndefined()
+    expect(formatDateTime(takenWallTime({ takenAt: '2024-05-01T23:45:10-11:00' })!)).toBe(
+      '2024년 5월 1일 오후 11:45',
+    )
+  })
+
+  it('촬영 순으로 묶을 때 촬영 시각이 없으면 올린 날짜에 둔다', () => {
+    const items = [
+      { createdAt: uploaded, takenAt: null },
+      { createdAt: uploaded, takenAt: '2024-05-01T23:45:10-11:00' },
+    ]
+    const now = new Date(2026, 11, 12, 15)
+    const labels = (sort: 'taken' | 'uploaded') =>
+      groupByDay(items, now, (m) => sortDate(m, sort)).map((g) => g.label)
+    expect(labels('taken')).toEqual(['오늘', '2024년 5월 1일 수요일'])
+    expect(labels('uploaded')).toEqual(['오늘'])
   })
 })

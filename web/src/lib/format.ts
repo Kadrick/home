@@ -1,4 +1,4 @@
-import type { MediaType } from '../api/types'
+import type { Media, MediaSort, MediaType } from '../api/types'
 import { getLang, locale, translate, type Lang } from '../i18n'
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -46,6 +46,19 @@ export function formatDate(iso: string): string {
 export function formatDateTime(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '-' : dateTimeFmt.format(d)
+}
+
+/**
+ * 촬영 시각에서 시간대를 뗀 값. 사진은 찍은 곳의 시계로 기억하므로
+ * 보는 사람의 시간대로 바꾸지 않고 카메라에 찍힌 시각 그대로 보여줍니다.
+ */
+export function takenWallTime(media: Pick<Media, 'takenAt'>): string | undefined {
+  return media.takenAt?.slice(0, 19)
+}
+
+/** 고른 정렬에서 이 항목이 놓이는 날짜. 촬영 시각이 없으면 올린 시각입니다 (서버 정렬과 같음). */
+export function sortDate(media: Pick<Media, 'createdAt' | 'takenAt'>, sort: MediaSort): string {
+  return (sort === 'taken' && takenWallTime(media)) || media.createdAt
 }
 
 /** 목록용 짧은 날짜: 오늘, 어제, n일 전, 그 이후는 날짜 */
@@ -98,15 +111,16 @@ export function formatTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '-' : timeFmt.format(d)
 }
 
-/** 최신순 목록을 올린 날짜별로 묶습니다. 오늘과 어제는 그대로 부르고, 올해가 아니면 연도를 붙입니다. */
+/** 최신순 목록을 날짜별로 묶습니다 (dateOf 가 없으면 올린 날짜). 오늘과 어제는 그대로 부르고, 올해가 아니면 연도를 붙입니다. */
 export function groupByDay<T extends { createdAt: string }>(
   items: T[],
   now: Date = new Date(),
+  dateOf: (item: T) => string = (item) => item.createdAt,
 ): DateGroup<T>[] {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const groups: DateGroup<T>[] = []
   for (const item of items) {
-    const d = new Date(item.createdAt)
+    const d = new Date(dateOf(item))
     let key = 'unknown'
     let label = translate('date.unknown')
     if (!Number.isNaN(d.getTime())) {

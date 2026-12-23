@@ -1,4 +1,4 @@
-import type { MediaType } from '../api/types'
+import type { MediaSort, MediaType } from '../api/types'
 import { isMediaType } from './format'
 
 /** 보관함 목록 조건. 주소의 ?type=&person=&tag= 와 같습니다. */
@@ -30,8 +30,10 @@ function toSearch(f: LibraryFilter): string {
 /**
  * 목록 캐시 키이자 상세 화면이 앞뒤 항목을 찾을 목록 이름.
  * 조건이 없으면 'all', 종류만 있으면 그 종류('image'), 그 밖에는 주소 쿼리 모양입니다.
+ * 촬영 순이면 순서가 다른 목록이라 sort=taken 을 붙입니다 (정렬은 주소가 아니라 화면 설정에 기억합니다).
  */
-export function filterKey(f: LibraryFilter): string {
+export function filterKey(f: LibraryFilter, sort: MediaSort = 'uploaded'): string {
+  if (sort === 'taken') return [toSearch(f), 'sort=taken'].filter(Boolean).join('&')
   if (!f.person && !f.tag) return f.type ?? 'all'
   return toSearch(f)
 }

@@ -70,6 +70,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function buildListQuery(params: ListParams): string {
   const q = new URLSearchParams()
   if (params.type) q.set('type', params.type)
+  if (params.sort) q.set('sort', params.sort)
   if (params.person) q.set('person', params.person)
   if (params.tag) q.set('tag', params.tag)
   if (params.limit) q.set('limit', String(params.limit))

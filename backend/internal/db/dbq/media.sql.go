@@ -133,6 +133,25 @@ func (q *Queries) GetMedia(ctx context.Context, id string) (Media, error) {
 	return i, err
 }
 
+const inheritTakenAt = `-- name: InheritTakenAt :execrows
+UPDATE media
+SET taken_at     = (SELECT s.taken_at FROM media s WHERE s.id = media.source_id),
+    taken_offset = (SELECT s.taken_offset FROM media s WHERE s.id = media.source_id),
+    sort_at      = (SELECT s.sort_at FROM media s WHERE s.id = media.source_id)
+WHERE taken_at IS NULL
+  AND source_id IN (SELECT o.id FROM media o WHERE o.taken_at IS NOT NULL)
+  AND (media.id = ?1 OR ?1 IS NULL)
+`
+
+// Edits saved without EXIF (PNG, WebP) take the capture time of their source. id NULL = all edits.
+func (q *Queries) InheritTakenAt(ctx context.Context, id sql.NullString) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inheritTakenAt, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listDevices = `-- name: ListDevices :many
 SELECT device_key,
        MAX(camera_make)  AS camera_make,
