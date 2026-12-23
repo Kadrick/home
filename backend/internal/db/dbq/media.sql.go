@@ -8,6 +8,7 @@ package dbq
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const coverMedia = `-- name: CoverMedia :one
@@ -80,6 +81,16 @@ func (q *Queries) DeleteMedia(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const forgetEditRecipes = `-- name: ForgetEditRecipes :exec
+UPDATE media SET edit_recipe = NULL WHERE source_id = ?
+`
+
+// Edits stay, but auto adjust stops learning from them.
+func (q *Queries) ForgetEditRecipes(ctx context.Context, sourceID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, forgetEditRecipes, sourceID)
+	return err
 }
 
 const getMedia = `-- name: GetMedia :one
@@ -265,6 +276,75 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 		arg.Cursor,
 		arg.Limit,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Media
+	for rows.Next() {
+		var i Media
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MimeType,
+			&i.Type,
+			&i.Size,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+			&i.SourceID,
+			&i.EditRecipe,
+			&i.TakenAt,
+			&i.TakenOffset,
+			&i.CameraMake,
+			&i.CameraModel,
+			&i.DeviceKey,
+			&i.LensModel,
+			&i.Width,
+			&i.Height,
+			&i.Orientation,
+			&i.Iso,
+			&i.ExposureTime,
+			&i.FNumber,
+			&i.FocalLength,
+			&i.GpsLat,
+			&i.GpsLon,
+			&i.SortAt,
+			&i.MetaVersion,
+			&i.Caption,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaByNames = `-- name: ListMediaByNames :many
+SELECT id, name, mime_type, type, size, sha256, path, created_at, source_id, edit_recipe, taken_at, taken_offset, camera_make, camera_model, device_key, lens_model, width, height, orientation, iso, exposure_time, f_number, focal_length, gps_lat, gps_lon, sort_at, meta_version, caption FROM media
+WHERE name IN (/*SLICE:names*/?)
+ORDER BY id DESC
+`
+
+// Newest first.
+func (q *Queries) ListMediaByNames(ctx context.Context, names []string) ([]Media, error) {
+	query := listMediaByNames
+	var queryParams []interface{}
+	if len(names) > 0 {
+		for _, v := range names {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:names*/?", strings.Repeat(",?", len(names))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:names*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -638,6 +718,83 @@ func (q *Queries) MediaTotals(ctx context.Context) ([]MediaTotalsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveMediaCaption = `-- name: MoveMediaCaption :exec
+UPDATE media
+SET caption = (SELECT old.caption FROM media old WHERE old.id = ?1)
+WHERE media.id = ?2
+`
+
+type MoveMediaCaptionParams struct {
+	OldID string
+	NewID string
+}
+
+func (q *Queries) MoveMediaCaption(ctx context.Context, arg MoveMediaCaptionParams) error {
+	_, err := q.db.ExecContext(ctx, moveMediaCaption, arg.OldID, arg.NewID)
+	return err
+}
+
+const moveMediaEdits = `-- name: MoveMediaEdits :exec
+UPDATE media SET source_id = ?1 WHERE source_id = ?2
+`
+
+type MoveMediaEditsParams struct {
+	NewID sql.NullString
+	OldID sql.NullString
+}
+
+func (q *Queries) MoveMediaEdits(ctx context.Context, arg MoveMediaEditsParams) error {
+	_, err := q.db.ExecContext(ctx, moveMediaEdits, arg.NewID, arg.OldID)
+	return err
+}
+
+const moveMediaPeople = `-- name: MoveMediaPeople :exec
+UPDATE media_people SET media_id = ?1 WHERE media_id = ?2
+`
+
+type MoveMediaPeopleParams struct {
+	NewID string
+	OldID string
+}
+
+func (q *Queries) MoveMediaPeople(ctx context.Context, arg MoveMediaPeopleParams) error {
+	_, err := q.db.ExecContext(ctx, moveMediaPeople, arg.NewID, arg.OldID)
+	return err
+}
+
+const moveMediaSource = `-- name: MoveMediaSource :exec
+UPDATE media
+SET source_id = (SELECT old.source_id FROM media old WHERE old.id = ?1),
+    edit_recipe = (SELECT old.edit_recipe FROM media old WHERE old.id = ?1)
+WHERE media.id = ?2
+`
+
+type MoveMediaSourceParams struct {
+	OldID string
+	NewID string
+}
+
+// When the replaced file was itself an edited copy.
+func (q *Queries) MoveMediaSource(ctx context.Context, arg MoveMediaSourceParams) error {
+	_, err := q.db.ExecContext(ctx, moveMediaSource, arg.OldID, arg.NewID)
+	return err
+}
+
+const moveMediaTags = `-- name: MoveMediaTags :exec
+UPDATE media_tags SET media_id = ?1 WHERE media_id = ?2
+`
+
+type MoveMediaTagsParams struct {
+	NewID string
+	OldID string
+}
+
+// Rejected tags move too, so they do not come back after the new file is analyzed.
+func (q *Queries) MoveMediaTags(ctx context.Context, arg MoveMediaTagsParams) error {
+	_, err := q.db.ExecContext(ctx, moveMediaTags, arg.NewID, arg.OldID)
+	return err
 }
 
 const setMediaSource = `-- name: SetMediaSource :exec

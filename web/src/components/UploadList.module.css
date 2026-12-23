@@ -82,6 +82,7 @@
 }
 
 .row[data-status='failed'] .fill,
+.row[data-status='skipped'] .fill,
 .row[data-status='canceled'] .fill {
   width: 0 !important;
 }

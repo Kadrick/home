@@ -1,0 +1,99 @@
+.dialog {
+  width: min(32rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.name {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.side {
+  min-width: 0;
+  margin: 0;
+}
+
+.thumb {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text-soft);
+}
+
+/* 썸네일을 만드는 동안에도 자리가 보이게 */
+.thumb > div {
+  background: none;
+}
+
+/* 두 사진을 비교하는 자리라 자르지 않고 전체를 보여줍니다. */
+.thumb img,
+.thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.side figcaption {
+  display: grid;
+  margin-top: 0.5rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
+.side figcaption strong {
+  color: var(--text);
+}
+
+.verdict {
+  color: var(--text);
+}
+
+.verdict[data-kind='different'] {
+  color: var(--danger);
+}
+
+.smaller {
+  margin-top: 0.5rem;
+  color: var(--danger);
+}
+
+.all {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.all input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--light);
+}
+
+.dialog .actions {
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+/* 휴대폰: 버튼 세 개를 같은 너비로 한 줄에 */
+@media (max-width: 30rem) {
+  .dialog .actions > button {
+    flex: 1;
+    padding-inline: 0.5rem;
+  }
+}

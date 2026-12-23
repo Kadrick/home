@@ -79,6 +79,9 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | --- | --- | --- |
 | `GET` | `/api/health` | 상태 확인 |
 | `POST` | `/api/media` | 업로드 (multipart, 필드 이름 `files`, 여러 개 가능) → `201 {"items": Media[]}` |
+| `POST` | `/api/media?replace={id}[&different=1]` | 파일 하나를 올려 `{id}`를 대치 → `201 {"items": [Media], "replace": {"result", "unpublished"?}}` (아래 같은 이름 대치 참고) |
+| `POST` | `/api/media/check-names` | `{"names": [...]}` 중 보관함에 이미 있는 이름 → `{"taken": [...]}` (한 번에 1000개까지) |
+| `POST` | `/api/media/compare?name=&size=` | 올리기 전에 파일 앞부분(본문, 최대 128KB)을 이름이 같은 파일과 비교 → `{"media": Media\|null, "kind", "count"}` |
 | `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
 | `GET` | `/api/media/devices?type=` | 촬영 기기별 묶음 → `{"items": Device[]}` |
 | `GET` | `/api/media/dates?group=day\|month\|year&type=&device=&limit=&cursor=` | 날짜별 묶음 → `{"items": [{"date","count","coverId"}], "nextCursor"}` |
@@ -129,6 +132,21 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `takenAt`: 카메라에 설정된 현지 시각. 카메라가 시간대를 기록했으면 `+09:00` 같은 시간대가 붙고, 아니면 시간대 없이 옵니다.
 - `orientation`: EXIF 회전 값(1~8). 6, 8이면 세로 사진입니다.
 - `width`·`height`: 파일의 실제 픽셀 크기(방향을 바로잡기 전). JPEG·PNG·GIF·WebP 는 파일 머리에서 읽고(편집본은 EXIF 크기 값이 원본 그대로라 믿지 않음), 그 밖의 형식(HEIC·RAW)은 EXIF 값입니다. 추출 규칙이 바뀐 2판(`meta_version` 2)이라 서버를 켜면 예전 파일도 다시 읽습니다.
+
+### 같은 이름 대치
+
+카메라 파일 이름은 번호가 한 바퀴 돌면 다시 나오므로, 이름이 같아도 같은 사진인지 따로 봅니다. 한글 이름은 합쳐 쓴 것과 풀어 쓴 것(macOS)을 같은 이름으로 봅니다.
+
+| `kind` | 뜻 | 대치하면 |
+| --- | --- | --- |
+| `same` | 내용이 같은 파일 | 있던 것을 그대로 둠 (`result: "identical"`) |
+| `sameShot` | 촬영 시각과 기기가 같은 사진 | 캡션·모델·태그, 공개, 편집본 연결을 새 파일로 옮김. 자동 보정이 배우던 보정값은 두 사진의 색도 거의 같을 때만 옮김 |
+| `unknown` | 촬영 정보가 없어 모름 | 캡션·모델·태그만 옮기고 비공개로 바꿈 |
+| `different` | 촬영 시각이나 기기가 다른 사진 | `different=1`일 때만 옛 사진을 지우고, 아무것도 옮기지 않음. 없으면 둘 다 둠 (`result: "kept"`) |
+
+- 대치한 미디어는 `id`와 업로드 시각이 새로 정해집니다. 새 파일을 다 저장한 뒤에 옛 파일을 지우므로, 올리다 끊겨도 옛 파일은 남습니다.
+- `unpublished: true`면 공개 중이던 사진이 비공개로 바뀐 것입니다.
+- 웹은 올리기 전에 `check-names`와 `compare`로 확인해 대치·둘 다 두기·건너뛰기를 묻습니다. 최종 판단은 파일 전체를 받은 서버가 다시 합니다.
 
 ### 사진 정리 (목록 옵션과 묶음)
 

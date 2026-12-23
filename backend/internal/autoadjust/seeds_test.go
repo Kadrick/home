@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,5 +199,22 @@ func TestBootstrapByIDsAndErrors(t *testing.T) {
 	}
 	if final := waitBootstrap(t, s); final.Seeds != 1 || final.Samples != 1 {
 		t.Fatalf("final = %+v", final)
+	}
+}
+
+func TestMoveSeed(t *testing.T) {
+	s := New(Config{Mode: "builtin"}, nil, t.TempDir(), slog.New(slog.DiscardHandler))
+	if err := s.addSeeds(Seed{SourceID: "old", Name: "a.jpg", Reason: "밝게"}, Seed{SourceID: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveSeed("none", media.Media{ID: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveSeed("old", media.Media{ID: "new", Name: "b.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Seeds()
+	if err != nil || len(got) != 2 || got[0].SourceID != "new" || got[0].Name != "b.jpg" || got[0].Reason != "밝게" || got[1].SourceID != "other" {
+		t.Errorf("seeds = %+v, %v", got, err)
 	}
 }

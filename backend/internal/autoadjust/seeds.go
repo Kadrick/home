@@ -139,6 +139,22 @@ func gradable(m media.Media) bool {
 	return m.Type == media.KindImage && imageedit.Supported(m.MimeType) && m.SourceID == ""
 }
 
+// MoveSeed 는 oldID 사진의 정답을 그 자리를 대신한 m 으로 옮긴다 (사진을 대치할 때). 정답이 없으면 아무 일도 하지 않는다.
+func (s *Service) MoveSeed(oldID string, m media.Media) error {
+	seeds, err := s.seeds.load()
+	if err != nil || !slices.ContainsFunc(seeds, func(sd Seed) bool { return sd.SourceID == oldID }) {
+		return err
+	}
+	return s.seeds.update(func(seeds []Seed) []Seed {
+		for i := range seeds {
+			if seeds[i].SourceID == oldID {
+				seeds[i].SourceID, seeds[i].Name = m.ID, m.Name
+			}
+		}
+		return seeds
+	})
+}
+
 // DeleteSeed 는 정답 하나를 지운다 (마음에 안 드는 값). 없으면 아무 일도 하지 않는다.
 // 다음 학습부터 빠진다.
 func (s *Service) DeleteSeed(sourceID string) error {

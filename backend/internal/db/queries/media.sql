@@ -117,3 +117,35 @@ SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
 FROM media
 GROUP BY type
 ORDER BY type;
+
+-- name: ListMediaByNames :many
+-- Newest first.
+SELECT * FROM media
+WHERE name IN (sqlc.slice('names'))
+ORDER BY id DESC;
+
+-- name: MoveMediaCaption :exec
+UPDATE media
+SET caption = (SELECT old.caption FROM media old WHERE old.id = sqlc.arg('old_id'))
+WHERE media.id = sqlc.arg('new_id');
+
+-- name: MoveMediaPeople :exec
+UPDATE media_people SET media_id = sqlc.arg('new_id') WHERE media_id = sqlc.arg('old_id');
+
+-- name: MoveMediaTags :exec
+-- Rejected tags move too, so they do not come back after the new file is analyzed.
+UPDATE media_tags SET media_id = sqlc.arg('new_id') WHERE media_id = sqlc.arg('old_id');
+
+-- name: MoveMediaSource :exec
+-- When the replaced file was itself an edited copy.
+UPDATE media
+SET source_id = (SELECT old.source_id FROM media old WHERE old.id = sqlc.arg('old_id')),
+    edit_recipe = (SELECT old.edit_recipe FROM media old WHERE old.id = sqlc.arg('old_id'))
+WHERE media.id = sqlc.arg('new_id');
+
+-- name: ForgetEditRecipes :exec
+-- Edits stay, but auto adjust stops learning from them.
+UPDATE media SET edit_recipe = NULL WHERE source_id = ?;
+
+-- name: MoveMediaEdits :exec
+UPDATE media SET source_id = sqlc.arg('new_id') WHERE source_id = sqlc.arg('old_id');

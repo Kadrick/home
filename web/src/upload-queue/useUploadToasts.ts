@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { translate } from '../i18n'
 import { toaster } from '../components/ui/toaster'
 import { useUploads } from './context'
+import { isActive } from './queue'
 
 /**
  * 올리기가 끝나면 어느 화면에 있든 알림을 띄웁니다.
@@ -19,7 +20,8 @@ export function useUploadToasts() {
     for (const item of uploads) {
       const before = seen.current.get(item.key)
       if (before !== item.status) {
-        if (item.status === 'done' && before) doneInBatch.current += 1
+        if (item.status === 'done' && before && item.replaced?.result !== 'identical')
+          doneInBatch.current += 1
         if (item.status === 'failed') {
           toaster.create({
             type: 'error',
@@ -29,7 +31,7 @@ export function useUploadToasts() {
         }
         seen.current.set(item.key, item.status)
       }
-      if (item.status === 'queued' || item.status === 'uploading') active += 1
+      if (isActive(item)) active += 1
     }
     if (active === 0 && doneInBatch.current > 0) {
       const n = doneInBatch.current
