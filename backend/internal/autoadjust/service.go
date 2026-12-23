@@ -48,6 +48,8 @@ type Tag struct {
 // Suggestion 은 편집 화면에 넣을 추천 값이다.
 type Suggestion struct {
 	Adjust imageedit.Adjust `json:"adjust"`
+	// Grade 는 전문 보정(노출·하이라이트·색상별·곡선 등) 추천이다. 내가 쓰는 항목이나 기본 성향이 있을 때만 있다.
+	Grade *imageedit.Grade `json:"grade,omitempty"`
 	// Method 는 값을 정한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내 편집 학습) 등.
 	// 기본 성향을 켜면 "+skin-bright" 처럼 뒤에 붙는다.
 	Method string `json:"method"`
@@ -180,7 +182,10 @@ func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Su
 	}
 	cctx, cancel := context.WithTimeout(ctx, s.cfg.SuggestTimeout)
 	defer cancel()
-	var resp Suggestion
+	var resp struct {
+		Suggestion
+		Extra map[string]float64 `json:"extra"`
+	}
 	image, release, err := s.store.LocalPath(cctx, src)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -198,12 +203,13 @@ func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Su
 		s.log.Warn("autoadjust suggest failed, using auto levels", "id", src.ID, "err", err)
 		return fallback, nil
 	}
-	return resp, nil
+	resp.Suggestion.Grade = imageedit.GradeFromVector(resp.Extra)
+	return resp.Suggestion, nil
 }
 
 // EditSaved 는 편집을 저장했을 때 부른다. 색을 바꾼 편집이 RetrainEvery 개 쌓이면 뒤에서 다시 학습한다.
 func (s *Service) EditSaved(r imageedit.Recipe) {
-	if s.cmd == nil || r.Adjust.IsZero() {
+	if s.cmd == nil || !changesColor(r) {
 		return
 	}
 	s.mu.Lock()
@@ -214,6 +220,9 @@ func (s *Service) EditSaved(r imageedit.Recipe) {
 		go s.trainInBackground("edits saved")
 	}
 }
+
+// changesColor 는 색을 바꾼 편집인지 알려준다. 자르기·프레임만 한 편집은 배울 것이 없다.
+func changesColor(r imageedit.Recipe) bool { return !r.Adjust.IsZero() || !r.Grade.IsZero() }
 
 // Start 는 서버가 뜰 때 부른다. 모델이 아직 배우지 못한 편집이 있으면 뒤에서 학습한다.
 func (s *Service) Start(ctx context.Context) {
@@ -249,9 +258,11 @@ type sample struct {
 	Image    string           `json:"image"`
 	Baseline imageedit.Adjust `json:"baseline"`
 	Target   imageedit.Adjust `json:"target"`
-	Tags     []string         `json:"tags,omitempty"`
-	seed     bool             // Teacher 가 만든 정답
-	src      media.Media      // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
+	// Extra 는 전문 보정(grade) 값을 이름 붙은 숫자로 편 것이다.
+	Extra map[string]float64 `json:"extra,omitempty"`
+	Tags  []string           `json:"tags,omitempty"`
+	seed  bool               // Teacher 가 만든 정답
+	src   media.Media        // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
 }
 
 // samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
@@ -265,7 +276,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 	var order []media.EditPair
 	for _, p := range pairs {
 		var r imageedit.Recipe
-		if json.Unmarshal([]byte(p.Recipe), &r) != nil || r.Adjust.IsZero() {
+		if json.Unmarshal([]byte(p.Recipe), &r) != nil || !changesColor(r) {
 			continue
 		}
 		if p.Source.Type != media.KindImage || !imageedit.Supported(p.Source.MimeType) {
@@ -286,7 +297,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 	for _, p := range order {
 		var r imageedit.Recipe
 		_ = json.Unmarshal([]byte(p.Recipe), &r)
-		sm := sample{src: p.Source, Target: r.Adjust}
+		sm := sample{src: p.Source, Target: r.Adjust, Extra: r.Grade.Vector()}
 		if withBaseline {
 			if err := ctx.Err(); err != nil {
 				return nil, err

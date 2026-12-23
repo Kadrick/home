@@ -119,6 +119,18 @@ const PREVIEW_MAX = 2048
 /** 히스토그램을 셀 작은 사진의 긴 변 */
 const HISTOGRAM_MAX = 384
 
+/** 자동 보정으로 넣은 값. grade 가 없으면(자동 레벨) 전문 보정은 건드리지 않습니다. */
+interface AutoValues {
+  adjust: EditAdjust
+  grade?: EditGrade
+  /** 자동 보정을 누르기 전의 전문 보정. 끄면 이 값으로 돌아갑니다 */
+  before: EditGrade
+}
+
+function sameGrade(a: EditGrade, b: EditGrade) {
+  return JSON.stringify(cleanGrade(a)) === JSON.stringify(cleanGrade(b))
+}
+
 function sameAdjust(a: EditAdjust, b: EditAdjust) {
   return ADJUST_KEYS.every((key) => Math.abs(a[key] - b[key]) < 1e-9)
 }
@@ -194,7 +206,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [quality, setQuality] = useState(() => DEFAULT_QUALITY[defaultFormat(media.mimeType)])
   const [adjust, setAdjust] = useState<EditAdjust>(ZERO_ADJUST)
   const [grade, setGrade] = useState<EditGrade>({})
-  const [autoValues, setAutoValues] = useState<EditAdjust | null>(null)
+  const [autoValues, setAutoValues] = useState<AutoValues | null>(null)
   const [comparing, setComparing] = useState(false)
   const frameDefaults = useMemo(() => defaultFrameText(media), [media])
   const [frameBackground, setFrameBackground] = useState<FrameBackground>('none')
@@ -383,7 +395,8 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     mutationFn: () => api.autoAdjust(media.id),
     onSuccess: (r) => {
       setAdjust(r.adjust)
-      setAutoValues(r.adjust)
+      if (r.grade) setGrade(r.grade)
+      setAutoValues({ adjust: r.adjust, grade: r.grade, before: grade })
       setLearned(r.method.startsWith('personal') ? (r.samples ?? 0) : 0)
     },
   })
@@ -396,13 +409,21 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     auto.mutate()
   }, [autoOnOpen, auto])
 
-  const autoOn = autoValues !== null && sameAdjust(adjust, autoValues)
+  const autoOn =
+    autoValues !== null &&
+    sameAdjust(adjust, autoValues.adjust) &&
+    (!autoValues.grade || sameGrade(grade, autoValues.grade))
   const toggleAuto = () => {
     if (autoOn) {
       setAdjust(ZERO_ADJUST)
+      if (autoValues.grade) setGrade(autoValues.before)
       setAutoValues(null)
     } else if (autoValues) {
-      setAdjust(autoValues)
+      setAdjust(autoValues.adjust)
+      if (autoValues.grade) {
+        setGrade(autoValues.grade)
+        setAutoValues({ ...autoValues, before: grade })
+      }
     } else {
       auto.mutate()
     }
@@ -651,7 +672,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                     : autoOn
                       ? learned > 0
                         ? `내가 저장한 편집 ${learned}장을 배워서 맞췄어요. 아래에서 더 다듬으면 다음 추천에 반영돼요.`
-                        : '사진을 분석해서 밝기·대비·채도·색온도를 맞췄어요. 아래에서 더 다듬을 수 있어요.'
+                        : '사진을 분석해서 알맞게 맞췄어요. 아래에서 더 다듬을 수 있어요.'
                       : '사진의 밝기 분포와 색을 분석해서 알맞게 맞춰요.'}
                 </p>
                 <AutoAdjustStarter />

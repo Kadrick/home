@@ -246,6 +246,8 @@ export interface EditRecipe {
 
 export interface AutoAdjustResult {
   adjust: EditAdjust
+  /** 전문 보정 추천. 학습기가 배운 항목이나 기본 성향이 있을 때만 있습니다 */
+  grade?: EditGrade
   /**
    * 보정 값을 계산한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내가 저장한 편집을 배운 값).
    * 기본 성향을 켜면 "personal-v1+skin-bright" 처럼 뒤에 붙습니다.

@@ -9,6 +9,10 @@ delta 는 두 가지를 섞어 계산한다:
 시험(교차 검증)했을 때 색만 본 것보다 나아질 때만 쓴다. 태그가 하나도 없는 사진은 색만으로 추천한다.
 편집이 적을 때는 delta 를 0(또는 사전값 prior)으로 끌어당겨서, 몇 장만으로 과하게 바뀌지 않게 한다.
 
+출력은 기본 슬라이더 4개(color.KEYS)와, 전문 보정(노출·하이라이트·색상별·곡선 등) 중 내가 실제로 쓰는
+항목이다. 항목 이름은 서버가 정하고 여기서는 뜻을 모른 채 숫자로만 배운다. 그래서 편집 화면에
+슬라이더가 늘어도 이 파일은 바꿀 필요가 없다.
+
 저장은 JSON 하나다 (pickle 을 쓰지 않아 파일을 열어 봐도 안전하고 사람이 읽을 수 있다).
 """
 
@@ -24,7 +28,7 @@ import numpy as np
 import color
 import features
 
-VERSION = 2
+VERSION = 3
 METHOD = "personal-v1"
 BASE_METHOD = "auto-levels-v1"
 
@@ -33,6 +37,7 @@ SHRINK = 5.0  # n 장일 때 학습한 delta 를 n/(n+SHRINK) 만큼만 믿는�
 KNN_K = 5
 KNN_WEIGHT = 0.5
 LAMBDAS = (1.0, 10.0, 100.0)
+EXTRA_MIN_COUNT = 3  # 전문 보정 항목은 이만큼의 편집에서 써야 배운다 (한두 번 해 본 것은 취향이 아니다)
 
 TAG_MIN_EDITS = 10  # 편집이 이보다 적으면 태그를 시험하지 않는다
 TAG_MIN_COUNT = 3  # 이 태그가 붙은(그리고 안 붙은) 편집이 이만큼은 있어야 배운다
@@ -40,19 +45,33 @@ TAG_LAMBDA = 2.0  # 태그 규제: 붙은 편집이 적은 태그일수록 덜 �
 TAG_GAIN = 0.03  # 색만 본 것보다 오차가 이 비율 넘게 줄어야 태그를 쓴다
 
 PRIORS = {
-    # 피부를 밝고 맑게: 밝기 +20, 대비 -10, 채도 -10 (Lightroom 피부 보정 튜토리얼 값을 4개 슬라이더로 옮긴 것).
-    # 사진 전체에 걸리는 값이라, 피부가 보이는 만큼만 (피부 화소 5% 이상이면 전부) 적용한다.
-    "skin-bright": {"brightness": 0.2, "contrast": -0.1, "saturation": -0.1, "warmth": 0.0},
+    # 피부를 밝고 맑게: Lightroom 피부 보정 튜토리얼들의 중간값. 피부는 주황·빨강 쪽 색이라 의상·배경 색은
+    # 거의 그대로 두고 피부만 밝힐 수 있다. 노출 0.12 는 약 +0.25 EV (편집 화면의 "피부 밝게"와 같은 값).
+    # 피부가 보이는 만큼만 (피부 화소 5% 이상이면 전부) 적용한다.
+    "skin-bright": {
+        "exposure": 0.12,
+        "highlights": -0.2,
+        "shadows": 0.2,
+        "whites": 0.15,
+        "texture": -0.1,
+        "clarity": -0.1,
+        "mixer.orange.saturation": -0.1,
+        "mixer.orange.luminance": 0.15,
+        "mixer.red.saturation": -0.1,
+        "mixer.red.luminance": 0.05,
+        "mixer.yellow.saturation": -0.1,
+    },
 }
 SKIN_FULL = 0.05
 _SKIN_IDX = features.NAMES.index("skin_frac")
 
 
 class Model:
-    def __init__(self, prior: str | None = None):
+    def __init__(self, prior: str | None = None, extras=()):
         if prior and prior not in PRIORS:
             raise ValueError(f"unknown prior {prior!r} (choose from {', '.join(PRIORS)})")
         self.prior = prior
+        self.outputs = [*color.KEYS, *extras]  # 배우는 값의 이름 (Y 의 열 순서)
         self.n = 0
         self.trained_at: str | None = None
         self.metrics: dict = {}
@@ -61,17 +80,18 @@ class Model:
         # 태그: 이름, 학습 때 붙어 있던 비율, 태그마다 더할 값
         self.tags: list[str] = []
         self.tag_mean = np.zeros(0)
-        self.V = np.zeros((0, len(color.KEYS)))
+        self.V = np.zeros((0, len(self.outputs)))
 
     # ---------- 예측 ----------
 
-    def prior_delta(self, feat: np.ndarray) -> np.ndarray:
+    def prior_delta(self, feat: np.ndarray) -> dict[str, float]:
         if not self.prior:
-            return np.zeros(len(color.KEYS))
-        weight = min(1.0, feat[_SKIN_IDX] / SKIN_FULL)
-        return weight * color.to_vector(PRIORS[self.prior])
+            return {}
+        weight = min(1.0, float(feat[_SKIN_IDX]) / SKIN_FULL)
+        return {k: weight * v for k, v in PRIORS[self.prior].items()}
 
-    def predict_delta(self, feat: np.ndarray, tags=()) -> np.ndarray:
+    def predict(self, feat: np.ndarray, tags=()) -> dict[str, float]:
+        """항목 이름 → 기본 자동 보정에 더할 값."""
         prior = self.prior_delta(feat)
         if self.n < MIN_SAMPLES or self.W is None:
             return prior
@@ -80,14 +100,25 @@ class Model:
         if self.X is not None and len(self.X):
             learned = learned + KNN_WEIGHT * _knn(self.X, self.R, z, KNN_K)
         s = self.n / (self.n + SHRINK)
-        return s * learned + (1 - s) * prior
+        out = {k: (1 - s) * v for k, v in prior.items()}
+        for k, v in zip(self.outputs, learned):
+            out[k] = out.get(k, 0.0) + s * float(v)
+        return out
+
+    def predict_delta(self, feat: np.ndarray, tags=()) -> np.ndarray:
+        """predict 를 outputs 순서의 벡터로."""
+        d = self.predict(feat, tags)
+        return np.array([d.get(k, 0.0) for k in self.outputs])
 
     def method(self) -> str:
         name = METHOD if self.n >= MIN_SAMPLES and self.W is not None else BASE_METHOD
         return f"{name}+{self.prior}" if self.prior else name
 
-    def suggest(self, feat: np.ndarray, baseline: dict, tags=()) -> dict:
-        return color.to_dict(color.to_vector(baseline) + self.predict_delta(feat, tags))
+    def suggest(self, feat: np.ndarray, baseline: dict, tags=()) -> tuple[dict, dict]:
+        """(기본 슬라이더 최종값, 전문 보정 값). 전문 보정의 범위는 서버가 확인한다."""
+        d = self.predict(feat, tags)
+        adjust = color.to_dict(color.to_vector(baseline) + color.to_vector(d))
+        return adjust, {k: round(v, 4) for k, v in d.items() if k not in color.KEYS}
 
     # ---------- 학습 ----------
 
@@ -103,7 +134,7 @@ class Model:
         return self.fit(X, Y, use)
 
     def fit(self, X: np.ndarray, Y: np.ndarray, tags: list | None = None) -> "Model":
-        """X: (n, 특징 수), Y: (n, 4) 사용자 최종값 - 기본 자동 보정값. tags 를 주면 태그도 배운다."""
+        """X: (n, 특징 수), Y: (n, 출력 수) 사용자 최종값 - 기본 자동 보정값, 열은 outputs 순서. tags 를 주면 태그도 배운다."""
         self.n = len(X)
         self.trained_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         if self.n < MIN_SAMPLES:
@@ -129,15 +160,16 @@ class Model:
         if n < 6:
             return {}
         folds = min(5, n)
+        weights = _output_weights(self.outputs)
         idx = np.arange(n)
         err_base, err_model = [], []
         for f in range(folds):
             test = idx[f::folds]
             train = np.setdiff1d(idx, test)
-            m = Model(self.prior).fit(X[train], Y[train], tags and [tags[i] for i in train])
+            m = Model(self.prior, self.outputs[len(color.KEYS) :]).fit(X[train], Y[train], tags and [tags[i] for i in train])
             for i in test:
-                err_base.append(np.abs(Y[i]).mean())  # 기본 자동 보정 = delta 0
-                err_model.append(np.abs(Y[i] - m.predict_delta(X[i], tags[i] if tags else ())).mean())
+                err_base.append(np.abs(Y[i]) @ weights)  # 기본 자동 보정 = delta 0
+                err_model.append(np.abs(Y[i] - m.predict_delta(X[i], tags[i] if tags else ())) @ weights)
         return {
             "folds": folds,
             "baselineMae": round(float(np.mean(err_base)), 4),
@@ -156,6 +188,7 @@ class Model:
             "n": self.n,
             "trainedAt": self.trained_at,
             "metrics": self.metrics,
+            "outputs": self.outputs,
             "featureNames": features.NAMES,
             "lambda": self.lam,
             "mean": arr(self.mean),
@@ -174,6 +207,8 @@ class Model:
         m = cls(prior)
         if data.get("version") != VERSION or data.get("featureNames") != features.NAMES:
             return m  # 특징이 바뀐 옛 모델은 버리고 다시 학습한다
+        m.outputs = list(data["outputs"])
+        m.V = np.zeros((0, len(m.outputs)))
         m.n = int(data.get("n", 0))
         m.trained_at = data.get("trainedAt")
         m.metrics = data.get("metrics") or {}
@@ -198,6 +233,26 @@ class Model:
                 return cls.from_json(json.load(f), prior)
         except FileNotFoundError:
             return cls(prior)
+
+
+def extras_to_learn(rows: list[dict], prior: str | None = None) -> list[str]:
+    """배울 전문 보정 항목: 여러 편집에서 쓴 것 + 기본 성향이 건드리는 것(안 쓰는 사람이면 0 으로 돌아가게)."""
+    count: dict[str, int] = {}
+    for row in rows:
+        for k, v in row.items():
+            if v:
+                count[k] = count.get(k, 0) + 1
+    names = {k for k, c in count.items() if c >= EXTRA_MIN_COUNT}
+    if prior:
+        names |= set(PRIORS[prior])
+    return sorted(names - set(color.KEYS))
+
+
+def _output_weights(names: list[str]) -> np.ndarray:
+    """오차를 평균 낼 때의 비중. 곡선 하나는 여러 점으로 나뉘어 있으므로 합쳐서 슬라이더 하나로 친다."""
+    group = [k.rsplit(".", 1)[0] if k.startswith("curve.") else k for k in names]
+    w = np.array([1.0 / group.count(g) for g in group])
+    return w / w.sum()
 
 
 def _common_tags(rows: list) -> list[str]:

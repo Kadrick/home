@@ -200,6 +200,39 @@ describe('사진 편집', () => {
     expect(saveEdit.mock.calls[0][1].grade).not.toHaveProperty('tint')
   })
 
+  it('자동 보정이 전문 보정까지 추천하면 함께 넣고, 끄면 그 전 값으로 돌아간다', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'autoAdjust').mockResolvedValue({
+      adjust: { brightness: 0.05, contrast: 0, saturation: 0, warmth: 0 },
+      grade: { exposure: 0.3, highlights: -0.2 },
+      method: 'personal-v1',
+      samples: 12,
+    })
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    renderApp(api, '/media/mock-001/edit')
+    const on = await screen.findByRole('button', { name: '자동 보정' })
+    fireEvent.change(slider('그림자'), { target: { value: '45' } })
+    await user.click(on)
+    const off = await screen.findByRole('button', { name: '자동 보정 끄기' })
+    expect(slider('노출')).toHaveValue('30')
+    expect(slider('그림자')).toHaveValue('0')
+    await user.click(off)
+    expect(slider('노출')).toHaveValue('0')
+    expect(slider('그림자')).toHaveValue('45')
+
+    await user.click(screen.getByRole('button', { name: '자동 보정' }))
+    await screen.findByRole('button', { name: '자동 보정 끄기' })
+    fireEvent.change(slider('노출'), { target: { value: '40' } }) // 더 다듬으면 자동 상태가 아니다
+    expect(screen.getByRole('button', { name: '자동 보정' })).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: '사본으로 저장' })
+    await vi.waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    expect(saveEdit.mock.calls[0][1]).toMatchObject({
+      adjust: { brightness: 0.05 },
+      grade: { exposure: 0.4, highlights: -0.2 },
+    })
+  })
+
   it('빠른 보정을 끄면 그 전에 맞춘 값으로 돌아간다', async () => {
     const user = userEvent.setup()
     renderApp(api, '/media/mock-001/edit')
