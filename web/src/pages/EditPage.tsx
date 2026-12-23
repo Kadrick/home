@@ -18,6 +18,7 @@ import {
   type Media,
 } from '../api'
 import { AutoAdjustStarter } from '../components/AutoAdjustStarter'
+import { JsonFileButton } from '../components/JsonFileButton'
 import { ColorTools } from '../components/edit/ColorTools'
 import { CropOverlay } from '../components/CropOverlay'
 import {
@@ -33,6 +34,7 @@ import {
   SlidersIcon,
   WandIcon,
 } from '../components/Icon'
+import { answerOf, parseAnswers, pickAnswer, saveJson } from '../lib/edit/answers'
 import { applyToPixels, isZeroAdjust, svgMatrixValues, ZERO_ADJUST } from '../lib/edit/colorMatrix'
 import {
   fitAspect,
@@ -77,6 +79,7 @@ import {
   type SizeMode,
 } from '../lib/edit/output'
 import { drawEdited, loadImage } from '../lib/edit/render'
+import { toaster } from '../components/ui/toaster'
 import { displayTitle, formatBytes } from '../lib/format'
 import { mediaHref } from '../lib/links'
 import s from './EditPage.module.css'
@@ -413,6 +416,28 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     autoValues !== null &&
     sameAdjust(adjust, autoValues.adjust) &&
     (!autoValues.grade || sameGrade(grade, autoValues.grade))
+  // 보정값 파일: 슬라이더·곡선 값만 담습니다. 자르기나 프레임은 사진마다 달라서 넣지 않습니다.
+  const colorTouched = !isZeroAdjust(adjust) || cleanGrade(grade) !== null
+  const saveValues = () =>
+    saveJson(`${media.name.replace(/\.[^.]*$/, '')}-보정값.json`, answerOf(media, adjust, grade))
+  const loadValues = (text: string) => {
+    const file = parseAnswers(text)
+    const item = file && pickAnswer(file, media)
+    if (!item) {
+      toaster.create({
+        type: 'error',
+        title: file
+          ? '이 파일에는 이 사진의 보정값이 없어요.'
+          : '보정값 파일이 아니거나 값이 잘못됐어요.',
+      })
+      return
+    }
+    setAdjust(item.adjust)
+    setGrade(item.grade ?? {})
+    setAutoValues(null)
+    toaster.create({ type: 'success', title: '보정값을 불러왔어요. 저장하기 전에 확인하세요.' })
+  }
+
   const toggleAuto = () => {
     if (autoOn) {
       setAdjust(ZERO_ADJUST)
@@ -690,6 +715,28 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                   histogram={levels}
                   disabled={busy}
                 />
+              </section>
+
+              <section className={s.group} aria-labelledby="edit-values">
+                <h2 id="edit-values" className={s.groupTitle}>
+                  보정값 파일
+                </h2>
+                <div className={s.row}>
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    disabled={busy || !colorTouched}
+                    onClick={saveValues}
+                  >
+                    파일로 저장
+                  </button>
+                  <JsonFileButton label="불러올 보정값 파일" disabled={busy} onText={loadValues}>
+                    불러오기
+                  </JsonFileButton>
+                </div>
+                <p className={s.note}>
+                  지금 색 보정 값을 JSON으로 저장해서 다른 사진에 그대로 쓸 수 있어요.
+                </p>
               </section>
             </Tabs.Content>
 

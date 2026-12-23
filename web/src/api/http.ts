@@ -2,6 +2,7 @@ import { translate } from '../i18n'
 import {
   ApiError,
   UploadCanceledError,
+  type AnswersFile,
   type AutoAdjustBootstrap,
   type AutoAdjustResult,
   type AutoAdjustStatus,
@@ -25,6 +26,7 @@ import {
   type ServerStatus,
   type UpdateStatus,
   type UploadOptions,
+  type ImportAnswersResult,
 } from './types'
 
 const BASE = '/api'
@@ -124,6 +126,13 @@ export const httpApi: MediaApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ count }),
+    }),
+  exportAnswers: () => request<AnswersFile>('/auto-adjust/answers'),
+  importAnswers: (file) =>
+    request<ImportAnswersResult>('/auto-adjust/answers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(file),
     }),
   saveEdit: (id, recipe: EditRecipe) =>
     request<Media>(`/media/${encodeURIComponent(id)}/edits`, {

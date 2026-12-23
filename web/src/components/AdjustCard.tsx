@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type ServerStatus } from '../api'
 import { useLang, useT } from '../i18n'
 import { categoryLabel } from '../lib/labels'
+import { parseAnswers, saveJson } from '../lib/edit/answers'
+import { JsonFileButton } from './JsonFileButton'
 import { toaster } from './ui/toaster'
 import c from './UpdateCard.module.css'
 import s from './ServerSettingsForm.module.css'
@@ -25,6 +27,21 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
   })
   const train = useMutation({
     mutationFn: () => api.trainAutoAdjust(),
+    onError: (err) => toaster.create({ type: 'error', title: err.message }),
+    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+
+  const exporting = useMutation({
+    mutationFn: () => api.exportAnswers(),
+    onSuccess: (file) => saveJson(`home-edits-${new Date().toISOString().slice(0, 10)}.json`, file),
+    onError: (err) => toaster.create({ type: 'error', title: err.message }),
+  })
+  const importing = useMutation({
+    mutationFn: async (text: string) => {
+      const file = parseAnswers(text)
+      if (!file) throw new Error(t('adjust.badFile'))
+      return api.importAnswers(file)
+    },
     onError: (err) => toaster.create({ type: 'error', title: err.message }),
     onSettled: () => client.invalidateQueries({ queryKey: KEY }),
   })
@@ -103,6 +120,38 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
           )}
         </>
       )}
+      <div className={c.next}>
+        <p className={c.note}>{t(on ? 'adjust.fileHint' : 'adjust.fileHintOff')}</p>
+        <div className={c.actions}>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={st.available === 0 || exporting.isPending}
+            onClick={() => exporting.mutate()}
+          >
+            {t(exporting.isPending ? 'adjust.exporting' : 'adjust.export')}
+          </button>
+          {on && (
+            <JsonFileButton
+              label={t('adjust.importLabel')}
+              disabled={importing.isPending}
+              onText={(text) => importing.mutate(text)}
+            >
+              {t(importing.isPending ? 'adjust.importing' : 'adjust.import')}
+            </JsonFileButton>
+          )}
+        </div>
+        {importing.data && (
+          <div role="status">
+            <p>{t('adjust.imported', { n: importing.data.matched.length })}</p>
+            {importing.data.missing.length > 0 && (
+              <p className={c.note}>
+                {t('adjust.missing', { names: importing.data.missing.join(', ') })}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   )
 }
