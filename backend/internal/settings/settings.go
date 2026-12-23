@@ -1,7 +1,7 @@
 // Package settings 는 웹 "서버" 화면에서 바꿀 수 있는 설정을 다룬다 (home.env 의 일부).
 //
 // 관리용 서버에는 로그인이 없다. 그래서 웹에서는 아래 Fields 에 있는 키만 바꿀 수 있고, 다음은 일부러 뺐다.
-//   - 실행할 프로그램(AUTOTAG_COMMAND, AUTOADJUST_COMMAND): 서비스 권한으로 아무 프로그램이나 띄울 수 있게 된다.
+//   - 실행할 프로그램(AUTOTAG_COMMAND, AUTOADJUST_COMMAND, CUTOUT_COMMAND): 서비스 권한으로 아무 프로그램이나 띄울 수 있게 된다.
 //   - 비밀값(API 키, 저장소 비밀번호)과 저장소 주소: 값을 보여주지도, 바꾸지도 않는다.
 //   - 폴더와 BIND_ADDR: 잘못 바꾸면 사진이 안 보이거나 다른 기기에서 접속이 끊긴다.
 //

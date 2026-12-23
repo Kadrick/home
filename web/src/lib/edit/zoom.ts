@@ -31,3 +31,13 @@ export function panBy(v: Zoom, du: number, dv: number): Zoom {
 export function toPhoto(v: Zoom, u: number, w: number): [number, number] {
   return [v.x + u / v.z, v.y + w / v.z]
 }
+
+/** 확대한 사진을 그리는 CSS. 틀은 그대로 두고 안쪽 그림만 키웁니다. */
+export function zoomStyle({ z, x, y }: Zoom) {
+  return z > 1
+    ? {
+        transformOrigin: '0 0',
+        transform: `scale(${z}) translate(${-x * 100}%, ${-y * 100}%)`,
+      }
+    : undefined
+}

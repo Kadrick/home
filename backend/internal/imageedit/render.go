@@ -62,9 +62,14 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 	}
 
 	upright, turn := exifOrient(meta.Orientation), userOrient(r.Rotate, r.FlipH)
-	if len(r.Retouch) > 0 {
+	if len(r.Retouch) > 0 || r.Background != nil {
 		img = upright.apply(img)
 		applyRetouch(img, r.Retouch)
+		if r.Background != nil {
+			if err := r.Background.apply(img); err != nil {
+				return Output{}, err
+			}
+		}
 		img = turn.apply(img)
 	} else {
 		img = upright.then(turn).apply(img)

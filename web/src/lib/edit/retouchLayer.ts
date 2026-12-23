@@ -1,6 +1,7 @@
 // 원본 사진에 리터치 획을 입힌 캔버스. 회전·자르기·색 보정은 이 캔버스를 사진 대신 그려서 이어집니다.
 
 import type { RetouchStroke } from '../../api/types'
+import { loadedCanvas, type Loaded, type LoadedCanvas } from './render'
 import { applyStroke, findHealOffset, strokeRect, type Point, type Rect } from './retouch'
 
 /** 리터치할 때 쓰는 사진 크기. iOS 캔버스 한계(약 1,670만 픽셀) 안쪽입니다. */
@@ -8,8 +9,7 @@ const MAX_SIDE = 4096
 /** 되돌리기용으로 들고 있을 픽셀 양. 넘으면 오래된 것부터 버리고, 필요하면 원본부터 다시 그립니다. */
 const MAX_UNDO_BYTES = 128 * 1024 * 1024
 
-type Loaded = CanvasImageSource & { naturalWidth: number; naturalHeight: number }
-type Source = HTMLCanvasElement & { naturalWidth: number; naturalHeight: number }
+type Source = LoadedCanvas
 
 interface Applied {
   stroke: RetouchStroke
@@ -37,12 +37,7 @@ export class RetouchLayer {
     const { naturalWidth: w, naturalHeight: h } = img
     if (!w || !h) return null
     const scale = Math.min(1, MAX_SIDE / Math.max(w, h))
-    const canvas = document.createElement('canvas') as Source
-    canvas.width = Math.max(1, Math.round(w * scale))
-    canvas.height = Math.max(1, Math.round(h * scale))
-    // drawEdited 가 사진처럼 다룰 수 있게 크기를 붙여 둡니다.
-    canvas.naturalWidth = canvas.width
-    canvas.naturalHeight = canvas.height
+    const canvas = loadedCanvas(w * scale, h * scale)
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     drawBase(ctx, img)

@@ -11,10 +11,12 @@ import (
 	"math"
 )
 
-// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 리터치 → 회전 → 좌우 반전 → 자르기 → 크기 바꾸기 → 전문 보정 → 색 보정 → 프레임이다.
+// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 리터치 → 배경 정리 → 회전 → 좌우 반전 → 자르기 → 크기 바꾸기 → 전문 보정 → 색 보정 → 프레임이다.
 type Recipe struct {
 	// Retouch 는 리터치 획(잡티 지우기·복제 도장·피부 부드럽게)이다. 회전하기 전의 원본에 순서대로 적용한다.
 	Retouch []RetouchStroke `json:"retouch,omitempty"`
+	// Background 는 인물을 뺀 배경 정리(흐리게·색 누르기·지우기)다. nil 이면 쓰지 않는다.
+	Background *Background `json:"background,omitempty"`
 	// Rotate 는 시계 방향 회전 각도(0, 90, 180, 270)다.
 	Rotate int `json:"rotate"`
 	// FlipH 는 회전한 뒤 좌우를 뒤집을지다.
@@ -106,6 +108,11 @@ func (r Recipe) Validate() error {
 	if err := validateRetouch(r.Retouch); err != nil {
 		return err
 	}
+	if r.Background != nil {
+		if err := r.Background.validate(); err != nil {
+			return err
+		}
+	}
 	if r.Grade != nil {
 		if err := r.Grade.validate(); err != nil {
 			return err
@@ -156,7 +163,7 @@ func (r Recipe) IsNoop() bool {
 	}
 	full := r.Crop == nil || (r.Crop.X <= cropEpsilon && r.Crop.Y <= cropEpsilon &&
 		r.Crop.Width >= 1-cropEpsilon && r.Crop.Height >= 1-cropEpsilon)
-	return len(r.Retouch) == 0 && r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Grade.IsZero() && r.Frame == nil
+	return len(r.Retouch) == 0 && r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Grade.IsZero() && r.Frame == nil && r.Background.IsZero()
 }
 
 // ColorMatrix 는 sRGB 값(0~1)에 곱할 3x3 행렬과 더할 값이다.

@@ -62,6 +62,19 @@ home service restart                      # 바꾼 값 적용
 - 처음 설치할 때 기본 성향을 "피부를 밝고 맑게"로 켭니다. 배운 편집이 적을 때만 쓰이고, 웹 설정에서 "없음"으로 바꿀 수 있습니다 (다시 설치해도 유지).
 - 배운 모델은 `DATA_DIR/autoadjust/model.json` 에 있습니다. 서버를 업데이트하면 학습기도 함께 바뀝니다.
 
+### 배경 정리용 인물 찾기 켜기
+
+편집 화면의 "배경" 탭에서 "인물 찾기" 버튼으로 인물과 배경을 나누는 기능입니다. 무료이고 사진은 이 PC 밖으로 나가지 않습니다. 관리자 터미널에서 한 번 실행합니다.
+
+```powershell
+& "C:\Program Files\HomeMedia\home.exe" cutout install
+```
+
+- 그래픽카드가 있으면 그것으로 돌고(제조사 상관없이, CUDA 설치 필요 없음), 못 쓰면 CPU 로 돕니다. 설치가 끝날 때 어느 쪽으로 도는지 알려 줍니다.
+- 그래픽 메모리가 8GB 이상이면 `cutout install --model large` 로 가장 정확한 모델(1GB)을 고를 수 있습니다. 기본 모델은 220MB 입니다.
+- CPU 로 돌면 메모리를 7GB 쯤 씁니다. 메모리가 적으면 가벼운 모델(`--model isnet`)로 자동으로 바꿉니다.
+- 설치하지 않아도 배경 탭에서 인물을 브러시로 직접 칠해 쓸 수 있습니다.
+
 ### 설정 파일에 대해 더 알아 둘 것
 
 - API 키는 터미널 기록에 남지 않도록 `config set` 대신 메모장으로 넣는 것을 권합니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
@@ -77,6 +90,7 @@ home service restart                      # 바꾼 값 적용
 | `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
 | `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명) |
 | `home autoadjust install` | 내 편집을 배우는 자동 보정 설치 (위 설명) |
+| `home cutout install` | 편집 화면의 인물 찾기(배경 정리) 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
 
 - 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)

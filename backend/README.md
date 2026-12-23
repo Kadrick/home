@@ -180,7 +180,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 }
 ```
 
-- 적용 순서: EXIF 방향 바로잡기 → 리터치(`retouch`) → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
+- 적용 순서: EXIF 방향 바로잡기 → 리터치(`retouch`) → 배경 정리(`background`) → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
 - `resize`(선택): 자른 사진을 정확히 이 픽셀 크기로 바꿉니다(Catmull-Rom, 키우기도 됨). 한 변 1~16000, 전체 1억 2천만 화소까지. 프레임은 바꾼 사진 바깥에 둘러지므로 최종 크기는 프레임만큼 큽니다. 비율이 자른 영역과 다르면 늘어나므로 웹은 비율을 맞춰서 보냅니다("픽셀 크기로 자르기", "긴 변 맞추기").
 - `output`(선택): 저장 형식 `jpeg`·`png`·`webp`, `quality` 1~100(0·생략은 기본값 JPEG 92, WebP 90, PNG 는 무시). 없으면 예전처럼 PNG 는 PNG, 나머지는 JPEG 92. WebP 는 libwebp 를 Go 로 옮긴 `github.com/gen2brain/webp`로 만들고(cgo 없음, 시스템에 libwebp 가 있으면 그걸 씀), PNG·WebP 에는 EXIF·색 프로필이 들어가지 않습니다. 투명한 PNG 를 JPEG 로 바꾸면 흰 바탕에 얹습니다. 형식이나 크기만 바꿔도(색·자르기 없이) 새 편집본이 됩니다.
 - `frame`(선택): 사진 둘레에 테두리를 두고 촬영 정보를 적습니다.
@@ -201,6 +201,13 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - 좌표는 회전하기 전 원본의 0~1 비율이라 나중에 돌리거나 잘라도 어긋나지 않습니다. `radius`는 긴 변에 대한 비율(최대 0.15), `strength`는 0 초과 1 이하, `offset`은 `heal`·`clone`이 픽셀을 가져올 거리입니다. `heal`의 `offset`은 웹이 자동으로 찾아 보냅니다.
   - 획 1000개, 한 획에 점 500개, 모두 합쳐 점 20000개까지입니다. 자동 보정 학습기는 `retouch`를 보지 않습니다.
   - 계산식은 `internal/imageedit/retouch.go`와 `web/src/lib/edit/retouch.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/retouch.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-retouch`로 다시 만듭니다.
+- `background`(선택): 인물은 그대로 두고 배경만 바꿉니다. `{"mask":"<base64 PNG>","blur":0.5,"mute":0.5,"brightness":0}` 모양이고, `blur`(흐리기)·`mute`(색 누르기, 튀는 색일수록 많이)는 0~1, `brightness`는 -1~1 입니다.
+  - `mask`는 회전하기 전 사진 전체를 덮는 PNG(한 변 2048 픽셀까지, 사진과 크기가 달라도 됨)로 빨강이 인물, 초록이 지울 자리입니다. 지울 자리는 둘레 배경 색으로 메웁니다.
+  - `mask`는 사본의 편집 기록에 남기지 않습니다(목록을 읽을 때마다 딸려 오는 수백 KB를 피하려고). 세 값은 남습니다.
+  - 계산식은 `internal/imageedit/background.go`와 `web/src/lib/edit/background.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/background.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-background`로 다시 만드세요.
+- `GET /api/media/{id}/subject.png`: 사진에서 인물이 흰색인 흑백 PNG를 만듭니다. 웹이 `background.mask`를 만들 때 씁니다. 설치하지 않았으면 `409 cutout_off`, 너무 오래 걸리면 `504 cutout_timeout`, 실패하면 `502 cutout_failed` 입니다.
+  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다.
+  - 모델은 첫 사진 때 메모리에 올리고, 5분 쉬면 내려서 그래픽 메모리를 비웁니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
 - 자동 보정(`auto-levels-v1`)은 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 아래 학습기를 켜면 이 값에 "내가 보통 더 고치는 만큼"을 더합니다.
@@ -307,6 +314,7 @@ internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테�
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
 internal/toolfiles/  실행 파일에 담은 Python 프로그램을 폴더에 풀어 놓기 (자동 태깅·보정 공용)
 internal/autoadjust/ 자동 보정 추천: 자동 레벨 또는 내 편집을 배우는 Python 학습기 연결(command)·재학습
+internal/cutout/     사진에서 인물 가려내기: Python 프로그램을 필요할 때 띄우고 쉬면 끝냄
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
 internal/autotag/    업로드 사진 자동 태깅: 분석기 어댑터(builtin·command·claude), 분석 큐(media_analysis)
 internal/catalog/    모델·캡션·태그 (자동 태깅도 EnsureTag/AttachAutoTag 로 같은 표를 씀)
@@ -315,6 +323,7 @@ internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
 tools/autotag/       자동 태깅 분석기 (Python: CLIP + 직접 고친 태그 배우기). 실행 파일에 담겨 home autotag install 이 풀어 놓음
 tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON). 실행 파일에 담겨 home autoadjust install 이 풀어 놓음
+tools/cutout/        인물 분리 (Python: onnxruntime + BiRefNet·IS-Net). 실행 파일에 담겨 home cutout install 이 풀어 놓음
 ```
 
 저장 위치: `MEDIA_DIR/originals/YYYY/MM/<id>.<확장자>`. 업로드는 `MEDIA_DIR/tmp`에 먼저 쓰고 끝나면 옮기므로 중간에 끊겨도 깨진 파일이 남지 않습니다.

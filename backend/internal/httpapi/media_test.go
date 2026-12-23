@@ -62,7 +62,7 @@ func newTestServerWith(t *testing.T, maxUpload int64, store storage.Store) *test
 	}
 	cat := catalog.NewService(conn)
 	srv := httptest.NewServer(httpapi.New(httpapi.Options{
-		Media: svc, Gallery: gal, Catalog: cat, MaxUploadBytes: maxUpload, Logger: log, WebUI: web,
+		Media: svc, Gallery: gal, Catalog: cat, MaxUploadBytes: maxUpload, Logger: log, WebUI: web, Cutout: testCutout,
 	}))
 	t.Cleanup(srv.Close)
 	pub := httptest.NewServer(httpapi.NewPublic(httpapi.PublicOptions{Gallery: gal, Catalog: cat, Logger: log, WebUI: web}))

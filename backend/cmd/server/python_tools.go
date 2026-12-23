@@ -18,11 +18,13 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	autoadjusttool "github.com/Kadrick/home/backend/tools/autoadjust"
 	autotagtool "github.com/Kadrick/home/backend/tools/autotag"
+	cutouttool "github.com/Kadrick/home/backend/tools/cutout"
 )
 
-// 이 파일은 home autotag install 과 home autoadjust install 이 같이 쓰는 부분이다:
+// 이 파일은 home autotag·autoadjust·cutout install 이 같이 쓰는 부분이다:
 // Python 찾기, 전용 환경(venv) 만들기, 서비스 다시 시작, 서버 업데이트 때 스크립트 바꾸기.
 
 func venvPython(dir string) string {
@@ -42,6 +44,8 @@ type pythonTools struct {
 	checkTagger func(args []string) error
 	// checkAdjuster 는 설치한 보정 학습기로 시험 사진을 배우고 추천받아 본다.
 	checkAdjuster func(args []string) error
+	// checkCutter 는 설치한 인물 분리 프로그램으로 시험 사진을 나눠 본다.
+	checkCutter func(args []string) (cutout.Runtime, error)
 	// searchDirs 는 PATH 에 없는 Python 을 찾아볼 위치다.
 	searchDirs []string
 	goos       string
@@ -60,6 +64,7 @@ func defaultPythonTools() pythonTools {
 		},
 		checkTagger:   checkAnalyzer,
 		checkAdjuster: checkLearner,
+		checkCutter:   checkCutout,
 		searchDirs:    pythonSearchDirs(),
 		goos:          runtime.GOOS,
 	}
@@ -204,6 +209,7 @@ func refreshPythonTools(configPath string) []string {
 	}{
 		{"autotag", "AUTOTAG_COMMAND", autotagDir(configPath), autotagtool.Script, autotagtool.Write},
 		{"autoadjust", "AUTOADJUST_COMMAND", autoadjustDir(configPath), autoadjusttool.Script, autoadjusttool.Write},
+		{"cutout", "CUTOUT_COMMAND", cutoutDir(configPath), cutouttool.Script, cutouttool.Write},
 	} {
 		args, err := autotag.SplitCommand(os.Getenv(t.key))
 		if err != nil || !slices.ContainsFunc(args, func(a string) bool {
