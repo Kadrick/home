@@ -18,9 +18,11 @@ import (
 // Seed 는 내가 직접 편집하지 않은 사진에 Teacher(Claude)가 정해 준 보정 값이다.
 // 편집 기록이 없을 때 학습기의 처음 정답으로 쓰고, 같은 사진을 내가 편집하면 내 편집이 이긴다.
 type Seed struct {
-	SourceID  string           `json:"sourceId"`
-	Name      string           `json:"name"`
-	Adjust    imageedit.Adjust `json:"adjust"`
+	SourceID string           `json:"sourceId"`
+	Name     string           `json:"name"`
+	Adjust   imageedit.Adjust `json:"adjust"`
+	// Grade 는 전문 보정 값이다. 전문 보정을 쓰지 않았거나 예전에 받은 정답이면 없다.
+	Grade     *imageedit.Grade `json:"grade,omitempty"`
 	Baseline  imageedit.Adjust `json:"baseline"` // 그때의 자동 레벨 값
 	Reason    string           `json:"reason,omitempty"`
 	Origin    string           `json:"origin"` // 예: claude-opus-5-5
@@ -223,12 +225,12 @@ func (s *Service) grade(ctx context.Context, m media.Media) (Seed, error) {
 	if err != nil {
 		return Seed{}, fmt.Errorf("preview: %w", err)
 	}
-	adj, reason, err := s.teacher.Grade(ctx, path, base)
+	fix, err := s.teacher.Grade(ctx, path, base)
 	if err != nil {
 		return Seed{}, err
 	}
 	return Seed{
-		SourceID: m.ID, Name: m.Name, Adjust: adj, Baseline: base, Reason: reason,
+		SourceID: m.ID, Name: m.Name, Adjust: fix.Adjust, Grade: fix.Grade, Baseline: base, Reason: fix.Reason,
 		Origin: s.teacher.Name(), CreatedAt: time.Now().UTC(),
 	}, nil
 }

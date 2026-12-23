@@ -320,7 +320,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		if err != nil {
 			continue // 지운 사진
 		}
-		out = append(out, sample{src: m, Baseline: sd.Baseline, Target: sd.Adjust, seed: true})
+		out = append(out, sample{src: m, Baseline: sd.Baseline, Target: sd.Adjust, Extra: sd.Grade.Vector(), seed: true})
 	}
 	return out, nil
 }

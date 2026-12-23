@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
@@ -81,6 +81,57 @@ describe('사진 편집', () => {
     expect(bootstrap).toHaveBeenCalledWith(10)
     expect(await screen.findByText(/Claude가 정해 준 \d+장으로 먼저 배웠어요/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Claude에게 10장 맡기기' })).not.toBeInTheDocument()
+  })
+
+  it('이미 편집한 사진이 많아도 Claude 의 정답을 받은 적이 없으면 맡길 수 있다', async () => {
+    vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
+      mode: 'command',
+      method: 'personal-v1',
+      samples: 12,
+      available: 12,
+      seeds: 0,
+      training: false,
+      teacher: 'claude-opus-5-5',
+    })
+    renderApp(api, '/media/mock-001/edit')
+    expect(
+      await screen.findByRole('button', { name: 'Claude에게 10장 맡기기' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/아직 배운 편집이 없어요/)).not.toBeInTheDocument()
+  })
+
+  it('Claude 의 정답과 편집을 이미 충분히 배웠으면 버튼을 다시 보이지 않는다', async () => {
+    const status = vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
+      mode: 'command',
+      method: 'personal-v1',
+      samples: 22,
+      available: 22,
+      seeds: 10,
+      training: false,
+      teacher: 'claude-opus-5-5',
+    })
+    renderApp(api, '/media/mock-001/edit')
+    await screen.findByRole('button', { name: '자동 보정' })
+    await waitFor(() => expect(status).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('button', { name: /Claude에게/ })).not.toBeInTheDocument()
+  })
+
+  it('편집이 많은데 Claude 가 모두 실패하면 이유와 함께 다시 시도할 수 있다', async () => {
+    vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
+      mode: 'command',
+      method: 'personal-v1',
+      samples: 12,
+      available: 12,
+      seeds: 0,
+      training: false,
+      teacher: 'claude-opus-5-5',
+      bootstrap: { running: false, total: 10, done: 0, failed: 10, error: 'claude api 401' },
+    })
+    renderApp(api, '/media/mock-001/edit')
+    expect(await screen.findByText(/Claude에게 받지 못했어요: claude api 401/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Claude에게 10장 맡기기' })).toBeEnabled()
+    expect(screen.queryByText(/먼저 배웠어요|함께 배웠어요/)).not.toBeInTheDocument()
   })
 
   it('학습기나 Claude 가 꺼져 있으면 Claude 버튼을 보이지 않는다', async () => {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -51,18 +52,34 @@ func jpegFile(t *testing.T) string {
 func TestClaudeTeacherRequestAndParse(t *testing.T) {
 	var req map[string]any
 	c := fakeClaude(t, "", "end_turn",
-		`{"brightness":0.21,"contrast":-1.7,"saturation":-0.0004,"warmth":0.05,"reason":" 피부를 조금 밝게 "}`, &req)
+		`{"adjust":{"brightness":0.21,"contrast":-1.7,"saturation":-0.0004,"warmth":0.05},
+		  "grade":{"exposure":0.12,"highlights":-3,"shadows":0.004,"sharpness":-0.5,
+		    "curve":{"shadows":-0.05,"midtones":0,"highlights":0.9},
+		    "mixer":[{"color":"orange","hue":0,"saturation":-0.1,"luminance":0.15},{"color":"blue","hue":0,"saturation":0,"luminance":0}]},
+		  "reason":" 피부를 조금 밝게 "}`, &req)
 	if c.Name() != DefaultTeacherModel {
 		t.Fatalf("name %s", c.Name())
 	}
 	base := imageedit.Adjust{Brightness: 0.1, Contrast: 0.25}
-	adj, reason, err := c.Grade(context.Background(), jpegFile(t), base)
+	got, err := c.Grade(context.Background(), jpegFile(t), base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// -1~1 로 자르고 소수 셋째 자리로
-	if adj != (imageedit.Adjust{Brightness: 0.21, Contrast: -1, Saturation: 0, Warmth: 0.05}) || reason != "피부를 조금 밝게" {
-		t.Fatalf("got %+v %q", adj, reason)
+	if got.Adjust != (imageedit.Adjust{Brightness: 0.21, Contrast: -1, Saturation: 0, Warmth: 0.05}) || got.Reason != "피부를 조금 밝게" {
+		t.Fatalf("got %+v", got)
+	}
+	// 전문 보정도 범위로 자르고, 티가 안 나는 값(그림자 0.004, 파랑)은 버린다.
+	want := &imageedit.Grade{
+		Exposure: 0.12, Highlights: -1,
+		Mixer:  map[string]imageedit.MixerShift{"orange": {Saturation: -0.1, Luminance: 0.15}},
+		Curves: &imageedit.Curves{RGB: []imageedit.CurvePoint{{X: 0, Y: 0}, {X: 0.25, Y: 0.2}, {X: 0.5, Y: 0.5}, {X: 0.75, Y: 0.95}, {X: 1, Y: 1}}},
+	}
+	if !reflect.DeepEqual(got.Grade, want) {
+		t.Fatalf("grade = %+v, want %+v", got.Grade, want)
+	}
+	if err := (imageedit.Recipe{Adjust: got.Adjust, Grade: got.Grade}).Validate(); err != nil {
+		t.Fatalf("answer cannot be saved as an edit: %v", err)
 	}
 
 	if req["model"] != DefaultTeacherModel {
@@ -91,22 +108,43 @@ func TestClaudeTeacherRequestAndParse(t *testing.T) {
 
 func TestClaudeTeacherStyleRefusalAndBadJSON(t *testing.T) {
 	var req map[string]any
-	c := fakeClaude(t, "pastel film look", "end_turn", `{"brightness":0,"contrast":0,"saturation":0,"warmth":0,"reason":""}`, &req)
-	if _, _, err := c.Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err != nil {
-		t.Fatal(err)
+	c := fakeClaude(t, "pastel film look", "end_turn", `{"adjust":{"brightness":0,"contrast":0,"saturation":0,"warmth":0},"grade":{"mixer":[]},"reason":""}`, &req)
+	if got, err := c.Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err != nil || got.Grade != nil {
+		t.Fatalf("got %+v %v, want no grade", got, err)
 	}
 	text := req["messages"].([]any)[0].(map[string]any)["content"].([]any)[1].(map[string]any)["text"].(string)
 	if !strings.Contains(text, "pastel film look") || strings.Contains(text, "cosplay") {
 		t.Errorf("style not used: %s", text)
 	}
-	if _, _, err := fakeClaude(t, "", "refusal", "", &req).Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err == nil || !strings.Contains(err.Error(), "refused") {
+	if _, err := fakeClaude(t, "", "refusal", "", &req).Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Fatalf("refusal: %v", err)
 	}
-	if _, _, err := fakeClaude(t, "", "max_tokens", `{"brightness":`, &req).Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err == nil {
+	if _, err := fakeClaude(t, "", "max_tokens", `{"brightness":`, &req).Grade(context.Background(), jpegFile(t), imageedit.Adjust{}); err == nil {
 		t.Fatal("bad JSON: want error")
 	}
-	if _, _, err := c.Grade(context.Background(), filepath.Join(t.TempDir(), "none.jpg"), imageedit.Adjust{}); err == nil {
+	if _, err := c.Grade(context.Background(), filepath.Join(t.TempDir(), "none.jpg"), imageedit.Adjust{}); err == nil {
 		t.Fatal("missing file: want error")
+	}
+}
+
+// 전문 보정에 슬라이더를 더하면 Claude 에게도 알려야 한다. 빠뜨리면 여기서 알 수 있다.
+func TestClaudeTeacherKnowsEverySlider(t *testing.T) {
+	asked := teacherSchema["properties"].(map[string]any)["grade"].(map[string]any)["properties"].(map[string]any)
+	grade := reflect.TypeOf(imageedit.Grade{})
+	for i := range grade.NumField() {
+		f := grade.Field(i)
+		if f.Type.Kind() != reflect.Float64 {
+			continue // 곡선과 색상별 조정은 모양이 달라 따로 받는다
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if asked[name] == nil || !strings.Contains(teacherPrompt, name) {
+			t.Errorf("Claude is not asked about %q (gradeSliders, teacherPrompt)", name)
+		}
+	}
+	for _, c := range imageedit.MixerColors {
+		if !strings.Contains(teacherPrompt, c.Name) {
+			t.Errorf("prompt does not name the colour %q", c.Name)
+		}
 	}
 }
 
