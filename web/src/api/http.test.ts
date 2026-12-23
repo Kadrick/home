@@ -30,6 +30,10 @@ describe('buildListQuery', () => {
     )
   })
 
+  it('정렬을 넣는다', () => {
+    expect(buildListQuery({ type: 'image', sort: 'taken' })).toBe('?type=image&sort=taken')
+  })
+
   it('모델·태그로 거른다', () => {
     expect(buildListQuery({ person: 'p1', tag: 't 1' })).toBe('?person=p1&tag=t+1')
   })

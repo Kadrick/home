@@ -15,7 +15,14 @@ import { mediaHref, type MediaLinkState } from '../lib/links'
 import { MediaViewer } from '../components/MediaViewer'
 import { useT } from '../i18n'
 import { formatMegapixels, formatPixels, mediaPixels } from '../lib/edit/output'
-import { displayTitle, formatBytes, formatDateTime, splitName, typeLabel } from '../lib/format'
+import {
+  displayTitle,
+  formatBytes,
+  formatDateTime,
+  splitName,
+  takenWallTime,
+  typeLabel,
+} from '../lib/format'
 import s from './MediaPage.module.css'
 import p from './Page.module.css'
 import { PublicToggle } from '../components/PublicToggle'
@@ -192,6 +199,7 @@ export function MediaPage() {
 
   const media = query.data
   const pixels = mediaPixels(media)
+  const taken = takenWallTime(media)
   const src = api.contentUrl(media)
 
   return (
@@ -231,6 +239,18 @@ export function MediaPage() {
             )}
             <dt>{t('media.format')}</dt>
             <dd>{media.mimeType}</dd>
+            {(taken || media.type === 'image') && (
+              <>
+                <dt>{t('media.taken')}</dt>
+                <dd>
+                  {taken ? (
+                    <time dateTime={taken}>{formatDateTime(taken)}</time>
+                  ) : (
+                    t('media.takenUnknown')
+                  )}
+                </dd>
+              </>
+            )}
             <dt>{t('media.uploaded')}</dt>
             <dd>
               <time dateTime={media.createdAt}>{formatDateTime(media.createdAt)}</time>
