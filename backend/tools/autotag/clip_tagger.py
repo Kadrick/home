@@ -9,6 +9,13 @@
      "samples": [{"image": "/abs/a.jpg", "group": "원본 id", "tags": {"cosplay": 1, "food": 0}}]}
     {"id": 3, "op": "status"}
     → {"id": 2, "learned": {"labels": 42, "tags": ["cosplay"], "trainedAt": "...", "metrics": {...}}}
+모든 응답에는 지금 어디서 돌고 있는지가 함께 있다 (서버 화면의 "AI 모델" 카드에 보인다):
+    "runtime": {"device": "cuda", "deviceName": "NVIDIA GeForce ...", "reason": "", "detail": "",
+                "library": "PyTorch 2.14.1+cu130", "model": "CLIP ViT-B/32", "photoMs": 12.3}
+    reason 은 GPU 를 쓰려고 했지만 CPU 로 도는 이유다: cpu_build(CPU 용 PyTorch), no_gpu(GPU 를 못 찾음),
+    gpu_failed(GPU 에서 오류가 남, 이유는 detail)
+연산 장치는 환경 변수 AUTOTAG_DEVICE(auto, cpu, gpu) 또는 --device 로 고른다. GPU 를 쓸 수 없으면
+멈추지 않고 CPU 로 돈다.
 학습한 모델은 환경 변수 AUTOTAG_MODEL_PATH 에 저장한다 (서버가 정해 준다).
 로그·경고는 표준 오류로만 쓴다 (표준 출력은 응답 전용).
 
@@ -28,6 +35,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from typing import Callable, Iterable, Sequence
 
 import numpy as np
@@ -89,6 +97,7 @@ class Tagger:
         self.text_cache: dict[tuple[str, ...], np.ndarray] = {}
         self.probe = encoder.texts(["a photo"])[0]
         self.model = None
+        self.photo_ms: float | None = None  # 마지막 사진 한 장을 분석한 시간
         if model_path:
             model = learn.load(model_path)
             if learn.usable(model, self.probe):
@@ -106,8 +115,10 @@ class Tagger:
         return classify(vector, vocabulary, self.score)
 
     def analyze(self, req: dict) -> dict:
+        start = time.perf_counter()
         vector = self.encoder.image(req["image"])
         labels = self.zero_shot(vector, req["vocabulary"])
+        self.photo_ms = round((time.perf_counter() - start) * 1000, 1)
         if self.model:
             learned = learn.apply(self.model, vector, {l["tag"]: l["confidence"] for l in labels})
             for l in labels:
@@ -116,6 +127,11 @@ class Tagger:
                     l["learned"] = True
             labels.sort(key=lambda l: -l["confidence"])
         return {"labels": labels}
+
+    def runtime(self) -> dict | None:
+        """어느 장치에서 도는지. 도중에 GPU 에서 CPU 로 바뀔 수 있으므로 응답할 때마다 새로 읽는다."""
+        info = getattr(self.encoder, "runtime", None)
+        return info and {**info, "photoMs": self.photo_ms}
 
     def status(self, req: dict) -> dict:
         if not self.model_path:
@@ -175,39 +191,78 @@ def serve(stdin, stdout, tagger: Tagger) -> None:
             resp = {"id": req_id, **ops[req.get("op", "analyze")](req)}
         except Exception as e:  # 요청 하나가 실패해도 프로세스는 계속 산다
             resp = {"id": req_id, "error": f"{type(e).__name__}: {e}"}
+        if runtime := tagger.runtime():
+            resp["runtime"] = runtime
         stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
         stdout.flush()
 
 
+def pick_device(choice: str, cuda_available: bool, cuda_build: bool) -> tuple[str, str]:
+    """고른 값(auto, cpu, gpu)으로 쓸 장치와, GPU 를 못 쓰는 이유를 정한다."""
+    if choice == "cpu":
+        return "cpu", ""
+    if cuda_available:
+        return "cuda", ""
+    return "cpu", "no_gpu" if cuda_build else "cpu_build"
+
+
 class ClipEncoder:
-    def __init__(self, model_name: str, device: str | None = None):
+    def __init__(self, model_name: str, device: str = "auto"):
         import torch  # 무거운 라이브러리는 실제로 쓸 때만 읽는다
         from transformers import CLIPModel, CLIPProcessor
 
         self.torch = torch
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"clip_tagger: loading {model_name} on {self.device}", file=sys.stderr, flush=True)
-        self.model = CLIPModel.from_pretrained(model_name).to(self.device).eval()
+        self.device, reason = pick_device(device, torch.cuda.is_available(), torch.version.cuda is not None)
+        self.model = CLIPModel.from_pretrained(model_name).eval()
         self.processor = CLIPProcessor.from_pretrained(model_name)
+        vision = self.model.config.vision_config
+        size = {768: "B", 1024: "L", 1280: "H"}.get(vision.hidden_size, "?")
+        self.runtime = {
+            "device": self.device,
+            "deviceName": "",
+            "reason": reason,
+            "detail": "",
+            "library": f"PyTorch {torch.__version__}",
+            "model": f"CLIP ViT-{size}/{vision.patch_size}",
+        }
+        self._run(lambda: self.model.to(self.device))
+        if self.device == "cuda":
+            self.runtime["deviceName"] = torch.cuda.get_device_name(0)
         self.scale = float(self.model.logit_scale.exp())
+        print(f"clip_tagger: {model_name} on {self.device} {reason}", file=sys.stderr, flush=True)
+
+    def _run(self, compute):
+        """GPU 에서 오류가 나면(게임이 GPU 메모리를 다 쓰는 등) CPU 로 옮겨 다시 한다."""
+        try:
+            return compute()
+        except RuntimeError as e:  # torch.cuda.OutOfMemoryError 도 RuntimeError 다
+            if self.device != "cuda":
+                raise
+            print(f"clip_tagger: GPU failed, using the CPU: {e}", file=sys.stderr, flush=True)
+            self.device = "cpu"
+            self.runtime.update(device="cpu", deviceName="", reason="gpu_failed", detail=str(e).splitlines()[0][:300])
+            self.model.to("cpu")
+        return compute()
 
     def _unit(self, out) -> np.ndarray:
         # transformers 5 부터는 텐서가 아니라 pooler_output 에 특징을 담은 객체를 돌려준다.
         f = out if self.torch.is_tensor(out) else out.pooler_output
         return (f / f.norm(dim=-1, keepdim=True)).float().cpu().numpy()
 
+    def _features(self, method, inputs) -> np.ndarray:
+        with self.torch.no_grad():
+            return self._run(lambda: self._unit(method(**inputs.to(self.device))))
+
     def image(self, path: str) -> np.ndarray:
         from PIL import Image
 
         with Image.open(path) as im:
-            inputs = self.processor(images=im.convert("RGB"), return_tensors="pt").to(self.device)
-        with self.torch.no_grad():
-            return self._unit(self.model.get_image_features(**inputs))[0]
+            inputs = self.processor(images=im.convert("RGB"), return_tensors="pt")
+        return self._features(self.model.get_image_features, inputs)[0]
 
     def texts(self, texts: list[str]) -> np.ndarray:
-        inputs = self.processor(text=texts, return_tensors="pt", padding=True).to(self.device)
-        with self.torch.no_grad():
-            return self._unit(self.model.get_text_features(**inputs))
+        inputs = self.processor(text=texts, return_tensors="pt", padding=True)
+        return self._features(self.model.get_text_features, inputs)
 
 
 def download(model_name: str, target: str) -> None:
@@ -228,7 +283,12 @@ def download(model_name: str, target: str) -> None:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default="openai/clip-vit-base-patch32", help="Hugging Face CLIP 모델 이름")
-    ap.add_argument("--device", default=None, help="cpu 또는 cuda (기본: 자동)")
+    ap.add_argument(
+        "--device",
+        default=(os.environ.get("AUTOTAG_DEVICE") or "auto").strip().lower(),
+        choices=["auto", "cpu", "gpu", "cuda"],
+        help="auto(GPU 가 있으면 GPU), cpu, gpu",
+    )
     ap.add_argument("--download", metavar="DIR", help="모델을 DIR 에 저장하고 끝낸다")
     args = ap.parse_args(argv)
     if args.download:
