@@ -56,6 +56,12 @@ export function createMockServer(
       options: [{ value: 'auto' }, { value: 'cpu' }, { value: 'gpu' }],
     }),
     item({
+      key: 'CUTOUT_DEVICE',
+      kind: 'choice',
+      value: 'auto',
+      options: [{ value: 'auto' }, { value: 'cpu' }, { value: 'gpu' }],
+    }),
+    item({
       key: 'AUTOADJUST',
       kind: 'choice',
       value: 'command',
@@ -133,6 +139,17 @@ export function createMockServer(
             id: 'autoadjust',
             state: running.get('AUTOADJUST') === 'command' ? 'ready' : 'off',
             runtime: { device: 'cpu', library: 'NumPy' },
+          },
+          {
+            id: 'cutout',
+            state: 'ready',
+            setting: 'CUTOUT_DEVICE',
+            choice: running.get('CUTOUT_DEVICE') as 'auto' | 'cpu' | 'gpu',
+            runtime: {
+              device: running.get('CUTOUT_DEVICE') === 'cpu' ? 'cpu' : 'dml',
+              library: 'onnxruntime 1.24.4',
+              model: 'birefnet',
+            },
           },
         ],
       }

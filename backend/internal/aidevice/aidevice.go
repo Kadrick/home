@@ -44,7 +44,7 @@ const (
 
 // Runtime 은 모델 프로그램이 알려 주는 실제 실행 상태다.
 type Runtime struct {
-	Device     string   `json:"device"` // cpu | cuda
+	Device     string   `json:"device"` // cpu | cuda | dml(DirectML, Windows GPU)
 	DeviceName string   `json:"deviceName,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
 	Detail     string   `json:"detail,omitempty"` // gpu_failed 일 때 오류 내용

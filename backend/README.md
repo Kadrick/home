@@ -207,7 +207,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - `mask`는 사본의 편집 기록에 남기지 않습니다(목록을 읽을 때마다 딸려 오는 수백 KB를 피하려고). 세 값은 남습니다.
   - 계산식은 `internal/imageedit/background.go`와 `web/src/lib/edit/background.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/background.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-background`로 다시 만드세요.
 - `GET /api/media/{id}/subject.png`: 사진에서 인물이 흰색인 흑백 PNG를 만듭니다. 웹이 `background.mask`를 만들 때 씁니다. 설치하지 않았으면 `409 cutout_off`, 너무 오래 걸리면 `504 cutout_timeout`, 실패하면 `502 cutout_failed` 입니다.
-  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다.
+  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다 (웹 서버 화면의 "연산 장치"에서도 고름).
   - 모델은 첫 사진 때 메모리에 올리고, 5분 쉬면 내려서 그래픽 메모리를 비웁니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
@@ -267,7 +267,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
+| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·idle·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
 | POST | `/api/ai/gpu` | `home autotag install`로 설치한 태깅 AI를 GPU용으로 바꾸기 → `202`. 시험까지 성공하면 설정을 바꾸고 서버가 다시 시작됨. `409`: `no_gpu`, `autotag_not_installed`, `disk_space`, `gpu_setup_running` |
 | GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
 | POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |

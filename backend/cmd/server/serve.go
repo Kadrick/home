@@ -151,7 +151,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	autoAdj.Start(ctx)
 
 	// 편집 화면의 배경 정리: 사진에서 인물을 나눠 주는 프로그램 (CUTOUT_COMMAND, 비우면 끔).
-	cutter, err := cutout.New(os.Getenv("CUTOUT_COMMAND"), log.With("component", "cutout"))
+	cutDevice, err := aidevice.ParseChoice("CUTOUT_DEVICE", os.Getenv("CUTOUT_DEVICE"))
+	if err != nil {
+		return err
+	}
+	cutter, err := cutout.New(os.Getenv("CUTOUT_COMMAND"), cutDevice, log.With("component", "cutout"))
 	if err != nil {
 		return err
 	}
@@ -205,7 +209,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
-				AI:     httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, Setup: gpu},
+				AI:     httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, CutoutDevice: cutDevice, Setup: gpu},
 			},
 			Backup: backupAPI(bkSched),
 		}),
