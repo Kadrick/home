@@ -27,6 +27,8 @@ function fakeApi() {
     trainAutotag: vi.fn(),
     aiStatus: vi.fn(),
     setupGpu: vi.fn(),
+    aiFiles: vi.fn(),
+    removeAiFiles: vi.fn(),
     serverStatus: vi.fn(),
     serverSettings: vi.fn(),
     saveServerSettings: vi.fn(),

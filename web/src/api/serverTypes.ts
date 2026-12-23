@@ -71,12 +71,32 @@ export interface AiStatus {
   models: AiModel[]
   /** 웹에서 태깅 AI를 GPU용으로 바꿀 수 있음 */
   canSetupGpu: boolean
+  /** 설치된 것을 보고 지울 수 있음 (aiFiles). 예전 서버에는 없음 */
+  canClean?: boolean
   setup: {
     running: boolean
     /** 1 준비, 2 내려받기, 3 모델 확인, 4 시험, 5 다시 시작 */
     step: number
     error?: string
   }
+}
+
+/** 설치해 둔 AI 모델이나 Python 환경 하나 */
+export interface AiFile {
+  id: string
+  tool: AiModel['id']
+  kind: 'env' | 'model' | 'leftover'
+  path: string
+  bytes: number
+  /** 지금 설정이 쓰는 것 */
+  used: boolean
+  /** 서버가 실행하거나 읽을 수 없는 것 */
+  broken: boolean
+  /** 방금 바뀐 파일이 있어 설치하는 중일 수 있음 */
+  recent: boolean
+  removable: boolean
+  python?: string
+  pythonHome?: string
 }
 
 export interface AiModel {

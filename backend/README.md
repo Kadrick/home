@@ -287,8 +287,10 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·idle·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
+| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·idle·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}, canClean}` |
 | POST | `/api/ai/gpu` | `home autotag install`로 설치한 태깅 AI를 GPU용으로 바꾸기 → `202`. 시험까지 성공하면 설정을 바꾸고 서버가 다시 시작됨. `409`: `no_gpu`, `autotag_not_installed`, `disk_space`, `gpu_setup_running` |
+| GET | `/api/ai/files` | `home … install`로 설치한 Python 환경과 AI 모델: `{items[{id, tool, kind(env·model·leftover), path, bytes, used, broken, recent, removable, python, pythonHome}]}`. 크기를 재고 실행해 보므로 몇 초 걸릴 수 있음 |
+| POST | `/api/ai/files/remove` | `{"ids":["autotag/venv"]}` 지우기 → `{"freed": 바이트}`. 쓰는 중이거나 10분 안에 바뀐 것이 섞여 있으면 아무것도 지우지 않음. `409`: `ai_files_changed`, `ai_files_failed`, `gpu_setup_running`, `ai_files_off` |
 | GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
 | POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |
 | POST | `/api/autotag/train` | 직접 고친 태그를 지금 배우기 → `202` (`409 autotag_no_learner`: command 분석기 꺼짐, `409 autotag_no_labels`: 정답 없음) |

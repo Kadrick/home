@@ -53,8 +53,17 @@ home service restart                      # 바꾼 값 적용
 **GPU로 돌리기 (NVIDIA).** 그래픽카드가 있으면 위 명령이 GPU용으로 설치합니다 (몇 GB 더 받고, GPU에서 안 되면 CPU용으로 설치). 이미 CPU용으로 설치했다면 웹 서버 화면 → AI 모델에서 "GPU용으로 설치"를 누르면 됩니다. 디스크에 10GB 이상 비어 있어야 합니다.
 
 - 지금 CPU와 GPU 중 어디서 도는지, 왜 GPU를 못 쓰는지도 같은 카드에 나옵니다. 장치는 아래 설정의 "연산 장치"에서 고릅니다 (`AUTOTAG_DEVICE=auto|cpu|gpu`).
-- GPU용은 `autotag\venv-gpu`에 따로 설치하고, GPU에서 시험에 성공해야 바꿔 씁니다. GPU로 잘 돌면 예전 CPU용 폴더 `autotag\venv`는 지워도 됩니다.
+- GPU용은 `autotag\venv-gpu`에 따로 설치하고, GPU에서 시험에 성공해야 바꿔 씁니다. GPU로 잘 돌면 예전 CPU용 폴더는 아래 "설치된 파일 정리"에서 지워도 됩니다.
 - 게임이 GPU 메모리를 다 쓰는 등으로 GPU에서 오류가 나면 CPU로 이어서 돌고, 30분이 지난 뒤 분석할 때 GPU를 다시 써 봅니다.
+
+### 안 쓰는 모델과 Python 환경 지우기
+
+웹 서버 화면 → AI 모델 → "설치된 파일 정리"에서 설치된 Python 환경과 모델의 크기, 쓰는지, 서버가 실행할 수 있는지를 보고 골라서 지웁니다.
+
+- 설정이 쓰는 것은 고를 수 없습니다. 다만 서버가 실행하지 못하는 환경("고장")은 지울 수 있고, 지운 뒤 그 기능의 `install` 명령을 다시 실행하면 됩니다.
+- 10분 안에 바뀐 것은 설치하는 중일 수 있어 지우지 않습니다.
+- 사진, 배운 보정값, PC에 설치한 Python 자체는 지우지 않습니다.
+- 쓰고 있는 기능을 통째로 지우려면 먼저 연결을 끊고 서비스를 다시 시작합니다: `home config set CUTOUT_COMMAND=` (태깅은 `AUTOTAG_ANALYZERS=builtin AUTOTAG_COMMAND=`, 보정은 `AUTOADJUST=builtin AUTOADJUST_COMMAND=`).
 
 ### 내 편집을 배우는 자동 보정 켜기 (무료, 이 PC에서만 처리)
 

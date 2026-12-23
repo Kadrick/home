@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/base64"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Kadrick/home/backend/internal/aidevice"
+	"github.com/Kadrick/home/backend/internal/aifiles"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/cutout"
 	"github.com/Kadrick/home/backend/internal/db"
@@ -138,6 +141,52 @@ func TestSetupGPU(t *testing.T) {
 		t.Errorf("disk space: %d", code)
 	}
 	if code, _ := send(t, "POST", newAITest(t, httpapi.AIInfo{}).URL+"/api/ai/gpu", "", nil); code != http.StatusConflict {
+		t.Errorf("개발용 실행: %d", code)
+	}
+}
+
+type fakeAIFiles struct {
+	removed []string
+	err     error
+}
+
+func (f *fakeAIFiles) List() ([]aifiles.Item, error) {
+	return []aifiles.Item{{ID: "autotag/venv", Tool: "autotag", Kind: aifiles.KindEnv, Bytes: 5, Removable: true}}, nil
+}
+
+func (f *fakeAIFiles) Remove(ids []string) (int64, error) { f.removed = ids; return 5, f.err }
+
+func TestAIFiles(t *testing.T) {
+	files := &fakeAIFiles{}
+	srv := newAITest(t, httpapi.AIInfo{Files: files})
+	if st := decode[struct{ CanClean bool }](t, get(t, srv.URL+"/api/ai")); !st.CanClean {
+		t.Error("canClean = false")
+	}
+	list := decode[struct{ Items []aifiles.Item }](t, get(t, srv.URL+"/api/ai/files"))
+	if len(list.Items) != 1 || !list.Items[0].Removable {
+		t.Errorf("items = %+v", list)
+	}
+	url := srv.URL + "/api/ai/files/remove"
+	body := `{"ids":["autotag/venv"]}`
+	if code, _ := send(t, "POST", url, body, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); code != http.StatusForbidden || files.removed != nil {
+		t.Errorf("cross-site: %d, %v", code, files.removed)
+	}
+	if code, _ := send(t, "POST", url, `{"ids":[]}`, nil); code != http.StatusBadRequest || files.removed != nil {
+		t.Errorf("빈 목록: %d", code)
+	}
+	if code, got := send(t, "POST", url, body, nil); code != http.StatusOK || !strings.Contains(got, `"freed":5`) || len(files.removed) != 1 {
+		t.Errorf("%d %s", code, got)
+	}
+	for _, c := range []struct {
+		err  error
+		code string
+	}{{aifiles.ErrInUse, "ai_files_changed"}, {aifiles.ErrBusy, "gpu_setup_running"}, {errors.New("access denied"), "ai_files_failed"}} {
+		files.err = c.err
+		if code, got := send(t, "POST", url, body, nil); code != http.StatusConflict || !strings.Contains(got, c.code) {
+			t.Errorf("%v: %d %s", c.err, code, got)
+		}
+	}
+	if code, _ := send(t, "POST", newAITest(t, httpapi.AIInfo{}).URL+"/api/ai/files/remove", body, nil); code != http.StatusConflict {
 		t.Errorf("개발용 실행: %d", code)
 	}
 }

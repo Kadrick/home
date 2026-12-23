@@ -59,11 +59,13 @@ func (a *serverAPI) routes(r chi.Router) {
 	r.Get("/server", a.status)
 	r.Get("/settings", a.getSettings)
 	r.Get("/ai", a.aiStatus)
+	r.Get("/ai/files", a.aiFiles)
 	r.Group(func(r chi.Router) {
 		r.Use(adminGuard(a.info.PublicHost))
 		r.Put("/settings", a.putSettings)
 		r.Post("/server/restart", a.restart)
 		r.Post("/ai/gpu", a.setupGPU)
+		r.Post("/ai/files/remove", a.removeAIFiles)
 	})
 	if a.info.Update != nil {
 		r.Route("/update", updateAPI{a.info.Update, a.info.PublicHost}.routes)

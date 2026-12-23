@@ -503,6 +503,40 @@ export const en: Messages = {
   'ai.setupWait': 'You can close this page. The installation continues.',
   'ai.setupDone': 'Installed, and the server was restarted',
   'ai.setupFailed': 'Could not switch to the GPU version. Auto tagging works as before.',
+  'aiFiles.intro':
+    'Check for installed models and Python environments that are not used, and delete them.',
+  'aiFiles.open': 'Clean up installed files',
+  'aiFiles.title': 'Installed files',
+  'aiFiles.note':
+    'Anything in use cannot be picked. Photos, learned edits and the Python installed on the PC are not deleted here.',
+  'aiFiles.refresh': 'Check again',
+  'aiFiles.loading':
+    'Measuring sizes and checking that everything runs. This can take a few seconds.',
+  'aiFiles.loadFailed': 'Could not check the installed files.',
+  'aiFiles.empty': 'No models or Python environments are installed.',
+  'aiFiles.clean': 'There is nothing to delete.',
+  'aiFiles.kind.env': 'Python environment',
+  'aiFiles.kind.gpuEnv': 'Python environment (GPU)',
+  'aiFiles.kind.model': 'AI model',
+  'aiFiles.kind.leftover': 'Unfinished files',
+  'aiFiles.state.used': 'In use',
+  'aiFiles.state.unused': 'Not used',
+  'aiFiles.state.broken': 'Broken',
+  'aiFiles.state.recent': 'Just changed',
+  'aiFiles.recentNote':
+    'An installation may be running, so it can be deleted 10 minutes after the last change.',
+  'aiFiles.brokenEnv':
+    'The settings point to it, but the server cannot run it. Delete it, then run {command} again in an administrator terminal on the server PC.',
+  'aiFiles.brokenModel':
+    'The settings point to it, but files are missing. Delete it, then run {command} again in an administrator terminal on the server PC.',
+  'aiFiles.remove': 'Delete selected',
+  'aiFiles.removeSize': 'Delete selected ({size})',
+  'aiFiles.removing': 'Deleting',
+  'aiFiles.confirmTitle': 'Delete {size}?',
+  'aiFiles.confirmText': 'This cannot be undone. To use them again you have to install them again.',
+  'aiFiles.confirm': 'Delete',
+  'aiFiles.done': 'Freed {size}',
+  'aiFiles.failed': 'Could not delete. Try again in a moment.',
   'server.settings': 'Settings',
   'server.settingsFailed': 'Could not load the settings.',
   'server.devOnly':
