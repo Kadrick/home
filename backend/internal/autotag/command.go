@@ -13,7 +13,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kadrick/home/backend/internal/aidevice"
 )
+
+// gpuRetryAfter 는 GPU 를 잠깐 못 써서 CPU 로 도는 프로그램을 다시 띄워 보는 간격이다.
+const gpuRetryAfter = 30 * time.Minute
 
 // Command 은 로컬 프로그램(예: Python + CLIP 모델)에 분석을 맡기는 어댑터다.
 //
@@ -22,6 +27,8 @@ import (
 //
 //	요청: {"id":1,"image":"/abs/path.jpg","vocabulary":[{"tag":"landscape","prompt":"...","hint":"..."}]}
 //	응답: {"id":1,"labels":[{"tag":"landscape","confidence":0.83}]}  또는  {"id":1,"error":"..."}
+//
+// 응답에 "runtime" 을 넣으면(aidevice.Runtime) 어느 장치에서 도는지 화면에 보인다.
 //
 // 학습을 지원하는 프로그램은 직접 고친 태그도 배운다 (지원하지 않으면 error 로 답하면 된다):
 //
@@ -45,6 +52,18 @@ type Command struct {
 	// lastErr 로 프로그램이 끝날 때 표준 오류의 마지막 줄이 한 번 온다.
 	lastErr chan string
 	nextID  int64
+	started time.Time
+
+	// runtime 은 프로그램이 마지막으로 알려 준 실행 상태다. 분석하는 동안에도 화면이 읽을 수 있게 따로 지킨다.
+	runtimeMu sync.Mutex
+	runtime   *aidevice.Runtime
+}
+
+// Runtime 은 프로그램이 어느 장치에서 도는지다. 아직 모르거나 알려 주지 않는 프로그램이면 nil.
+func (c *Command) Runtime() *aidevice.Runtime {
+	c.runtimeMu.Lock()
+	defer c.runtimeMu.Unlock()
+	return c.runtime
 }
 
 func (c *Command) Name() string { return "command" }
@@ -63,6 +82,8 @@ type commandResponse struct {
 	Labels  []Label  `json:"labels"`
 	Learned *Learned `json:"learned"`
 	Error   string   `json:"error"`
+	// Runtime 은 알려 주지 않아도 된다.
+	Runtime *aidevice.Runtime `json:"runtime"`
 }
 
 func (c *Command) Analyze(ctx context.Context, img Image) ([]Label, error) {
@@ -100,6 +121,10 @@ func (c *Command) call(ctx context.Context, r commandRequest, timeout time.Durat
 	var none commandResponse
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.proc != nil && time.Since(c.started) > gpuRetryAfter && c.Runtime().MayRecover() {
+		c.logger().Info("autotag command: trying the GPU again")
+		c.stop()
+	}
 	if err := c.start(); err != nil {
 		return none, err
 	}
@@ -140,6 +165,11 @@ func (c *Command) call(ctx context.Context, r commandRequest, timeout time.Durat
 			}
 			if resp.ID != c.nextID {
 				continue // 예전 요청의 늦은 응답
+			}
+			if resp.Runtime != nil {
+				c.runtimeMu.Lock()
+				c.runtime = resp.Runtime
+				c.runtimeMu.Unlock()
 			}
 			if resp.Error != "" {
 				return none, errors.New(resp.Error)
@@ -211,7 +241,7 @@ func (c *Command) start() error {
 		lastErr <- last
 	}()
 	go cmd.Wait() //nolint:errcheck // 종료는 lines 가 닫히는 것으로 안다
-	c.proc, c.stdin, c.lines, c.lastErr = cmd, stdin, lines, lastErr
+	c.proc, c.stdin, c.lines, c.lastErr, c.started = cmd, stdin, lines, lastErr, time.Now()
 	log.Info("autotag command started", "cmd", strings.Join(c.Args, " "), "pid", cmd.Process.Pid)
 	return nil
 }

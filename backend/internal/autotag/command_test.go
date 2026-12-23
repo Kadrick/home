@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,10 @@ func fakeCommand(mode string) {
 			fmt.Printf(`{"id":%d,"error":"cannot read image"}`+"\n", req.ID)
 		default:
 			fmt.Println("Loading weights... (noise on stdout)")
+			if mode == "gpu-lost" {
+				fmt.Printf(`{"id":%d,"labels":[],"runtime":{"device":"cpu","reason":"gpu_failed","detail":"%d"}}`+"\n", req.ID, os.Getpid())
+				continue
+			}
 			fmt.Printf(`{"id":%d,"labels":[{"tag":"landscape","confidence":0.8},{"tag":"%s","confidence":0.6}]}`+"\n",
 				req.ID, req.Vocabulary[0].Tag)
 		}
@@ -119,5 +124,42 @@ func TestCommandLearn(t *testing.T) {
 	old := fakeCommandAnalyzer(t, "old", 10*time.Second)
 	if _, err := old.LearnStatus(context.Background()); err == nil {
 		t.Fatal("a program without learning should report an error")
+	}
+}
+
+func TestCommandRetriesGPU(t *testing.T) {
+	c := fakeCommandAnalyzer(t, "gpu-lost", 10*time.Second)
+	analyze := func() string {
+		t.Helper()
+		if _, err := c.Analyze(context.Background(), Image{Path: "/x.jpg"}); err != nil {
+			t.Fatal(err)
+		}
+		return c.Runtime().Detail // 프로세스 번호
+	}
+	if c.Runtime() != nil {
+		t.Fatal("띄우기 전에는 몰라야 합니다")
+	}
+	first := analyze()
+	if analyze() != first {
+		t.Fatal("바로 다시 띄우면 안 됩니다")
+	}
+	c.started = time.Now().Add(-gpuRetryAfter - time.Minute)
+	if analyze() == first {
+		t.Fatal("시간이 지나면 다시 띄워 GPU 를 써 봐야 합니다")
+	}
+}
+
+func TestDeviceConfig(t *testing.T) {
+	env := map[string]string{"AUTOTAG_ANALYZERS": "command", "AUTOTAG_COMMAND": "python x.py", "AUTOTAG_DEVICE": "GPU"}
+	cfg, err := ConfigFromEnv(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := cfg.Build(nil, "/data").(*Command); !slices.Contains(c.Env, "AUTOTAG_DEVICE=gpu") {
+		t.Fatalf("env %v", c.Env)
+	}
+	env["AUTOTAG_DEVICE"] = "npu"
+	if _, err := ConfigFromEnv(func(k string) string { return env[k] }); err == nil {
+		t.Fatal("모르는 장치는 오류여야 합니다")
 	}
 }

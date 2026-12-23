@@ -1,6 +1,12 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
-import type { AutotagStatus, ServerSettings, ServerStatus, SettingValues } from './serverTypes'
+import type {
+  AiStatus,
+  AutotagStatus,
+  ServerSettings,
+  ServerStatus,
+  SettingValues,
+} from './serverTypes'
 import type { UpdateStatus } from './updateTypes'
 
 export * from './serverTypes'
@@ -459,6 +465,10 @@ export interface MediaApi {
   reanalyzeAll(): Promise<{ queued: number }>
   /** 직접 고친 태그를 지금 배우기. 진행은 autotagStatus 로 봅니다 */
   trainAutotag(): Promise<void>
+  /** AI 모델 상태와 연산 장치 (GET /api/ai) */
+  aiStatus(signal?: AbortSignal): Promise<AiStatus>
+  /** 태깅 AI를 GPU용으로 설치. 진행은 aiStatus 의 setup 이고, 끝나면 서버가 다시 시작됩니다 */
+  setupGpu(): Promise<void>
   /** 서버 버전과 업데이트 진행 상태 (GET /api/update, 관리용 서버만) */
   updateStatus(signal?: AbortSignal): Promise<UpdateStatus>
   /** 새 버전이 있는지 지금 확인 */
