@@ -442,8 +442,14 @@ func (s *Service) Train(ctx context.Context) (Status, error) {
 
 // Status 는 학습 상태를 돌려준다. 학습 중이면 학습기에 묻지 않고 마지막 상태를 쓴다.
 func (s *Service) Status(ctx context.Context) Status {
+	// 진행 상황을 먼저 읽는다. 나중에 읽으면, 그 사이 학습이 끝났을 때 "끝났다"면서 배우기 전 숫자를
+	// 돌려주고, 화면은 끝난 줄 알고 더 묻지 않는다.
+	training := s.training.Load()
+	s.mu.Lock()
+	boot := s.boot
+	s.mu.Unlock()
 	var st Status
-	if s.cmd != nil && !s.training.Load() {
+	if s.cmd != nil && !training {
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		var ms modelStatus
 		err := s.cmd.Call(cctx, map[string]any{"op": "status"}, &ms)
@@ -461,7 +467,7 @@ func (s *Service) Status(ctx context.Context) Status {
 		st = s.last
 		s.mu.Unlock()
 	}
-	st.Training = s.training.Load()
+	st.Training = training
 	if samples, err := s.samples(ctx, false); err == nil {
 		st.Available = len(samples)
 		st.Seeds = len(samples) - edits(samples)
@@ -469,11 +475,8 @@ func (s *Service) Status(ctx context.Context) Status {
 	if s.teacher != nil && s.previews != nil {
 		st.Teacher = s.teacher.Name()
 	}
-	s.mu.Lock()
-	if s.boot.StartedAt != nil {
-		b := s.boot
-		st.Bootstrap = &b
+	if boot.StartedAt != nil {
+		st.Bootstrap = &boot
 	}
-	s.mu.Unlock()
 	return st
 }

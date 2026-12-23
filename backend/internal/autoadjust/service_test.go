@@ -86,11 +86,18 @@ type fakeStore struct {
 	pairs  []media.EditPair
 	photos []media.Media // List 가 돌려줄 사진 (최신 것 먼저)
 
+	onPairs func() // EditPairs 를 부를 때 끼어들 일 (순서가 얽히는 경우 재현용)
+
 	held atomic.Int32 // LocalPath 로 빌려 가고 아직 돌려주지 않은 수
 }
 
-func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) { return f.pairs, nil }
-func (f *fakeStore) FilePath(m media.Media) string                       { return filepath.Join(f.dir, m.Path) }
+func (f *fakeStore) EditPairs(context.Context) ([]media.EditPair, error) {
+	if f.onPairs != nil {
+		f.onPairs()
+	}
+	return f.pairs, nil
+}
+func (f *fakeStore) FilePath(m media.Media) string { return filepath.Join(f.dir, m.Path) }
 func (f *fakeStore) ReadFile(_ context.Context, m media.Media) ([]byte, error) {
 	return os.ReadFile(f.FilePath(m))
 }
