@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,11 +23,12 @@ type Seed struct {
 	Name     string           `json:"name"`
 	Adjust   imageedit.Adjust `json:"adjust"`
 	// Grade 는 전문 보정 값이다. 전문 보정을 쓰지 않았거나 예전에 받은 정답이면 없다.
-	Grade     *imageedit.Grade `json:"grade,omitempty"`
-	Baseline  imageedit.Adjust `json:"baseline"` // 그때의 자동 레벨 값
-	Reason    string           `json:"reason,omitempty"`
-	Origin    string           `json:"origin"` // 예: claude-opus-5-5
-	CreatedAt time.Time        `json:"createdAt"`
+	Grade *imageedit.Grade `json:"grade,omitempty"`
+	// Baseline 은 그때의 자동 레벨 값이다. 가져온 정답에는 없고, 배울 때 사진에서 잰다.
+	Baseline  *imageedit.Adjust `json:"baseline,omitempty"`
+	Reason    string            `json:"reason,omitempty"`
+	Origin    string            `json:"origin"` // 예: claude-opus-5-5
+	CreatedAt time.Time         `json:"createdAt"`
 }
 
 // BootstrapStatus 는 처음 정답 만들기의 진행 상황이다.
@@ -121,6 +123,22 @@ func (s *Service) SetTeacher(t Teacher, p Previewer) {
 // Seeds 는 Teacher 가 만든 정답 목록을 돌려준다 (오래된 것부터).
 func (s *Service) Seeds() ([]Seed, error) { return s.seeds.load() }
 
+// addSeeds 는 정답을 더한다. 같은 사진의 옛 정답은 바꾼다.
+func (s *Service) addSeeds(add ...Seed) error {
+	fresh := map[string]bool{}
+	for _, sd := range add {
+		fresh[sd.SourceID] = true
+	}
+	return s.seeds.update(func(seeds []Seed) []Seed {
+		return append(slices.DeleteFunc(seeds, func(sd Seed) bool { return fresh[sd.SourceID] }), add...)
+	})
+}
+
+// gradable 은 정답을 붙일 수 있는 사진인지 알려준다 (편집본이 아니고, 편집기가 여는 형식).
+func gradable(m media.Media) bool {
+	return m.Type == media.KindImage && imageedit.Supported(m.MimeType) && m.SourceID == ""
+}
+
 // DeleteSeed 는 정답 하나를 지운다 (마음에 안 드는 값). 없으면 아무 일도 하지 않는다.
 // 다음 학습부터 빠진다.
 func (s *Service) DeleteSeed(sourceID string) error {
@@ -176,15 +194,7 @@ func (s *Service) runBootstrap(picks []media.Media) {
 	for _, m := range picks {
 		seed, err := s.grade(ctx, m)
 		if err == nil {
-			err = s.seeds.update(func(seeds []Seed) []Seed {
-				out := seeds[:0]
-				for _, sd := range seeds {
-					if sd.SourceID != seed.SourceID {
-						out = append(out, sd)
-					}
-				}
-				return append(out, seed)
-			})
+			err = s.addSeeds(seed)
 		}
 		s.mu.Lock()
 		if err != nil {
@@ -230,7 +240,7 @@ func (s *Service) grade(ctx context.Context, m media.Media) (Seed, error) {
 		return Seed{}, err
 	}
 	return Seed{
-		SourceID: m.ID, Name: m.Name, Adjust: fix.Adjust, Grade: fix.Grade, Baseline: base, Reason: fix.Reason,
+		SourceID: m.ID, Name: m.Name, Adjust: fix.Adjust, Grade: fix.Grade, Baseline: &base, Reason: fix.Reason,
 		Origin: s.teacher.Name(), CreatedAt: time.Now().UTC(),
 	}, nil
 }
@@ -238,9 +248,6 @@ func (s *Service) grade(ctx context.Context, m media.Media) (Seed, error) {
 // candidates 는 정답을 받을 사진을 고른다. ids 가 있으면 그 사진들, 없으면 최근 사진 300장 중
 // 아직 편집하지도 정답을 받지도 않은 것에서 고르게 count 장 (한 행사에 몰리지 않게 띄엄띄엄).
 func (s *Service) candidates(ctx context.Context, ids []string, count int) ([]media.Media, error) {
-	usable := func(m media.Media) bool {
-		return m.Type == media.KindImage && imageedit.Supported(m.MimeType) && m.SourceID == ""
-	}
 	if len(ids) > 0 {
 		var out []media.Media
 		for _, id := range ids {
@@ -248,7 +255,7 @@ func (s *Service) candidates(ctx context.Context, ids []string, count int) ([]me
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", id, err)
 			}
-			if !usable(m) {
+			if !gradable(m) {
 				return nil, fmt.Errorf("%s: %w", id, imageedit.ErrUnsupported)
 			}
 			out = append(out, m)
@@ -282,7 +289,7 @@ func (s *Service) candidates(ctx context.Context, ids []string, count int) ([]me
 			return nil, err
 		}
 		for _, m := range items {
-			if usable(m) && !taken[m.ID] {
+			if gradable(m) && !taken[m.ID] {
 				pool = append(pool, m)
 			}
 		}

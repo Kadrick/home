@@ -134,6 +134,30 @@ describe('사진 편집', () => {
     expect(screen.queryByText(/먼저 배웠어요|함께 배웠어요/)).not.toBeInTheDocument()
   })
 
+  it('보정값을 파일로 저장하고 불러온다', async () => {
+    const user = userEvent.setup()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderApp(api, '/media/mock-001/edit')
+    const save = await screen.findByRole('button', { name: '파일로 저장' })
+    expect(save).toBeDisabled()
+
+    const pick = (text: string) =>
+      user.upload(
+        screen.getByLabelText('불러올 보정값 파일'),
+        new File([text], 'v.json', { type: 'application/json' }),
+      )
+    await pick('{"items":[{"name":"x.jpg","adjust":{"brightness":0.3},"grade":{"exposure":0.2}}]}')
+    await waitFor(() => expect(slider('밝기')).toHaveValue('30'))
+    expect(slider('노출')).toHaveValue('20')
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/-보정값\.json$/)
+
+    await pick('{"items":[{"name":"x.jpg","adjust":{}},{"name":"y.jpg","adjust":{}}]}')
+    expect(await screen.findByText(/이 사진의 보정값이 없어요/)).toBeInTheDocument()
+    expect(slider('밝기')).toHaveValue('30')
+  })
+
   it('학습기나 Claude 가 꺼져 있으면 Claude 버튼을 보이지 않는다', async () => {
     vi.spyOn(api, 'autoAdjustStatus').mockResolvedValue({
       mode: 'builtin',

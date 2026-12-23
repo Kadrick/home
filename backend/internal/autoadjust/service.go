@@ -261,8 +261,11 @@ type sample struct {
 	// Extra 는 전문 보정(grade) 값을 이름 붙은 숫자로 편 것이다.
 	Extra map[string]float64 `json:"extra,omitempty"`
 	Tags  []string           `json:"tags,omitempty"`
-	seed  bool               // Teacher 가 만든 정답
-	src   media.Media        // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
+	grade *imageedit.Grade   // Extra 로 펴기 전의 값 (내보내기용)
+	// 처음 정답이면 이유와 정한 쪽, 내 편집이면 origin 이 OriginMe 다.
+	reason, origin string
+	seed           bool        // Teacher 가 만든 정답
+	src            media.Media // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
 }
 
 // samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
@@ -297,7 +300,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 	for _, p := range order {
 		var r imageedit.Recipe
 		_ = json.Unmarshal([]byte(p.Recipe), &r)
-		sm := sample{src: p.Source, Target: r.Adjust, Extra: r.Grade.Vector()}
+		sm := sample{src: p.Source, Target: r.Adjust, Extra: r.Grade.Vector(), grade: r.Grade, origin: OriginMe}
 		if withBaseline {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -320,7 +323,19 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		if err != nil {
 			continue // 지운 사진
 		}
-		out = append(out, sample{src: m, Baseline: sd.Baseline, Target: sd.Adjust, Extra: sd.Grade.Vector(), seed: true})
+		sm := sample{src: m, Target: sd.Adjust, Extra: sd.Grade.Vector(), grade: sd.Grade, reason: sd.Reason, origin: sd.Origin, seed: true}
+		if sd.Baseline != nil {
+			sm.Baseline = *sd.Baseline
+		} else if withBaseline {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if sm.Baseline, err = s.baselineOf(ctx, m); err != nil {
+				s.log.Warn("autoadjust: skip answer", "source", m.ID, "err", err)
+				continue
+			}
+		}
+		out = append(out, sm)
 	}
 	return out, nil
 }

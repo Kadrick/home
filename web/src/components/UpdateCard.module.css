@@ -60,6 +60,12 @@
   border-top: 1px solid var(--line);
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .changes {
   display: grid;
   gap: 0.375rem;

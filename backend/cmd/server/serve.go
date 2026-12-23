@@ -139,7 +139,8 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	}
 	autoAdj := autoadjust.New(adjCfg, mediaSvc, cfg.DataDir, log.With("component", "autoadjust"))
 	defer autoAdj.Close()
-	autoAdj.SetLabels(catalogSvc) // 사진 태그(인물·야간·캐릭터 등)마다 다른 취향도 배운다
+	autoAdj.SetLabels(catalogSvc)   // 사진 태그(인물·야간·캐릭터 등)마다 다른 취향도 배운다
+	autoAdj.SetPreviews(gallerySvc) // 밖에서 정한 정답을 가져올 때 같은 사진인지 썸네일로 확인한다
 	if t := adjCfg.BuildTeacher(); t != nil {
 		// 처음 정답(시드)을 Claude 에게 받는다. 보내는 것은 위치 정보를 지운 파생본뿐이다.
 		autoAdj.SetTeacher(t, gallerySvc)
