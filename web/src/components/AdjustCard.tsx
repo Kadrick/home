@@ -3,13 +3,13 @@ import { api, type ServerStatus } from '../api'
 import { useLang, useT } from '../i18n'
 import { categoryLabel } from '../lib/labels'
 import { parseAnswers, saveJson } from '../lib/edit/answers'
+import { ADJUST_STATUS_KEY as KEY, useImportAnswers } from '../lib/useImportAnswers'
+import { AnswersResult } from './AnswersResult'
 import { JsonFileButton } from './JsonFileButton'
 import { toaster } from './ui/toaster'
 import c from './UpdateCard.module.css'
 import s from './ServerSettingsForm.module.css'
 
-/** 편집 화면(AutoAdjustStarter)과 같은 상태를 씁니다. */
-const KEY = ['auto-adjust-status']
 /** 이보다 적으면 배우지 않고 기본값을 씁니다 (backend/tools/autoadjust/model.py 의 MIN_SAMPLES). */
 const MIN_SAMPLES = 3
 
@@ -36,15 +36,12 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
     onSuccess: (file) => saveJson(`home-edits-${new Date().toISOString().slice(0, 10)}.json`, file),
     onError: (err) => toaster.create({ type: 'error', title: err.message }),
   })
-  const importing = useMutation({
-    mutationFn: async (text: string) => {
-      const file = parseAnswers(text)
-      if (!file) throw new Error(t('adjust.badFile'))
-      return api.importAnswers(file)
-    },
-    onError: (err) => toaster.create({ type: 'error', title: err.message }),
-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
-  })
+  const importing = useImportAnswers()
+  const importText = (text: string) => {
+    const file = parseAnswers(text)
+    if (file) importing.mutate(file)
+    else toaster.create({ type: 'error', title: t('adjust.badFile') })
+  }
 
   const st = query.data
   if (!st) return null
@@ -140,26 +137,15 @@ export function AdjustCard({ status }: { status: ServerStatus }) {
           >
             {t(exporting.isPending ? 'adjust.exporting' : 'adjust.export')}
           </button>
-          {on && (
-            <JsonFileButton
-              label={t('adjust.importLabel')}
-              disabled={importing.isPending}
-              onText={(text) => importing.mutate(text)}
-            >
-              {t(importing.isPending ? 'adjust.importing' : 'adjust.import')}
-            </JsonFileButton>
-          )}
+          <JsonFileButton
+            label={t('adjust.importLabel')}
+            disabled={importing.isPending}
+            onText={importText}
+          >
+            {t(importing.isPending ? 'adjust.importing' : 'adjust.import')}
+          </JsonFileButton>
         </div>
-        {importing.data && (
-          <div role="status">
-            <p>{t('adjust.imported', { n: importing.data.matched.length })}</p>
-            {importing.data.missing.length > 0 && (
-              <p className={c.note}>
-                {t('adjust.missing', { names: importing.data.missing.join(', ') })}
-              </p>
-            )}
-          </div>
-        )}
+        <AnswersResult importing={importing} />
       </div>
     </section>
   )

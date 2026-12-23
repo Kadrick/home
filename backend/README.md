@@ -231,9 +231,9 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 고르는 사진: 촬영순 최근 300장 중 아직 편집하지도 정답을 받지도 않은 JPEG·PNG·WebP 원본에서 고르게 띄엄띄엄 (한 행사에 몰리지 않게).
 - Claude 에게는 공개 갤러리와 같은 EXIF(위치 등)를 지운 파생본(긴 변 2048px)과 자동 레벨 값, 슬라이더 식, 내 취향(`AUTOADJUST_TEACHER_STYLE`)을 보내고, 구조화된 JSON(기본 보정 4개 값 + 전문 보정 `grade` + 한 줄 이유)을 받습니다. 모델은 `AUTOADJUST_TEACHER_MODEL`(기본 `claude-opus-5-5`), 거절되면 서버 쪽 대체 모델로 다시 처리합니다.
 - 정답은 `DATA_DIR/autoadjust/seeds.json`에 남습니다. `GET /api/auto-adjust/seeds`로 보고(`sourceId`, `name`, `adjust`, `grade`, `baseline`, `reason`, `origin`), 마음에 안 들면 `DELETE /api/auto-adjust/seeds/{id}`로 지웁니다(다음 학습부터 빠짐). 같은 사진을 내가 편집하면 내 편집이 이깁니다.
-- 보정값 파일(JSON): `GET /api/auto-adjust/answers`는 내가 저장한 편집(사진마다 가장 최근 것)과 처음 정답의 보정값을 모두 내려주고, `POST /api/auto-adjust/answers`는 그 파일을 처음 정답으로 가져옵니다(최대 5000장). 웹에서는 서버 화면 → 자동 보정의 "보정값 내보내기"·"보정값 가져오기"이고, 편집 화면에서는 사진 한 장의 값을 같은 형식으로 저장하고 불러옵니다. 모양은 `{"items":[{"mediaId","name","sha256","look","adjust","grade","reason","origin"}]}`입니다. Claude 와의 대화에 사진을 올려 받은 값도 이렇게 넣을 수 있습니다(`AUTOADJUST_TEACHER` 없이도 됨).
+- 보정값 파일(JSON): `GET /api/auto-adjust/answers`는 내가 저장한 편집(사진마다 가장 최근 것)과 처음 정답의 보정값을 모두 내려주고, `POST /api/auto-adjust/answers`는 그 파일을 처음 정답으로 가져옵니다(최대 5000장). 웹에서는 올리기 화면의 "보정값 올리기"(사진과 함께 놓으면 사진을 다 올린 뒤에 넣음)나 서버 화면 → 자동 보정의 "보정값 내보내기"·"보정값 가져오기"이고, 편집 화면에서는 사진 한 장의 값을 같은 형식으로 저장하고 불러옵니다. 모양은 `{"items":[{"mediaId","name","sha256","look","adjust","grade","reason","origin"}]}`입니다. Claude 와의 대화에 사진을 올려 받은 값도 이렇게 넣을 수 있습니다(`AUTOADJUST_TEACHER` 없이도 됨).
 - 가져올 때 서버에 있는 같은 사진을 사진 id → 파일 내용(`sha256`) → 이름과 생김새 → 생김새(`look`: 8×8칸 평균 RGB, base64) 순으로 찾습니다. 사진을 먼저 올려 두어야 하고, 못 찾은 것은 응답의 `missing`에 이름이 나옵니다.
-- 학습기가 꺼져 있으면 `409 autoadjust_builtin`, Claude 가 꺼져 있으면 `409 no_teacher`, 이미 도는 중이면 `409 bootstrapping`, 고를 사진이 없으면 `409 no_candidates`.
+- 학습기가 꺼져 있으면 `409 autoadjust_builtin`(보정값 가져오기는 저장만 해 두고 설치한 뒤에 배움), Claude 가 꺼져 있으면 `409 no_teacher`, 이미 도는 중이면 `409 bootstrapping`, 고를 사진이 없으면 `409 no_candidates`.
 ### 무작위 추천 (벽걸이 디스플레이 등)
 
 - `type` 기본값은 `image`. 이미지는 브라우저가 바로 띄울 수 있는 형식(JPEG, PNG, WebP, GIF, AVIF, BMP)만 고르고 RAW, HEIC, SVG는 뺍니다. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,

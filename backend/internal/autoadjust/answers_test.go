@@ -166,13 +166,34 @@ func trainedOn(t *testing.T, log string) []sample {
 	return sent
 }
 
+// 학습기를 설치하기 전에 가져온 값은 보관했다가, 설치하고 서버를 켜면 배운다.
+func TestImportBeforeInstall(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	m := jpegMedia("a")
+	m.Name = "a.jpg"
+	builtin, store, _ := newFakeIn(t, "", Config{Mode: "builtin"}, dir)
+	store.photos = []media.Media{m}
+	res, err := builtin.Import(ctx, []Answer{{Name: "a.jpg", Adjust: imageedit.Adjust{Brightness: 0.2}}})
+	if err != nil || len(res.Matched) != 1 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if st := builtin.Status(ctx); st.Available != 1 || st.Samples != 0 {
+		t.Fatalf("status: %+v", st)
+	}
+	s, store, _ := newFakeIn(t, "ok", Config{}, dir)
+	store.photo(t, "a")
+	s.Start(t.Context())
+	for deadline := time.Now().Add(10 * time.Second); s.Status(ctx).Samples != 1; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("imported values were not learned after install")
+		}
+	}
+}
+
 func TestImportRejects(t *testing.T) {
 	ctx := context.Background()
 	ok := []Answer{{Name: "a.jpg"}}
-	builtin, _, _ := newFake(t, "", Config{Mode: "builtin"})
-	if _, err := builtin.Import(ctx, ok); !errors.Is(err, ErrBuiltin) {
-		t.Fatalf("builtin: %v", err)
-	}
 	s, _, _ := newFake(t, "ok", Config{})
 	for name, answers := range map[string][]Answer{
 		"empty":     nil,

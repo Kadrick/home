@@ -265,9 +265,9 @@ func TestAutoAdjustStatusBuiltin(t *testing.T) {
 	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusBadRequest || e.Error.Code != "invalid_request" {
 		t.Fatalf("bootstrap bad body: %d %+v", resp.StatusCode, e)
 	}
-	resp = postJSON(t, s.URL+"/api/auto-adjust/answers", `{"items":[{"name":"a.jpg","adjust":{"brightness":0.1}}]}`)
-	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusConflict || e.Error.Code != "autoadjust_builtin" {
-		t.Fatalf("import builtin: %d %+v", resp.StatusCode, e)
+	resp = postJSON(t, s.URL+"/api/auto-adjust/answers", `{"items":[{"name":"none.jpg","adjust":{"brightness":0.1}}]}`)
+	if r := decode[struct{ Missing []string }](t, resp); resp.StatusCode != http.StatusOK || len(r.Missing) != 1 {
+		t.Fatalf("import builtin: %d %+v", resp.StatusCode, r)
 	}
 	for _, body := range []string{`not json`, `{"photos":[]}`} {
 		resp = postJSON(t, s.URL+"/api/auto-adjust/answers", body)

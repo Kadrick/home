@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { createEvent, fireEvent, screen, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError, UploadCanceledError } from '../api'
@@ -131,6 +131,64 @@ describe('올리기', () => {
     await user.upload(camera!, file('IMG_0042.HEIC', 'image/heic'))
     expect(screen.getByText('IMG_0042.HEIC')).toBeInTheDocument()
     expect(upload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('보정값 올리기', () => {
+  const values = new File(['{"items":[{"name":"a.jpg","adjust":{"brightness":0.2}}]}'], 'v.json')
+  const missing = { matched: [], missing: ['a.jpg'] }
+  const found = { matched: [{ name: 'a.jpg', mediaId: '1', mediaName: 'a.jpg' }], missing: [] }
+
+  it('사진과 함께 놓으면 사진을 다 올린 뒤에 보정값을 보낸다', async () => {
+    const user = userEvent.setup()
+    let finish = () => {}
+    const upload = vi.spyOn(api, 'upload').mockImplementation(
+      (_file, options) =>
+        new Promise((_resolve, reject) => {
+          finish = () => reject(new UploadCanceledError())
+          options?.signal?.addEventListener('abort', finish)
+        }),
+    )
+    const send = vi.spyOn(api, 'importAnswers').mockResolvedValue(found)
+    const { container, router } = renderApp(api, '/upload')
+    let card = screen.getByRole('region', { name: '보정값 올리기' })
+
+    await user.upload(fileInput(container), [file('a.jpg', 'image/jpeg'), values])
+    expect(await within(card).findByText(/사진을 다 올린 뒤에/)).toBeInTheDocument()
+    expect(send).not.toHaveBeenCalled()
+    // 기다리는 동안 다른 화면에 다녀와도 잊지 않는다
+    await act(() => router.navigate('/people'))
+    finish()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    await act(() => router.navigate('/upload'))
+    card = screen.getByRole('region', { name: '보정값 올리기' })
+    expect(await within(card).findByText('1장의 보정값을 가져왔어요.')).toBeInTheDocument()
+    expect(send).toHaveBeenCalledOnce()
+    expect(upload).toHaveBeenCalledOnce() // JSON 은 파일로 올리지 않는다
+  })
+
+  it('사진을 못 찾으면 이름을 알려주고 다시 찾을 수 있다', async () => {
+    const user = userEvent.setup()
+    const send = vi
+      .spyOn(api, 'importAnswers')
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValue(found)
+    renderApp(api, '/upload')
+    const card = screen.getByRole('region', { name: '보정값 올리기' })
+    await user.upload(within(card).getByLabelText('가져올 보정값 파일'), values)
+    expect(await within(card).findByText(/먼저 올려 주세요: a.jpg/)).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: '다시 찾기' }))
+    expect(await within(card).findByText('1장의 보정값을 가져왔어요.')).toBeInTheDocument()
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('보정값이 아닌 JSON 은 보통 파일로 올린다', async () => {
+    const user = userEvent.setup()
+    const upload = vi.spyOn(api, 'upload').mockImplementation(() => new Promise(() => {}))
+    const { container } = renderApp(api, '/upload')
+    await user.upload(fileInput(container), new File(['{"a":1}'], 'memo.json'))
+    expect(await screen.findByText('memo.json')).toBeInTheDocument()
+    expect(upload).toHaveBeenCalledOnce()
   })
 })
 
