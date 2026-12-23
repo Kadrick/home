@@ -222,6 +222,47 @@ func (s *server) listSeeds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": seeds})
 }
 
+// answersFile 은 보정값 파일이다. 내보낸 파일을 그대로 다시 가져올 수 있다.
+type answersFile struct {
+	Items []autoadjust.Answer `json:"items"`
+}
+
+// GET /api/auto-adjust/answers
+// 저장한 편집과 처음 정답의 보정값 전부를 파일로 내려준다.
+func (s *server) exportAnswers(w http.ResponseWriter, r *http.Request) {
+	items, err := s.autoadj.Export(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="home-edits.json"`)
+	writeJSON(w, http.StatusOK, answersFile{Items: items})
+}
+
+// POST /api/auto-adjust/answers  {"items":[{"name":"a.jpg","sha256":"...","look":"...","adjust":{...},"grade":{...}}]}
+// 보정값 파일을 처음 정답으로 가져온다. 서버에 있는 같은 사진을 찾아 붙이고, 뒤에서 다시 배운다.
+func (s *server) importAnswers(w http.ResponseWriter, r *http.Request) {
+	var req answersFile
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_answers", "보정값 파일이 아니거나 이 버전에서 읽을 수 없는 파일입니다")
+		return
+	}
+	res, err := s.autoadj.Import(r.Context(), req.Items)
+	switch {
+	case errors.Is(err, autoadjust.ErrBuiltin):
+		writeError(w, http.StatusConflict, "autoadjust_builtin",
+			"학습기가 꺼져 있습니다. 서버 PC 의 관리자 터미널에서 home autoadjust install 을 실행하세요")
+	case errors.Is(err, autoadjust.ErrBadAnswers):
+		writeError(w, http.StatusBadRequest, "invalid_answers", "보정값 파일의 값이 올바르지 않습니다: "+err.Error())
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, res)
+	}
+}
+
 // DELETE /api/auto-adjust/seeds/{id}
 // 마음에 들지 않는 정답을 지운다. 다음 학습부터 빠진다.
 func (s *server) deleteSeed(w http.ResponseWriter, r *http.Request) {

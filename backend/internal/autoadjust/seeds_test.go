@@ -16,7 +16,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/media"
 )
 
-// fakeTeacher 는 사진마다 밝기 +0.3 을 정답으로 준다. fail 에 든 id 는 실패한다.
+// fakeTeacher 는 사진마다 밝기 +0.3, 노출 0.2 를 정답으로 준다. fail 에 든 id 는 실패한다.
 type fakeTeacher struct {
 	mu     sync.Mutex
 	graded []string // 받은 파생본 경로
@@ -25,15 +25,15 @@ type fakeTeacher struct {
 
 func (f *fakeTeacher) Name() string { return "fake-teacher" }
 
-func (f *fakeTeacher) Grade(_ context.Context, path string, base imageedit.Adjust) (imageedit.Adjust, string, error) {
+func (f *fakeTeacher) Grade(_ context.Context, path string, base imageedit.Adjust) (Correction, error) {
 	f.mu.Lock()
 	f.graded = append(f.graded, path)
 	f.mu.Unlock()
 	if f.fail[strings.TrimSuffix(filepath.Base(path), ".preview.jpg")] {
-		return imageedit.Adjust{}, "", errors.New("teacher is tired")
+		return Correction{}, errors.New("teacher is tired")
 	}
 	base.Brightness += 0.3
-	return base, "피부를 밝게", nil
+	return Correction{Adjust: base, Grade: &imageedit.Grade{Exposure: 0.2}, Reason: "피부를 밝게"}, nil
 }
 
 // fakePreviews 는 원본 옆에 "<id>.preview.jpg" 를 만들어 준다 (실제는 EXIF 를 지운 파생본).
@@ -127,7 +127,7 @@ func TestBootstrapGradesTrainsAndYieldsToMyEdits(t *testing.T) {
 	var ids []string
 	for _, sd := range seeds {
 		ids = append(ids, sd.SourceID)
-		if sd.Origin != "fake-teacher" || sd.Reason != "피부를 밝게" || sd.Adjust.Brightness != 0.3 || sd.Name == "" {
+		if sd.Origin != "fake-teacher" || sd.Reason != "피부를 밝게" || sd.Adjust.Brightness != 0.3 || sd.Grade == nil || sd.Grade.Exposure != 0.2 || sd.Name == "" {
 			t.Errorf("seed = %+v", sd)
 		}
 	}
@@ -144,7 +144,7 @@ func TestBootstrapGradesTrainsAndYieldsToMyEdits(t *testing.T) {
 	if err := json.Unmarshal(raw, &sent); err != nil || len(sent) != 4 {
 		t.Fatalf("sent %s %v", raw, err)
 	}
-	if sent[1].Image != store.FilePath(store.photos[0]) || sent[1].Target.Brightness != 0.3 {
+	if sent[1].Image != store.FilePath(store.photos[0]) || sent[1].Target.Brightness != 0.3 || sent[1].Extra["exposure"] != 0.2 {
 		t.Fatalf("seed sample = %+v", sent[1])
 	}
 

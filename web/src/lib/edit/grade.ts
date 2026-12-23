@@ -36,7 +36,7 @@ const CLARITY_PLANE = 512
 const TEXTURE_PLANE = 2048
 
 const CHANNELS: CurveChannel[] = ['rgb', 'r', 'g', 'b']
-const SLIDER_KEYS: GradeSlider[] = [
+export const SLIDER_KEYS: GradeSlider[] = [
   'exposure',
   'highlights',
   'shadows',

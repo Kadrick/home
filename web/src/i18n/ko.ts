@@ -373,6 +373,18 @@ export const ko = {
   'adjust.tags': '사진에 붙은 태그도 함께 보고 맞춰요: {tags}.',
   'adjust.noTags':
     '지금은 색만 보고 맞춰요. 편집이 10장 이상이면 태그도 함께 시험해 보고, 더 정확해질 때 써요.',
+  'adjust.fileHint':
+    '저장한 편집의 보정값을 JSON 파일로 내보내거나, 보정값 파일을 가져와 배울 수 있어요. 같은 사진은 저절로 찾고, 내가 편집한 사진은 내 편집이 우선이에요.',
+  'adjust.fileHintOff':
+    '저장한 편집의 보정값을 JSON 파일로 내보낼 수 있어요. 가져오기는 학습기를 설치하면 할 수 있어요.',
+  'adjust.export': '보정값 내보내기',
+  'adjust.exporting': '모으는 중',
+  'adjust.import': '보정값 가져오기',
+  'adjust.importing': '사진 찾는 중',
+  'adjust.importLabel': '가져올 보정값 파일',
+  'adjust.badFile': '보정값 파일이 아니거나 값이 잘못됐어요.',
+  'adjust.imported': '{n}장의 보정값을 가져왔어요.',
+  'adjust.missing': '서버에서 같은 사진을 찾지 못했어요. 먼저 올려 주세요: {names}',
   'adjust.failed': '학습기에 문제가 있어요. 자동 보정은 분석한 값으로 계속 돼요.',
   'server.settings': '설정',
   'server.settingsFailed': '설정을 불러오지 못했어요.',

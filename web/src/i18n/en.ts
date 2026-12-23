@@ -375,6 +375,18 @@ export const en: Messages = {
   'adjust.tags': 'It also looks at photo tags: {tags}.',
   'adjust.noTags':
     'Right now it only looks at colors. From 10 edits on it also tests photo tags, and uses them when they make it more accurate.',
+  'adjust.fileHint':
+    'Export the values of your saved edits as a JSON file, or import such a file to learn from it. Matching photos are found for you, and your own edits come first.',
+  'adjust.fileHintOff':
+    'Export the values of your saved edits as a JSON file. Importing works once the learner is installed.',
+  'adjust.export': 'Export values',
+  'adjust.exporting': 'Collecting',
+  'adjust.import': 'Import values',
+  'adjust.importing': 'Finding photos',
+  'adjust.importLabel': 'Values file to import',
+  'adjust.badFile': 'This is not a values file, or a value is wrong.',
+  'adjust.imported': 'Imported values for {n} photos.',
+  'adjust.missing': 'No matching photo on the server. Upload these first: {names}',
   'adjust.failed': 'The learner has a problem. Auto adjust still works from the photo analysis.',
   'server.settings': 'Settings',
   'server.settingsFailed': 'Could not load the settings.',

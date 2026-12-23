@@ -288,6 +288,31 @@ export interface AutoAdjustBootstrap {
   finishedAt?: string
 }
 
+/** 보정값 파일에 담는 사진 한 장 (서버의 autoadjust.Answer) */
+export interface AnswerItem {
+  mediaId?: string
+  name: string
+  sha256?: string
+  /** 사진의 생김새. 다른 서버에서 같은 사진을 찾는 데 씁니다 */
+  look?: string
+  adjust: EditAdjust
+  grade?: EditGrade
+  reason?: string
+  /** me = 내가 편집한 값, 그 밖에는 모델 이름 */
+  origin?: string
+}
+
+export interface AnswersFile {
+  items: AnswerItem[]
+}
+
+/** 보정값 파일을 가져온 결과 */
+export interface ImportAnswersResult {
+  matched: { name: string; mediaId: string; mediaName: string }[]
+  /** 서버에서 같은 사진을 찾지 못한 파일 이름 */
+  missing: string[]
+}
+
 /** 자동 보정 학습 상태 (GET /api/auto-adjust/status) */
 export interface AutoAdjustStatus {
   /** builtin = 자동 레벨만, command = 내 편집을 배우는 학습기 */
@@ -344,6 +369,10 @@ export interface MediaApi {
   trainAutoAdjust(): Promise<AutoAdjustStatus>
   /** 사진 count 장을 Claude 에게 맡겨 처음 정답을 만들고 학습합니다 (뒤에서 돌고 바로 돌아옴). */
   bootstrapAutoAdjust(count: number): Promise<AutoAdjustBootstrap>
+  /** 저장한 편집과 처음 정답의 보정값 전부 */
+  exportAnswers(): Promise<AnswersFile>
+  /** 보정값 파일을 처음 정답으로 가져옵니다. 같은 사진은 서버가 찾고, 뒤에서 다시 배웁니다 */
+  importAnswers(file: AnswersFile): Promise<ImportAnswersResult>
   /** 편집을 적용한 새 미디어를 만듭니다. 원본은 그대로 남습니다. */
   saveEdit(id: string, recipe: EditRecipe): Promise<Media>
   /** 원본 파일 주소. video/img/audio 태그의 src 로 바로 씁니다 (Range 지원). */

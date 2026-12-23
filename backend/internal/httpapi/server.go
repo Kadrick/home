@@ -124,6 +124,8 @@ func New(opt Options) http.Handler {
 			r.Post("/train", s.trainAutoAdjust)
 			r.Post("/bootstrap", s.bootstrapAutoAdjust)
 			r.Get("/seeds", s.listSeeds)
+			r.Get("/answers", s.exportAnswers)
+			r.Post("/answers", s.importAnswers)
 			r.Delete("/seeds/{id}", s.deleteSeed)
 		})
 		r.Get("/autotag", s.autotagInfo)

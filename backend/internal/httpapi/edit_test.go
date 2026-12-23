@@ -265,6 +265,27 @@ func TestAutoAdjustStatusBuiltin(t *testing.T) {
 	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusBadRequest || e.Error.Code != "invalid_request" {
 		t.Fatalf("bootstrap bad body: %d %+v", resp.StatusCode, e)
 	}
+	resp = postJSON(t, s.URL+"/api/auto-adjust/answers", `{"items":[{"name":"a.jpg","adjust":{"brightness":0.1}}]}`)
+	if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusConflict || e.Error.Code != "autoadjust_builtin" {
+		t.Fatalf("import builtin: %d %+v", resp.StatusCode, e)
+	}
+	for _, body := range []string{`not json`, `{"photos":[]}`} {
+		resp = postJSON(t, s.URL+"/api/auto-adjust/answers", body)
+		if e := decode[errJSON](t, resp); resp.StatusCode != http.StatusBadRequest || e.Error.Code != "invalid_answers" {
+			t.Fatalf("import %s: %d %+v", body, resp.StatusCode, e)
+		}
+	}
+	// 학습기가 꺼져 있어도 저장한 편집의 보정값은 내보낼 수 있다.
+	type answers struct {
+		Items []struct {
+			MediaID, Name, SHA256, Origin string
+			Adjust                        struct{ Brightness float64 }
+		}
+	}
+	if out := decode[answers](t, get(t, s.URL+"/api/auto-adjust/answers")); len(out.Items) != 1 || out.Items[0].MediaID != src.ID ||
+		out.Items[0].Name != "a.jpg" || len(out.Items[0].SHA256) != 64 || out.Items[0].Origin != "me" || out.Items[0].Adjust.Brightness != 0.3 {
+		t.Fatalf("export = %+v", out)
+	}
 	seeds := decode[struct{ Items []any }](t, get(t, s.URL+"/api/auto-adjust/seeds"))
 	if seeds.Items == nil || len(seeds.Items) != 0 {
 		t.Fatalf("seeds = %+v", seeds)

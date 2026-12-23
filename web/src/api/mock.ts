@@ -16,9 +16,11 @@ import { resizeScene, sceneImage } from './mockScenes'
 import {
   ApiError,
   UploadCanceledError,
+  type AnswerItem,
   type AutoAdjustStatus,
   type EditFormat,
   type EditRecipe,
+  type ImportAnswersResult,
   type ListParams,
   type Media,
   type MediaApi,
@@ -242,6 +244,7 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
     training: false,
     teacher: 'claude-opus-5-5',
   }
+  let answers: AnswerItem[] = []
   const finishSeed = () => {
     const b = learner.bootstrap
     if (!b) return
@@ -536,6 +539,31 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
         setTimeout(tick, latency * 4)
       }
       return started
+    },
+
+    async exportAnswers() {
+      await delay(latency)
+      return { items: structuredClone(answers) }
+    },
+
+    async importAnswers(file) {
+      await delay(latency)
+      const matched: ImportAnswersResult['matched'] = []
+      const missing: string[] = []
+      for (const item of file.items) {
+        const hit =
+          (item.mediaId ? find(item.mediaId) : undefined) ??
+          entries.find((e) => e.media.type === 'image' && e.media.name === item.name)
+        if (!hit) {
+          missing.push(item.name)
+          continue
+        }
+        matched.push({ name: item.name, mediaId: hit.media.id, mediaName: hit.media.name })
+        answers = answers.filter((a) => a.mediaId !== hit.media.id)
+        answers.push({ ...item, mediaId: hit.media.id })
+      }
+      learner.seeds = learner.available = learner.samples = answers.length
+      return { matched, missing }
     },
 
     async saveEdit(id, recipe) {

@@ -27,7 +27,12 @@ describe('자동 보정 카드', () => {
     const card = await show({ mode: 'builtin', available: 4 }).card
     expect(card).toHaveTextContent('home.exe" autoadjust install')
     expect(card).toHaveTextContent('편집 4장')
-    expect(within(card).queryByRole('button')).not.toBeInTheDocument()
+    // 편집을 내보내는 것은 학습기 없이도 되고, 배우기와 가져오기는 안 된다.
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['보정값 내보내기'])
   })
 
   it('지금 배우기를 누르면 배우고, 배운 결과를 보여준다', async () => {
@@ -68,5 +73,41 @@ describe('자동 보정 카드', () => {
     const c = await show({ error: "autoadjust process exited: No module named 'numpy'" }).card
     expect(within(c).getByRole('button', { name: '지금 배우기' })).toBeDisabled()
     expect(within(c).getByRole('alert')).toHaveTextContent("No module named 'numpy'")
+  })
+
+  it('보정값 파일을 가져오면 찾은 장수와 못 찾은 이름을 보여준다', async () => {
+    const user = userEvent.setup()
+    const card = await show({}).card
+    const send = vi.spyOn(api, 'importAnswers').mockResolvedValue({
+      matched: [{ name: 'a.jpg', mediaId: '1', mediaName: 'a.jpg' }],
+      missing: ['b.jpg'],
+    })
+    const pick = (text: string) =>
+      user.upload(
+        within(card).getByLabelText('가져올 보정값 파일'),
+        new File([text], 'v.json', { type: 'application/json' }),
+      )
+
+    await pick('{"nope":1}')
+    expect(await screen.findByText(/보정값 파일이 아니거나/)).toBeInTheDocument()
+    expect(send).not.toHaveBeenCalled()
+
+    await pick(
+      '{"items":[{"name":"a.jpg","adjust":{"brightness":0.2}},{"name":"b.jpg","adjust":{}}]}',
+    )
+    expect(await within(card).findByText('1장의 보정값을 가져왔어요.')).toBeInTheDocument()
+    expect(card).toHaveTextContent('먼저 올려 주세요: b.jpg')
+    expect(send.mock.calls[0][0].items.map((a) => a.name)).toEqual(['a.jpg', 'b.jpg'])
+  })
+
+  it('저장한 편집의 보정값을 파일로 내보낸다', async () => {
+    const user = userEvent.setup()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const get = vi.spyOn(api, 'exportAnswers')
+    const card = await show({ available: 2 }).card
+    await user.click(within(card).getByRole('button', { name: '보정값 내보내기' }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+    expect(get).toHaveBeenCalledOnce()
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/^home-edits-.*\.json$/)
   })
 })
