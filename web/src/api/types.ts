@@ -22,8 +22,13 @@ export interface Media {
   type: MediaType
   /** 바이트 단위 */
   size: number
-  /** RFC 3339 */
+  /** 올린 시각. RFC 3339 */
   createdAt: string
+  /**
+   * 찍은 시각(카메라 시계). 카메라가 시간대를 기록했으면 "2024-05-01T13:45:10+09:00",
+   * 아니면 시간대가 없습니다. 모르면 null 이거나 없습니다. 화면에는 lib/format 의 takenWallTime 으로 바꿔 씁니다.
+   */
+  takenAt?: string | null
   /** 편집본이면 편집에 쓴 원본의 id. 원본이 지워졌거나 편집본이 아니면 없습니다. */
   sourceId?: string
   /** 사진에서 읽은 카메라 (사진 정리 API). 모르면 null 이거나 없습니다. */
@@ -349,8 +354,13 @@ export interface MediaPage {
   nextCursor: string | null
 }
 
+/** 목록 순서. 둘 다 최신 것부터이고, taken 은 촬영 시각이 없으면 올린 시각을 씁니다. */
+export type MediaSort = 'uploaded' | 'taken'
+
 export interface ListParams {
   type?: MediaType
+  /** 없으면 uploaded */
+  sort?: MediaSort
   /** 모델 id */
   person?: string
   /** 태그 id. 작품이면 그 캐릭터가 붙은 사진도 나옵니다 */

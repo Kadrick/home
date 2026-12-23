@@ -117,3 +117,13 @@ SELECT type, COUNT(*) AS count, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes
 FROM media
 GROUP BY type
 ORDER BY type;
+
+-- name: InheritTakenAt :execrows
+-- Edits saved without EXIF (PNG, WebP) take the capture time of their source. id NULL = all edits.
+UPDATE media
+SET taken_at     = (SELECT s.taken_at FROM media s WHERE s.id = media.source_id),
+    taken_offset = (SELECT s.taken_offset FROM media s WHERE s.id = media.source_id),
+    sort_at      = (SELECT s.sort_at FROM media s WHERE s.id = media.source_id)
+WHERE taken_at IS NULL
+  AND source_id IN (SELECT o.id FROM media o WHERE o.taken_at IS NOT NULL)
+  AND (media.id = sqlc.narg('id') OR sqlc.narg('id') IS NULL);
