@@ -75,6 +75,31 @@ class ProtocolTest(unittest.TestCase):
         self.assertLess(landscape["adjust"]["warmth"], -0.15)
         self.assertLess(abs(untagged["adjust"]["warmth"]), 0.15)
 
+    def test_learns_grade_items_i_use(self):
+        samples = []
+        for i in range(12):
+            img = photo(os.path.join(self.tmp, f"g{i}.jpg"), 0.3 + i * 0.03, seed=i)
+            extra = {"exposure": 0.4, "curve.rgb.2": -0.05}
+            if i == 0:
+                extra["tint"] = 0.9  # 한 번만 해 본 것은 배우지 않는다
+            samples.append({"image": img, "baseline": {}, "target": {"brightness": 0.05}, "extra": extra})
+        train, sug = self.run_lines(
+            autoadjust.Engine(self.model_path),
+            [
+                {"id": 1, "op": "train", "samples": samples},
+                {"id": 2, "op": "suggest", "image": samples[3]["image"], "baseline": {}},
+            ],
+        )
+        self.assertLess(train["metrics"]["modelMae"], train["metrics"]["baselineMae"])
+        self.assertEqual(sorted(sug["extra"]), ["curve.rgb.2", "exposure"])
+        self.assertGreater(sug["extra"]["exposure"], 0.25)
+        self.assertLess(sug["adjust"]["brightness"], 0.06)  # 노출로 올린 것을 밝기로 착각하지 않는다
+        # 새로 띄워도 같은 값
+        again = self.run_lines(
+            autoadjust.Engine(self.model_path), [{"id": 2, "op": "suggest", "image": samples[3]["image"], "baseline": {}}]
+        )
+        self.assertEqual(again[0], sug)
+
     def test_errors_keep_serving(self):
         engine = autoadjust.Engine(self.model_path)
         bad, unknown, ok = self.run_lines(

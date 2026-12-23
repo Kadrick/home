@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,7 +60,7 @@ func fakeLearner(mode string) {
 			if len(req.Tags) > 0 { // 태그가 왔는지 테스트가 볼 수 있게
 				a.Warmth = float64(len(req.Tags)) / 10
 			}
-			resp = map[string]any{"adjust": a, "method": "personal-v1", "samples": n}
+			resp = map[string]any{"adjust": a, "extra": map[string]float64{"exposure": 0.2, "tint": 0.001}, "method": "personal-v1", "samples": n}
 		case "train":
 			n = len(req.Samples)
 			if path := os.Getenv("FAKE_TRAIN_LOG"); path != "" {
@@ -215,7 +216,8 @@ func TestCommandSuggestAndTrain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Method != "personal-v1" || got.Adjust != (imageedit.Adjust{Brightness: 0.1, Contrast: 0.2}) {
+	if got.Method != "personal-v1" || got.Adjust != (imageedit.Adjust{Brightness: 0.1, Contrast: 0.2}) ||
+		got.Grade == nil || got.Grade.Exposure != 0.2 || got.Grade.Tint != 0 {
 		t.Fatalf("suggest = %+v", got)
 	}
 	if n := store.held.Load(); n != 0 {
@@ -309,6 +311,29 @@ func TestTagsGoToTheLearner(t *testing.T) {
 	labels.err = errors.New("db busy")
 	if got, err = s.Suggest(ctx, jpegMedia("s1"), []byte("x")); err != nil || got.Method != "personal-v1" || got.Adjust.Warmth != 0 {
 		t.Fatalf("without tags: %+v %v", got, err)
+	}
+}
+
+// 전문 보정을 쓴 편집: 노출을 grade 로 올린 것이 빠지면 학습기는 "밝기를 거의 안 올렸다"고 잘못 배운다.
+func TestGradeGoesToTheLearner(t *testing.T) {
+	s, store, log := newFake(t, "ok", Config{RetrainEvery: 1})
+	store.add(t, "both", `{"adjust":{"brightness":0.05},"grade":{"exposure":0.4,"mixer":{"orange":{"luminance":0.2}}}}`, media.KindImage, "image/jpeg")
+	store.add(t, "only", `{"adjust":{},"grade":{"shadows":0.3}}`, media.KindImage, "image/jpeg")
+	store.add(t, "none", `{"rotate":90,"adjust":{},"grade":{}}`, media.KindImage, "image/jpeg")
+	if _, err := s.Train(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var sent []sample
+	b, _ := os.ReadFile(log)
+	if err := json.Unmarshal(b, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || !maps.Equal(sent[0].Extra, map[string]float64{"exposure": 0.4, "mixer.orange.luminance": 0.2}) ||
+		!maps.Equal(sent[1].Extra, map[string]float64{"shadows": 0.3}) {
+		t.Fatalf("sent = %+v", sent)
+	}
+	if !changesColor(imageedit.Recipe{Grade: &imageedit.Grade{Shadows: 0.3}}) || changesColor(imageedit.Recipe{Rotate: 90, Grade: &imageedit.Grade{}}) {
+		t.Fatal("changesColor")
 	}
 }
 

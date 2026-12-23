@@ -191,7 +191,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - `font`는 `barlow`(기본)·`serif`(Crimson Text)·`mono`(IBM Plex Mono)·`go`, `textScale`은 글자 크기 배율 `0.5~2`(기본 1, 글자는 사진 긴 변의 1.6%·1.25%이고 띠 높이도 같이 바뀜).
   - 글자는 웹이 사진의 EXIF로 채워 보내고 사용자가 고칠 수 있습니다. 글꼴 파일은 `internal/imageedit/fonts/`와 `web/src/assets/fonts/`에 같은 파일이 있고(테스트로 확인), 영문·숫자·기호만 찍히고 한글 등은 빠집니다. 배치 계산은 `web/src/lib/edit/frame.ts`와 같습니다.
 - `adjust` 값은 모두 `-1~1`, `0`이면 그대로. 색 계산식은 웹 미리보기(`web/src/lib/edit/colorMatrix.ts`)와 같아서 미리보기와 저장 결과의 색이 같습니다.
-- `grade`(선택): 전문 보정. 슬라이더는 `-1~1`이고 생략하면 `0`입니다. `adjust`와 따로 두어서 자동 보정 학습기가 배우는 네 값의 뜻은 바뀌지 않습니다(`grade`만 바꾼 편집은 학습에 쓰지 않음).
+- `grade`(선택): 전문 보정. 슬라이더는 `-1~1`이고 생략하면 `0`입니다. `adjust`와 따로 두어서 예전 편집본의 네 값은 뜻이 바뀌지 않습니다. 자동 보정 학습기는 `grade`도 함께 배웁니다.
   - 빛: `exposure`(1 = +2 EV), `highlights`, `shadows`, `whites`, `blacks`. 색: `tint`(+ 자홍, - 초록), `vibrance`. 디테일: `texture`(피부결), `clarity`, `sharpness`(`0~1`), `vignette`(- 어둡게).
   - `curves`: `rgb`·`r`·`g`·`b` 톤 곡선. 각각 `{"x","y"}`(0~1) 점 2~16개, `x`가 커지는 순서.
   - `mixer`: 색상별 `{"hue","saturation","luminance"}`. 키는 `red`·`orange`·`yellow`·`green`·`aqua`·`blue`·`purple`·`magenta`. 피부색은 대부분 `orange`입니다.
@@ -207,6 +207,8 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 - 학습 재료는 이미 저장된 편집본입니다: 원본 사진 → 내가 저장한 최종 슬라이더 값. 원본마다 가장 최근 편집 하나만 쓰고, 색을 바꾸지 않은 편집(자르기·프레임만)은 뺍니다.
 - 모델(`tools/autoadjust/`, Python + numpy·Pillow)은 자동 레벨을 적용한 사진의 밝기·색·피부색 통계 25개로 "자동 레벨 값에서 얼마나 더 고치는지"를 배웁니다. ridge 회귀 + 비슷한 사진(kNN)이고, 편집이 3장 미만이면 자동 레벨 그대로, 적을수록 학습 값을 덜 믿습니다. 학습은 CPU 로 수백 장에 몇 초입니다.
+- 전문 보정(`grade`)도 배웁니다. 서버가 노출·하이라이트·색상별·곡선 등을 이름 붙은 숫자로 펴서(`internal/imageedit/gradevector.go`) 넘기고, 편집 3장 이상에서 쓴 항목만 출력에 넣습니다. 추천에 있으면 응답에 `grade`가 붙습니다. 슬라이더를 새로 만들면 `sliderFields`에 한 줄만 더하면 됩니다.
+- 기본 성향 `skin-bright`는 전문 보정으로 피부(주황·빨강·노랑)를 밝고 맑게 합니다. 피부가 보이는 사진에만 걸리고, 편집이 쌓일수록 내 취향으로 바뀝니다.
 - 사진 태그(자동 분류·캐릭터·작품·행사·일반)와 모델 이름도 함께 배웁니다. 예: 코스프레는 밝게, 풍경은 진하게. 편집이 10장 이상이고, 붙은 편집과 안 붙은 편집이 각각 3장 이상인 태그만 후보입니다. 색만 본 모델과 교차 검증으로 비교해 오차가 3% 넘게 줄 때만 쓰고, 태그가 없는 사진은 색만으로 추천합니다. 쓰고 있는 태그는 status 의 `tags`, 색만 봤을 때의 오차는 `metrics.colorMae` 에 나옵니다.
 - 색을 바꾼 편집을 `AUTOADJUST_RETRAIN_EVERY`(기본 5)개 저장할 때마다, 그리고 서버를 켰을 때 못 배운 편집이 있으면 뒤에서 다시 학습합니다.
 - `GET /api/auto-adjust/status`: `{"mode","method","samples"(배운 편집 수),"available"(지금 쓸 수 있는 편집 수),"training","trainedAt","metrics":{"folds","baselineMae","modelMae"}}`. `metrics`는 편집 6장부터 나오는 교차 검증 결과로, 처음 보는 사진에서 자동 레벨과 학습한 추천이 내 최종값과 평균 얼마나 다른지(슬라이더 -1~1 기준, 화면 값은 ×100)입니다. `modelMae`가 `baselineMae`보다 작으면 학습이 도움이 되고 있다는 뜻입니다.

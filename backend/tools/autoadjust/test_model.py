@@ -41,7 +41,7 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(m.method(), "auto-levels-v1")
         np.testing.assert_array_equal(m.predict_delta(X[0]), np.zeros(4))
         base = {"brightness": 0.1, "contrast": 0.2, "saturation": 0, "warmth": 0}
-        self.assertEqual(m.suggest(X[0], base), {**base, "saturation": 0.0, "warmth": 0.0})
+        self.assertEqual(m.suggest(X[0], base), ({**base, "saturation": 0.0, "warmth": 0.0}, {}))
 
     def test_learns_personal_style(self):
         X, Y = dataset(self.tmp, 40, dark_lover)
@@ -103,8 +103,20 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(m.method(), "auto-levels-v1+skin-bright")
         no_skin = features.from_file(photo(os.path.join(self.tmp, "a.png"), 0.5), {})
         skin = features.from_file(photo(os.path.join(self.tmp, "b.png"), 0.5, skin=0.4), {})
-        np.testing.assert_array_equal(m.predict_delta(no_skin), np.zeros(4))
-        np.testing.assert_allclose(m.predict_delta(skin), color.to_vector(model.PRIORS["skin-bright"]))
+        self.assertFalse(any(m.predict(no_skin).values()))
+        self.assertEqual(m.predict(skin), model.PRIORS["skin-bright"])
+
+    def test_prior_fades_when_i_do_not_use_it(self):
+        names = model.extras_to_learn([{}] * 30, "skin-bright")
+        self.assertEqual(names, sorted(model.PRIORS["skin-bright"]))
+        X, Y = dataset(self.tmp, 30, dark_lover)
+        m = model.Model("skin-bright", names).fit(X, np.hstack([Y, np.zeros((30, len(names)))]))
+        skin = features.from_file(photo(os.path.join(self.tmp, "s.png"), 0.5, skin=0.4), {})
+        self.assertLess(m.predict(skin)["exposure"], 0.12 * 0.2)
+        # 저장한 뒤 설정에서 기본 성향을 바꿔도 읽을 수 있다
+        path = os.path.join(self.tmp, "p.json")
+        m.save(path)
+        self.assertEqual(model.Model.load(path, None).suggest(skin, {})[1]["exposure"], 0.0)
 
     def test_unknown_prior(self):
         with self.assertRaises(ValueError):

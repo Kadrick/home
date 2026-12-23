@@ -4,8 +4,8 @@
 응답은 표준 출력에 JSON 한 줄. 로그는 표준 오류로만 쓴다 (표준 출력은 응답 전용).
 
   추천:  {"id":1,"op":"suggest","image":"/abs/a.jpg","baseline":{"brightness":0.1,...},"tags":["category:cosplay",...]}
-     →  {"id":1,"adjust":{...},"method":"personal-v1","samples":42}
-  학습:  {"id":2,"op":"train","samples":[{"image":"/abs/a.jpg","baseline":{...},"target":{...},"tags":[...]}]}
+     →  {"id":1,"adjust":{...},"extra":{"exposure":0.12,...},"method":"personal-v1","samples":42}
+  학습:  {"id":2,"op":"train","samples":[{"image":"/abs/a.jpg","baseline":{...},"target":{...},"extra":{...},"tags":[...]}]}
      →  {"id":2,"samples":41,"skipped":1,"method":"personal-v1","metrics":{"baselineMae":0.08,"modelMae":0.05,"folds":5}}
   상태:  {"id":3,"op":"status"}
      →  {"id":3,"samples":41,"method":"personal-v1","trainedAt":"...","metrics":{...}}
@@ -13,6 +13,7 @@
   실패:  {"id":N,"error":"..."}
 
 baseline 은 서버의 기본 자동 보정(auto-levels-v1) 값, target 은 사용자가 저장한 최종 슬라이더 값이다.
+extra 는 전문 보정(grade) 값을 "이름: 숫자"로 편 것이다 (0 은 생략, 이름은 서버 imageedit.Grade.Vector).
 tags 는 "종류:이름" 글자 그대로 쓴다. 없어도 되고, 없으면 색만으로 추천한다.
 모델 파일 위치는 --model 또는 환경 변수 AUTOADJUST_MODEL_PATH (서버가 DATA_DIR/autoadjust/model.json 으로 넣어 준다).
 
@@ -30,7 +31,7 @@ import numpy as np
 
 import color
 import features
-from model import PRIORS, Model
+from model import PRIORS, Model, extras_to_learn
 
 
 class Engine:
@@ -44,7 +45,8 @@ class Engine:
         if op == "suggest":
             baseline = req.get("baseline") or {}
             feat = features.from_file(req["image"], baseline)
-            return {"adjust": self.model.suggest(feat, baseline, req.get("tags") or []), "method": self.model.method(), "samples": self.model.n}
+            adjust, extra = self.model.suggest(feat, baseline, req.get("tags") or [])
+            return {"adjust": adjust, "extra": extra, "method": self.model.method(), "samples": self.model.n}
         if op == "train":
             return self.train(req.get("samples") or [])
         if op == "status":
@@ -52,7 +54,7 @@ class Engine:
         raise ValueError(f"unknown op {op!r}")
 
     def train(self, samples: list[dict]) -> dict:
-        X, Y, tags, skipped = [], [], [], 0
+        X, Y, extra, tags, skipped = [], [], [], [], 0
         for s in samples:
             try:
                 X.append(features.from_file(s["image"], s.get("baseline") or {}))
@@ -61,10 +63,13 @@ class Engine:
                 skipped += 1
                 continue
             Y.append(color.to_vector(s.get("target")) - color.to_vector(s.get("baseline")))
+            extra.append(s.get("extra") or {})
             tags.append(s.get("tags") or [])
         Xa = np.array(X).reshape(len(X), len(features.NAMES))
-        Ya = np.array(Y).reshape(len(Y), len(color.KEYS))
-        m = Model(self.prior).learn(Xa, Ya, tags)
+        names = extras_to_learn(extra, self.prior)
+        E = np.array([[float(e.get(k, 0.0)) for k in names] for e in extra]).reshape(len(Y), len(names))
+        Ya = np.hstack([np.array(Y).reshape(len(Y), len(color.KEYS)), E])
+        m = Model(self.prior, names).learn(Xa, Ya, tags)
         m.save(self.path)
         self.model = m
         out = self.status()

@@ -95,7 +95,8 @@ func checkLearner(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	sample := map[string]any{"image": picture, "baseline": imageedit.Adjust{}, "target": imageedit.Adjust{Brightness: 0.2}}
+	sample := map[string]any{"image": picture, "baseline": imageedit.Adjust{}, "target": imageedit.Adjust{Brightness: 0.2},
+		"extra": map[string]float64{"exposure": 0.4}}
 	var trained struct {
 		Samples int `json:"samples"`
 	}
@@ -105,11 +106,14 @@ func checkLearner(args []string) error {
 	if trained.Samples != 3 {
 		return fmt.Errorf("it learned %d of 3 test edits", trained.Samples)
 	}
-	var got autoadjust.Suggestion
+	var got struct {
+		autoadjust.Suggestion
+		Extra map[string]float64 `json:"extra"`
+	}
 	if err := c.Call(ctx, map[string]any{"op": "suggest", "image": picture, "baseline": imageedit.Adjust{}}, &got); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(got.Method, "personal") || got.Adjust.Brightness <= 0 {
+	if !strings.HasPrefix(got.Method, "personal") || got.Adjust.Brightness <= 0 || got.Extra["exposure"] <= 0 {
 		return fmt.Errorf("it did not use what it learned (%s)", got.Method)
 	}
 	return nil
