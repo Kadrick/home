@@ -392,6 +392,30 @@ export interface ListParams {
   limit?: number
 }
 
+/**
+ * 이름이 같은 두 파일이 얼마나 같은지. same 똑같은 파일, sameShot 같은 때 찍은 사진(다시 내보낸 파일 등),
+ * unknown 촬영 정보가 없어 모름, different 이름만 같은 다른 사진
+ */
+export type Sameness = 'same' | 'sameShot' | 'unknown' | 'different'
+
+/** 올리려는 파일과 이름이 같은, 보관함에 있는 파일 */
+export interface SameNameMatch {
+  /** 이름이 같은 파일 중 가장 비슷한 것 */
+  media: Media
+  kind: Sameness
+  /** 이름이 같은 파일 수 */
+  count: number
+}
+
+export interface ReplaceResult {
+  /** 대치한 뒤의 미디어. id 가 새로 바뀝니다 (identical 이면 있던 그대로) */
+  media: Media
+  /** replaced 바꿨음, identical 내용이 똑같아 있던 것을 그대로 둠, kept 다른 사진이라 둘 다 둠 */
+  result: 'replaced' | 'identical' | 'kept'
+  /** 공개 중이던 사진이 비공개가 됐는지 */
+  unpublished?: boolean
+}
+
 export interface UploadOptions {
   onProgress?: (loaded: number, total: number) => void
   signal?: AbortSignal
@@ -401,6 +425,19 @@ export interface MediaApi {
   list(params: ListParams, signal?: AbortSignal): Promise<MediaPage>
   get(id: string, signal?: AbortSignal): Promise<Media>
   upload(file: File, options?: UploadOptions): Promise<Media>
+  /** names 중 이미 보관함에 있는 이름 */
+  takenNames(names: string[], signal?: AbortSignal): Promise<string[]>
+  /** 아직 올리지 않은 파일을 이름이 같은 파일과 비교합니다. 이름이 같은 파일이 없으면 null */
+  compareUpload(file: File, signal?: AbortSignal): Promise<SameNameMatch | null>
+  /**
+   * 파일을 올려 id 를 대치합니다. different 는 다른 사진인 줄 알고 골랐다는 뜻이고,
+   * 없으면 서버가 다른 사진으로 판단했을 때 지우지 않고 둘 다 둡니다.
+   */
+  replace(
+    id: string,
+    file: File,
+    options?: UploadOptions & { different?: boolean },
+  ): Promise<ReplaceResult>
   remove(id: string): Promise<void>
   /** 사진을 분석해 자동 보정 값을 받습니다. 파일은 바뀌지 않습니다. */
   autoAdjust(id: string, signal?: AbortSignal): Promise<AutoAdjustResult>

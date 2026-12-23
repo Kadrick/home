@@ -5,8 +5,10 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { api, isMockMode } from '../api'
 import { useT, type MessageKey } from '../i18n'
 import { useMediaQuery, DESKTOP_QUERY, SIDEBAR_QUERY } from '../lib/useMediaQuery'
+import { useAnswersUpload } from '../lib/useImportAnswers'
 import { useStoredState } from '../lib/useStoredState'
 import { useUploads } from '../upload-queue/context'
+import { isActive } from '../upload-queue/queue'
 import { useUploadToasts } from '../upload-queue/useUploadToasts'
 import { useInstallPrompt } from '../pwa/useInstallPrompt'
 import {
@@ -18,6 +20,7 @@ import {
   SidebarIcon,
   UploadIcon,
 } from './Icon'
+import { ReplaceDialog } from './ReplaceDialog'
 import { SettingsMenu } from './SettingsMenu'
 import { Tip } from './ui/Tip'
 import ui from './ui/ui.module.css'
@@ -82,7 +85,8 @@ export function Layout() {
   const location = useLocation()
   const uploads = useUploads()
   useUploadToasts()
-  const active = uploads.filter((u) => u.status === 'queued' || u.status === 'uploading').length
+  const answers = useAnswersUpload()
+  const active = uploads.filter(isActive).length
   const install = useInstallPrompt()
   const hasSidebar = useMediaQuery(SIDEBAR_QUERY)
   const desktop = useMediaQuery(DESKTOP_QUERY)
@@ -212,10 +216,11 @@ export function Layout() {
           {isMockMode && <p className={s.mockNote}>{t('nav.mockNote')}</p>}
           {/* 화면이 바뀔 때 살짝 떠오르며 나타납니다. 같은 화면 안의 필터 변경(?type=)에는 움직이지 않습니다. */}
           <div key={location.pathname} className={s.pageIn}>
-            <Outlet />
+            <Outlet context={answers} />
           </div>
         </main>
       </div>
+      <ReplaceDialog />
     </>
   )
 }

@@ -149,7 +149,11 @@ function Model({ model }: { model: AiModel }) {
   if (state === 'ready' && !onGpu) {
     if (!model.setting) why = t('ai.cpuOnly')
     else if (choice === 'cpu') why = t('ai.choseCpu')
+    else if (model.id === 'cutout' && runtime?.reason === 'gpu_failed')
+      why = t('ai.cutout.gpu_failed')
     else if (runtime?.reason) why = t(`ai.reason.${runtime.reason}`)
+  } else if (model.id === 'cutout' && (state === 'off' || state === 'idle')) {
+    why = t(`ai.cutout.${state}`)
   }
 
   return (

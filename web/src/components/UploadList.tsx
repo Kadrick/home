@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { formatBytes, typeFromMime } from '../lib/format'
 import { useUploadQueue } from '../upload-queue/context'
-import type { UploadItem } from '../upload-queue/queue'
+import { isActive, type UploadItem } from '../upload-queue/queue'
 import { TypeIcon } from './Icon'
 import { translate, useT } from '../i18n'
 import s from './UploadList.module.css'
@@ -15,11 +15,25 @@ function percent(item: UploadItem) {
 
 function statusText(item: UploadItem) {
   switch (item.status) {
+    case 'checking':
+      return translate('upload.checking')
+    case 'asking':
+      return translate('upload.asking')
+    case 'skipped':
+      return translate('upload.skipped')
     case 'queued':
       return translate('upload.queued')
     case 'uploading':
       return translate('upload.uploading', { pct: percent(item) })
     case 'done':
+      switch (item.replaced?.result) {
+        case 'replaced':
+          return translate(item.replaced.unpublished ? 'upload.replacedPrivate' : 'upload.replaced')
+        case 'identical':
+          return translate('upload.identical')
+        case 'kept':
+          return translate('upload.keptBoth')
+      }
       return translate('upload.done')
     case 'canceled':
       return translate('upload.canceled')
@@ -28,7 +42,7 @@ function statusText(item: UploadItem) {
   }
 }
 
-function LocalPreview({ item }: { item: UploadItem }) {
+export function LocalPreview({ item }: { item: UploadItem }) {
   const [failed, setFailed] = useState(false)
   if (item.previewUrl && !failed && item.file.type.startsWith('image/')) {
     return <img src={item.previewUrl} alt="" onError={() => setFailed(true)} />
@@ -79,7 +93,16 @@ export function UploadList({ items }: { items: UploadItem[] }) {
               </div>
             </div>
             <div className={s.actions}>
-              {(item.status === 'queued' || item.status === 'uploading') && (
+              {item.status === 'asking' && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => queue.askAgain(item.key)}
+                >
+                  {t('upload.choose')}
+                </button>
+              )}
+              {isActive(item) && (
                 <button
                   type="button"
                   className="btn btn-quiet btn-small"
@@ -88,7 +111,9 @@ export function UploadList({ items }: { items: UploadItem[] }) {
                   {t('common.cancel')}
                 </button>
               )}
-              {(item.status === 'failed' || item.status === 'canceled') && (
+              {(item.status === 'failed' ||
+                item.status === 'canceled' ||
+                item.status === 'skipped') && (
                 <button
                   type="button"
                   className="btn btn-small"

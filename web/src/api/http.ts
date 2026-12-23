@@ -19,6 +19,8 @@ import {
   type GalleryListParams,
   type GalleryPage,
   type MediaPage,
+  type ReplaceResult,
+  type Sameness,
   type PublicStatus,
   type SiteInfo,
   type AiStatus,
@@ -82,7 +84,15 @@ export function buildListQuery(params: ListParams): string {
   return s ? `?${s}` : ''
 }
 
-function upload(file: File, options: UploadOptions = {}): Promise<Media> {
+interface UploadBody {
+  items: Media[]
+  replace?: Omit<ReplaceResult, 'media'>
+}
+
+/** 이름이 같은 파일과 비교할 때 보내는 파일 앞부분의 크기. 서버의 media.CompareHead 와 같아야 합니다. */
+export const COMPARE_HEAD = 128 * 1024
+
+function sendFile(file: File, query: string, options: UploadOptions = {}): Promise<UploadBody> {
   const { onProgress, signal } = options
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -91,16 +101,16 @@ function upload(file: File, options: UploadOptions = {}): Promise<Media> {
     }
     // fetch 는 업로드 진행률을 주지 않아서 XHR 을 씁니다.
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${BASE}/media`)
+    xhr.open('POST', `${BASE}/media${query}`)
     xhr.responseType = 'json'
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(e.loaded, e.total)
     }
     xhr.onload = () => {
-      const body = xhr.response as ({ items?: Media[] } & ErrorBody) | null
+      const body = xhr.response as (Partial<UploadBody> & ErrorBody) | null
       if (xhr.status >= 200 && xhr.status < 300 && body?.items?.[0]) {
-        resolve(body.items[0])
+        resolve(body as UploadBody)
         return
       }
       const code = body?.error?.code ?? (xhr.status === 413 ? 'too_large' : 'http_error')
@@ -122,7 +132,36 @@ function upload(file: File, options: UploadOptions = {}): Promise<Media> {
 export const httpApi: MediaApi = {
   list: (params, signal) => request<MediaPage>(`/media${buildListQuery(params)}`, { signal }),
   get: (id, signal) => request<Media>(`/media/${encodeURIComponent(id)}`, { signal }),
-  upload,
+  upload: async (file, options) => (await sendFile(file, '', options)).items[0],
+  takenNames: async (names, signal) =>
+    (
+      await request<{ taken: string[] }>('/media/check-names', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ names }),
+        signal,
+      })
+    ).taken,
+  compareUpload: async (file, signal) => {
+    const q = new URLSearchParams({ name: file.name, size: String(file.size) })
+    const { media, kind, count } = await request<{
+      media: Media | null
+      kind: Sameness
+      count: number
+    }>(`/media/compare?${q}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file.slice(0, COMPARE_HEAD),
+      signal,
+    })
+    return media ? { media, kind, count } : null
+  },
+  replace: async (id, file, options) => {
+    const q = new URLSearchParams({ replace: id })
+    if (options?.different) q.set('different', '1')
+    const body = await sendFile(file, `?${q}`, options)
+    return { media: body.items[0], result: 'replaced', ...body.replace }
+  },
   remove: (id) => request<void>(`/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   autoAdjust: (id, signal) =>
     request<AutoAdjustResult>(`/media/${encodeURIComponent(id)}/auto-adjust`, { signal }),

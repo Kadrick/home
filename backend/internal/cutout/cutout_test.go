@@ -103,7 +103,7 @@ func TestRestartsAfterCrash(t *testing.T) {
 }
 
 func TestOff(t *testing.T) {
-	s, err := New("  ", slog.New(slog.DiscardHandler))
+	s, err := New("  ", "auto", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestOff(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Error(err)
 	}
-	if _, err := New(`"py`, nil); err == nil {
+	if _, err := New(`"py`, "auto", nil); err == nil {
 		t.Error("따옴표가 안 닫힌 명령은 오류여야 한다")
 	}
 }

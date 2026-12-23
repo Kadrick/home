@@ -79,13 +79,16 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | --- | --- | --- |
 | `GET` | `/api/health` | 상태 확인 |
 | `POST` | `/api/media` | 업로드 (multipart, 필드 이름 `files`, 여러 개 가능) → `201 {"items": Media[]}` |
+| `POST` | `/api/media?replace={id}[&different=1]` | 파일 하나를 올려 `{id}`를 대치 → `201 {"items": [Media], "replace": {"result", "unpublished"?}}` (아래 같은 이름 대치 참고) |
+| `POST` | `/api/media/check-names` | `{"names": [...]}` 중 보관함에 이미 있는 이름 → `{"taken": [...]}` (한 번에 1000개까지) |
+| `POST` | `/api/media/compare?name=&size=` | 올리기 전에 파일 앞부분(본문, 최대 128KB)을 이름이 같은 파일과 비교 → `{"media": Media\|null, "kind", "count"}` |
 | `GET` | `/api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=` | 최신순 목록 → `{"items": Media[], "nextCursor": string\|null}` |
 | `GET` | `/api/media/devices?type=` | 촬영 기기별 묶음 → `{"items": Device[]}` |
 | `GET` | `/api/media/dates?group=day\|month\|year&type=&device=&limit=&cursor=` | 날짜별 묶음 → `{"items": [{"date","count","coverId"}], "nextCursor"}` |
 | `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
 | `GET` | `/api/media/{id}` | 미디어 정보 |
 | `GET` | `/api/media/{id}/content` | 원본 파일. Range 지원(영상 탐색), `?download=1`이면 다운로드 |
-| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움) |
+| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움). 내용이 똑같은 사진이 남아 있으면 편집본 연결과 배운 보정값은 그 사진으로 옮김 |
 | `GET` | `/api/media/{id}/thumb.jpg` | 썸네일 (긴 변 640px). 처음 요청할 때 만들고 저장. 못 만드는 형식은 `404 no_preview` |
 | `GET` | `/api/media/{id}/display.jpg` | 크게 보기용 (긴 변 2048px) |
 | `GET` | `/api/media/{id}/public` | 공개 여부 → `{"public": bool, "item"?: GalleryItem}` |
@@ -129,6 +132,22 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `takenAt`: 카메라에 설정된 현지 시각. 카메라가 시간대를 기록했으면 `+09:00` 같은 시간대가 붙고, 아니면 시간대 없이 옵니다.
 - `orientation`: EXIF 회전 값(1~8). 6, 8이면 세로 사진입니다.
 - `width`·`height`: 파일의 실제 픽셀 크기(방향을 바로잡기 전). JPEG·PNG·GIF·WebP 는 파일 머리에서 읽고(편집본은 EXIF 크기 값이 원본 그대로라 믿지 않음), 그 밖의 형식(HEIC·RAW)은 EXIF 값입니다. 추출 규칙이 바뀐 2판(`meta_version` 2)이라 서버를 켜면 예전 파일도 다시 읽습니다.
+
+### 같은 이름 대치
+
+카메라 파일 이름은 번호가 한 바퀴 돌면 다시 나오므로, 이름이 같아도 같은 사진인지 따로 봅니다. 한글 이름은 합쳐 쓴 것과 풀어 쓴 것(macOS)을 같은 이름으로 봅니다.
+
+| `kind` | 뜻 | 대치하면 |
+| --- | --- | --- |
+| `same` | 내용이 같은 파일 | 있던 것을 그대로 둠 (`result: "identical"`) |
+| `sameShot` | 촬영 시각과 기기가 같은 사진 | 캡션·모델·태그, 공개, 편집본 연결을 새 파일로 옮김. 자동 보정이 배우던 보정값은 두 사진의 색도 거의 같을 때만 옮김 |
+| `unknown` | 촬영 정보가 없어 모름 | 캡션·모델·태그만 옮기고 비공개로 바꿈 |
+| `different` | 촬영 시각이나 기기가 다른 사진 | `different=1`일 때만 옛 사진을 지우고, 아무것도 옮기지 않음. 없으면 둘 다 둠 (`result: "kept"`) |
+
+- 대치한 미디어는 `id`와 업로드 시각이 새로 정해집니다. 새 파일을 다 저장한 뒤에 옛 파일을 지우므로, 올리다 끊겨도 옛 파일은 남습니다.
+- 이어받지 못하는 편집본과 보정값은, 옛 사진과 내용이 똑같은 사진이 보관함에 또 있으면 그 사진으로 옮깁니다.
+- `unpublished: true`면 공개 중이던 사진이 비공개로 바뀐 것입니다.
+- 웹은 올리기 전에 `check-names`와 `compare`로 확인해 대치·둘 다 두기·건너뛰기를 묻습니다. 최종 판단은 파일 전체를 받은 서버가 다시 합니다.
 
 ### 사진 정리 (목록 옵션과 묶음)
 
@@ -207,7 +226,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - `mask`는 사본의 편집 기록에 남기지 않습니다(목록을 읽을 때마다 딸려 오는 수백 KB를 피하려고). 세 값은 남습니다.
   - 계산식은 `internal/imageedit/background.go`와 `web/src/lib/edit/background.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/background.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-background`로 다시 만드세요.
 - `GET /api/media/{id}/subject.png`: 사진에서 인물이 흰색인 흑백 PNG를 만듭니다. 웹이 `background.mask`를 만들 때 씁니다. 설치하지 않았으면 `409 cutout_off`, 너무 오래 걸리면 `504 cutout_timeout`, 실패하면 `502 cutout_failed` 입니다.
-  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다.
+  - `home cutout install`이 `tools/cutout/`(Python + onnxruntime)을 설치하고 `CUTOUT_COMMAND`를 채웁니다. Windows 는 DirectML 로 그래픽카드를 쓰고, 못 쓰면 CPU 로 돕니다. `CUTOUT_DEVICE=cpu`면 늘 CPU 입니다 (웹 서버 화면의 "연산 장치"에서도 고름).
   - 모델은 첫 사진 때 메모리에 올리고, 5분 쉬면 내려서 그래픽 메모리를 비웁니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
@@ -240,9 +259,9 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 고르는 사진: 촬영순 최근 300장 중 아직 편집하지도 정답을 받지도 않은 JPEG·PNG·WebP 원본에서 고르게 띄엄띄엄 (한 행사에 몰리지 않게).
 - Claude 에게는 공개 갤러리와 같은 EXIF(위치 등)를 지운 파생본(긴 변 2048px)과 자동 레벨 값, 슬라이더 식, 내 취향(`AUTOADJUST_TEACHER_STYLE`)을 보내고, 구조화된 JSON(기본 보정 4개 값 + 전문 보정 `grade` + 한 줄 이유)을 받습니다. 모델은 `AUTOADJUST_TEACHER_MODEL`(기본 `claude-opus-5-5`), 거절되면 서버 쪽 대체 모델로 다시 처리합니다.
 - 정답은 `DATA_DIR/autoadjust/seeds.json`에 남습니다. `GET /api/auto-adjust/seeds`로 보고(`sourceId`, `name`, `adjust`, `grade`, `baseline`, `reason`, `origin`), 마음에 안 들면 `DELETE /api/auto-adjust/seeds/{id}`로 지웁니다(다음 학습부터 빠짐). 같은 사진을 내가 편집하면 내 편집이 이깁니다.
-- 보정값 파일(JSON): `GET /api/auto-adjust/answers`는 내가 저장한 편집(사진마다 가장 최근 것)과 처음 정답의 보정값을 모두 내려주고, `POST /api/auto-adjust/answers`는 그 파일을 처음 정답으로 가져옵니다(최대 5000장). 웹에서는 서버 화면 → 자동 보정의 "보정값 내보내기"·"보정값 가져오기"이고, 편집 화면에서는 사진 한 장의 값을 같은 형식으로 저장하고 불러옵니다. 모양은 `{"items":[{"mediaId","name","sha256","look","adjust","grade","background","reason","origin"}]}`입니다. Claude 와의 대화에 사진을 올려 받은 값도 이렇게 넣을 수 있습니다(`AUTOADJUST_TEACHER` 없이도 됨).
+- 보정값 파일(JSON): `GET /api/auto-adjust/answers`는 내가 저장한 편집(사진마다 가장 최근 것)과 처음 정답의 보정값을 모두 내려주고, `POST /api/auto-adjust/answers`는 그 파일을 처음 정답으로 가져옵니다(최대 5000장). 웹에서는 올리기 화면의 "보정값 올리기"(사진과 함께 놓으면 사진을 다 올린 뒤에 넣음)나 서버 화면 → 자동 보정의 "보정값 내보내기"·"보정값 가져오기"이고, 편집 화면에서는 사진 한 장의 값을 같은 형식으로 저장하고 불러옵니다. 모양은 `{"items":[{"mediaId","name","sha256","look","adjust","grade","background","reason","origin"}]}`입니다. Claude 와의 대화에 사진을 올려 받은 값도 이렇게 넣을 수 있습니다(`AUTOADJUST_TEACHER` 없이도 됨).
 - 가져올 때 서버에 있는 같은 사진을 사진 id → 파일 내용(`sha256`) → 이름과 생김새 → 생김새(`look`: 8×8칸 평균 RGB, base64) 순으로 찾습니다. 사진을 먼저 올려 두어야 하고, 못 찾은 것은 응답의 `missing`에 이름이 나옵니다.
-- 학습기가 꺼져 있으면 `409 autoadjust_builtin`, Claude 가 꺼져 있으면 `409 no_teacher`, 이미 도는 중이면 `409 bootstrapping`, 고를 사진이 없으면 `409 no_candidates`.
+- 학습기가 꺼져 있으면 `409 autoadjust_builtin`(보정값 가져오기는 저장만 해 두고 설치한 뒤에 배움), Claude 가 꺼져 있으면 `409 no_teacher`, 이미 도는 중이면 `409 bootstrapping`, 고를 사진이 없으면 `409 no_candidates`.
 ### 무작위 추천 (벽걸이 디스플레이 등)
 
 - `type` 기본값은 `image`. 이미지는 브라우저가 바로 띄울 수 있는 형식(JPEG, PNG, WebP, GIF, AVIF, BMP)만 고르고 RAW, HEIC, SVG는 뺍니다. `device`(영문·숫자·`.`·`_`·`-`, 64자 이하)를 주면 그 기기에 최근 보낸 20개는 다시 주지 않고,
@@ -268,7 +287,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
+| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·idle·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
 | POST | `/api/ai/gpu` | `home autotag install`로 설치한 태깅 AI를 GPU용으로 바꾸기 → `202`. 시험까지 성공하면 설정을 바꾸고 서버가 다시 시작됨. `409`: `no_gpu`, `autotag_not_installed`, `disk_space`, `gpu_setup_running` |
 | GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
 | POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |

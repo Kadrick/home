@@ -243,6 +243,10 @@ func (s *Service) Forget(id string) error {
 // Publish 는 사진을 공개 목록에 넣는다. 파생본을 이때 만들어 두므로,
 // 공개 서버에 들어온 요청이 무거운 변환을 일으키지 않는다. 이미 공개된 사진이면 그대로 둔다.
 func (s *Service) Publish(ctx context.Context, id string) (Item, error) {
+	return s.publishAt(ctx, id, s.now())
+}
+
+func (s *Service) publishAt(ctx context.Context, id string, at time.Time) (Item, error) {
 	m, err := s.getMedia(ctx, id)
 	if err != nil {
 		return Item{}, err
@@ -256,7 +260,7 @@ func (s *Service) Publish(ctx context.Context, id string) (Item, error) {
 	}
 	err = s.q.PublishMedia(ctx, dbq.PublishMediaParams{
 		MediaID:     m.ID,
-		PublishedAt: s.now().UTC().Format(time.RFC3339Nano),
+		PublishedAt: at.UTC().Format(time.RFC3339Nano),
 		Width:       int64(d.w),
 		Height:      int64(d.h),
 	})
@@ -264,6 +268,24 @@ func (s *Service) Publish(ctx context.Context, id string) (Item, error) {
 		return Item{}, err
 	}
 	return s.Get(ctx, m.ID)
+}
+
+// CopyPublic 은 oldID 가 공개된 사진이면 그 자리를 대신할 newID 도 같은 공개 시각으로 공개한다
+// (사진을 대치할 때, 옛 사진을 지우기 전에). 새 파일로 파생본을 만들 수 없으면 ErrNoPreview.
+func (s *Service) CopyPublic(ctx context.Context, oldID, newID string) error {
+	old, err := s.q.GetPublicMedia(ctx, oldID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	at, err := time.Parse(time.RFC3339Nano, old.PublishedAt)
+	if err != nil {
+		return fmt.Errorf("public_media %s: bad published_at: %w", oldID, err)
+	}
+	_, err = s.publishAt(ctx, newID, at)
+	return err
 }
 
 // Unpublish 는 사진을 공개 목록에서 뺀다. 공개되지 않은 사진이어도 오류가 아니다.

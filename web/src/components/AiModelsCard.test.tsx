@@ -99,6 +99,27 @@ describe('AI 모델 카드', () => {
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('인물 찾기는 아직 안 썼으면 대기 중이고, DirectML로 돌면 GPU로 보여준다', async () => {
+    const cutout = (x: Partial<AiModel>) => ({
+      ...tagging({ setting: 'CUTOUT_DEVICE' }),
+      id: 'cutout' as const,
+      ...x,
+    })
+    const card = await show({
+      models: [
+        cutout({ state: 'off' }),
+        cutout({ state: 'idle' }),
+        cutout({ runtime: { device: 'dml', model: 'birefnet' } }),
+        cutout({ runtime: { device: 'cpu', reason: 'gpu_failed' } }),
+      ],
+    }).card
+    const [off, idle, gpu, failed] = within(card).getAllByRole('listitem')
+    expect(off).toHaveTextContent('home cutout install')
+    expect(idle).toHaveTextContent('인물 찾기대기 중')
+    expect(gpu).toHaveTextContent('인물 찾기GPUbirefnet')
+    expect(failed).toHaveTextContent('5분 넘게 쉬었다가')
+  })
+
   it('예전 서버에는 카드가 없고, 장치는 설정에서 고른다', async () => {
     vi.spyOn(api, 'aiStatus').mockRejectedValue(new ApiError(404, 'not_found', 'x'))
     const user = userEvent.setup()
@@ -106,10 +127,14 @@ describe('AI 모델 카드', () => {
     const form = await screen.findByRole('form', { name: '설정' })
     expect(screen.queryByRole('region', { name: 'AI 모델' })).not.toBeInTheDocument()
     const save = vi.spyOn(api, 'saveServerSettings')
-    await user.click(within(form).getByRole('radio', { name: 'GPU' }))
+    await user.click(
+      within(within(form).getByRole('group', { name: '인물 찾기' })).getByRole('radio', {
+        name: 'GPU',
+      }),
+    )
     await user.click(within(form).getByRole('button', { name: '저장하고 다시 시작' }))
     const dialog = await screen.findByRole('alertdialog')
     await user.click(within(dialog).getByRole('button', { name: '저장하고 다시 시작' }))
-    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ AUTOTAG_DEVICE: 'gpu' }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ CUTOUT_DEVICE: 'gpu' }))
   })
 })

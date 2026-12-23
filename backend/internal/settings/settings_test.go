@@ -115,6 +115,7 @@ func TestSaveRejectsBadValues(t *testing.T) {
 		{"MAX_UPLOAD_MB", "10\nMEDIA_DIR=/x", "invalid_setting"},
 		{"AUTOTAG_MIN_CONFIDENCE", "1.5", "invalid_setting"},
 		{"AUTOTAG_MIN_CONFIDENCE", "NaN", "invalid_setting"},
+		{"CUTOUT_DEVICE", "tpu", "invalid_setting"},
 		{"AUTOADJUST_PRIOR", "x", "invalid_setting"},
 		{"AUTOTAG_ANALYZERS", "builtin,builtin", "invalid_setting"},
 		{"AUTOTAG_ANALYZERS", "builtin,claude", NeedsAPIKey},

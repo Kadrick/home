@@ -98,6 +98,16 @@ func lookDistance(a, b []byte) float64 {
 	return sum / lookSize
 }
 
+// SameLook 은 두 사진의 색까지 거의 같은지 알려준다. 비교할 수 없으면 false 다.
+func (s *Service) SameLook(ctx context.Context, a, b media.Media) bool {
+	la, err := s.photoLook(ctx, a)
+	if err != nil {
+		return false
+	}
+	lb, err := s.photoLook(ctx, b)
+	return err == nil && lookDistance(la, lb) <= lookLimit
+}
+
 // SetPreviews 는 정답을 가져올 때 생김새를 비교할 썸네일을 어디서 얻을지 정한다.
 func (s *Service) SetPreviews(p Previewer) { s.previews = p }
 
@@ -125,10 +135,8 @@ func (s *Service) Export(ctx context.Context) ([]Answer, error) {
 }
 
 // Import 는 밖에서 정한 정답을 서버의 사진과 짝지어 처음 정답으로 저장하고, 뒤에서 다시 학습한다.
+// 학습기를 아직 설치하지 않았으면 저장만 한다. 설치하고 서버를 켜면 Start 가 배운다.
 func (s *Service) Import(ctx context.Context, answers []Answer) (ImportResult, error) {
-	if s.cmd == nil {
-		return ImportResult{}, ErrBuiltin
-	}
 	if len(answers) == 0 || len(answers) > MaxAnswers {
 		return ImportResult{}, fmt.Errorf("%w: 정답은 1 ~ %d 장이어야 합니다", ErrBadAnswers, MaxAnswers)
 	}
@@ -164,7 +172,9 @@ func (s *Service) Import(ctx context.Context, answers []Answer) (ImportResult, e
 	if err := s.addSeeds(add...); err != nil {
 		return ImportResult{}, err
 	}
-	go s.trainInBackground("answers imported")
+	if s.cmd != nil {
+		go s.trainInBackground("answers imported")
+	}
 	return res, nil
 }
 

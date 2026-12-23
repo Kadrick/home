@@ -77,6 +77,7 @@ func New(opt Options) http.Handler {
 	}
 	if s.autoadj == nil {
 		s.autoadj = autoadjust.New(autoadjust.Config{Mode: "builtin"}, opt.Media, "", opt.Logger)
+		s.autoadj.SetPreviews(opt.Gallery)
 	}
 
 	r := chi.NewRouter()
@@ -94,6 +95,8 @@ func New(opt Options) http.Handler {
 			r.Get("/dates", s.listDates)
 			r.Get("/on-this-day", s.onThisDay)
 			r.Post("/", s.uploadMedia)
+			r.Post("/check-names", s.checkNames)
+			r.Post("/compare", s.compareUpload)
 			r.Get("/{id}", s.getMedia)
 			r.Delete("/{id}", s.deleteMedia)
 			r.Get("/{id}/content", s.mediaContent)

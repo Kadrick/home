@@ -4,6 +4,7 @@ import { api, ApiError, type ServerBuild, type UpdateStatus } from '../api'
 import { useLang, useT } from '../i18n'
 import { reloadPage } from '../lib/reload'
 import { useUploads } from '../upload-queue/context'
+import { isActive } from '../upload-queue/queue'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import s from './UpdateCard.module.css'
 
@@ -24,7 +25,7 @@ export function UpdateCard() {
   // 업데이트를 지켜보는 동안, 다시 시작하기 전 서버의 startedAt
   const [watching, setWatching] = useState<string | null>(null)
   const [slow, setSlow] = useState(false)
-  const uploading = useUploads().some((u) => u.status === 'queued' || u.status === 'uploading')
+  const uploading = useUploads().some(isActive)
 
   const query = useQuery({
     queryKey: KEY,

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/cutout"
 	cutouttool "github.com/Kadrick/home/backend/tools/cutout"
@@ -100,7 +101,7 @@ func checkCutout(args []string) (cutout.Runtime, error) {
 	if err != nil {
 		return cutout.Runtime{}, err
 	}
-	c, err := cutout.New(joinCommand(args), slog.New(slog.DiscardHandler))
+	c, err := cutout.New(joinCommand(args), aidevice.Auto, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return cutout.Runtime{}, err
 	}
