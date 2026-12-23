@@ -368,6 +368,10 @@ export const ko = {
     '색을 바꿔서 저장한 편집을 정답으로 써요. 지금까지 모은 편집은 {n}장이고, 새 편집이 쌓이면 저절로 배워요.',
   'adjust.needMore': '편집 {n}장부터 배운 값을 써요. 그 전에는 분석한 값과 기본 성향을 써요.',
   'adjust.learned': '{when}에 편집 {n}장으로 배웠어요.',
+  'adjust.people': '인물',
+  'adjust.subject': '{name} {n}장',
+  'adjust.subjects':
+    '사진 종류마다 따로 배워요: {list}. 3장이 안 되는 종류에는 배운 값을 쓰지 않고 분석한 값만 써요.',
   'adjust.metrics':
     '처음 보는 사진으로 시험하니 내가 고른 슬라이더 값과의 차이가 평균 {before}에서 {after}로 바뀌었어요. 작을수록 내 편집에 가까워요.',
   'adjust.tags': '사진에 붙은 태그도 함께 보고 맞춰요: {tags}.',

@@ -65,6 +65,11 @@ describe('자동 보정 카드', () => {
     expect(await show({ available: 12, tags }).card).toHaveTextContent('맞춰요: 코스프레, 하루.')
   })
 
+  it('어떤 종류의 사진을 배웠는지 보여준다', async () => {
+    const card = await show({ available: 15, subjects: { people: 13, landscape: 2 } }).card
+    expect(card).toHaveTextContent('따로 배워요: 인물 13장, 풍경 2장.')
+  })
+
   it('태그가 도움이 안 되면 색만 본다고 알려준다', async () => {
     expect(await show({ available: 12, tags: [] }).card).toHaveTextContent('지금은 색만 보고')
   })

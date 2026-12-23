@@ -118,6 +118,26 @@ class ModelTest(unittest.TestCase):
         m.save(path)
         self.assertEqual(model.Model.load(path, None).suggest(skin, {})[1]["exposure"], 0.0)
 
+    def test_subject(self):
+        for tags, want in [
+            ([], None),
+            (["category:night", "general:x"], None),
+            (["category:landscape", "category:portrait"], "people"),
+            (["person:하루"], "people"),
+            (["character:A:B"], "people"),
+            (["category:cityscape"], "landscape"),
+        ]:
+            self.assertEqual(model.subject(tags), want, tags)
+
+    def test_old_untagged_edits_still_count(self):
+        X, Y = dataset(self.tmp, 12, dark_lover)
+        # 태그 없는 편집뿐이면 주제를 가리지 않는다
+        self.assertEqual(model.Model().learn(X, Y, [[]] * 12).pick(["category:food"]).n, 12)
+        # 일부만 태그가 있으면 모르는 편집도 함께 배운다
+        m = model.Model().learn(X, Y, [["category:portrait"]] * 4 + [[]] * 8)
+        self.assertEqual(m.pick(["category:portrait"]).n, 12)
+        self.assertEqual(m.pick(["category:food"]).n, 0)
+
     def test_unknown_prior(self):
         with self.assertRaises(ValueError):
             model.Model(prior="nope")

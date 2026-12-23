@@ -9,7 +9,9 @@
      →  {"id":2,"samples":41,"skipped":1,"method":"personal-v1","metrics":{"baselineMae":0.08,"modelMae":0.05,"folds":5}}
   상태:  {"id":3,"op":"status"}
      →  {"id":3,"samples":41,"method":"personal-v1","trainedAt":"...","metrics":{...}}
-     (학습·상태의 "tags" 는 모델이 실제로 쓰는 태그. 색만 보는 것보다 나을 때만 있다)
+     (학습·상태의 "tags" 는 모델이 실제로 쓰는 태그. 색만 보는 것보다 나을 때만 있다.
+      "subjects" 는 주제마다 배운 편집 수 {"people":13}. 추천의 samples 는 그 사진의 주제에서 배운 수다.
+      "tagsKey" 는 학습 때 서버가 보낸 값 그대로. 서버가 태그가 바뀌었는지 알아보는 데 쓴다)
   실패:  {"id":N,"error":"..."}
 
 baseline 은 서버의 기본 자동 보정(auto-levels-v1) 값, target 은 사용자가 저장한 최종 슬라이더 값이다.
@@ -45,15 +47,17 @@ class Engine:
         if op == "suggest":
             baseline = req.get("baseline") or {}
             feat = features.from_file(req["image"], baseline)
-            adjust, extra = self.model.suggest(feat, baseline, req.get("tags") or [])
-            return {"adjust": adjust, "extra": extra, "method": self.model.method(), "samples": self.model.n}
+            tags = req.get("tags") or []
+            adjust, extra = self.model.suggest(feat, baseline, tags)
+            used = self.model.pick(tags)
+            return {"adjust": adjust, "extra": extra, "method": used.method(), "samples": used.n}
         if op == "train":
-            return self.train(req.get("samples") or [])
+            return self.train(req.get("samples") or [], req.get("tagsKey") or "")
         if op == "status":
             return self.status()
         raise ValueError(f"unknown op {op!r}")
 
-    def train(self, samples: list[dict]) -> dict:
+    def train(self, samples: list[dict], tags_key: str = "") -> dict:
         X, Y, extra, tags, skipped = [], [], [], [], 0
         for s in samples:
             try:
@@ -70,6 +74,7 @@ class Engine:
         E = np.array([[float(e.get(k, 0.0)) for k in names] for e in extra]).reshape(len(Y), len(names))
         Ya = np.hstack([np.array(Y).reshape(len(Y), len(color.KEYS)), E])
         m = Model(self.prior, names).learn(Xa, Ya, tags)
+        m.tags_key = tags_key
         m.save(self.path)
         self.model = m
         out = self.status()
@@ -78,7 +83,15 @@ class Engine:
 
     def status(self) -> dict:
         m = self.model
-        return {"samples": m.n, "method": m.method(), "trainedAt": m.trained_at, "metrics": m.metrics, "tags": m.tags}
+        return {
+            "samples": m.n,
+            "method": m.method(),
+            "trainedAt": m.trained_at,
+            "metrics": m.metrics,
+            "tags": m.tags,
+            "subjects": m.subjects,
+            "tagsKey": m.tags_key,
+        }
 
 
 def serve(engine: Engine, stdin=sys.stdin, stdout=sys.stdout) -> None:

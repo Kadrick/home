@@ -330,6 +330,8 @@ export interface AutoAdjustStatus {
   metrics?: { folds: number; baselineMae: number; modelMae: number; colorMae?: number }
   /** 모델이 함께 쓰는 태그. 색만 볼 때보다 정확해질 때만 있습니다 (예전 서버에는 없음) */
   tags?: { kind: TagKind | 'person'; name: string }[]
+  /** 사진 주제(people, landscape 등)마다 배운 편집 수. 배우지 않은 주제에는 자동 레벨만 씁니다 */
+  subjects?: Record<string, number>
   /** 처음 정답을 만들어 줄 모델. 없으면 꺼짐 */
   teacher?: string
   bootstrap?: AutoAdjustBootstrap
