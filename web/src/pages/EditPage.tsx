@@ -9,6 +9,7 @@ import {
   type EditCrop,
   type EditFormat,
   type EditFrame,
+  type EditGrade,
   type EditRecipe,
   type FrameAlign,
   type FrameBackground,
@@ -17,6 +18,7 @@ import {
   type Media,
 } from '../api'
 import { AutoAdjustStarter } from '../components/AutoAdjustStarter'
+import { ColorTools } from '../components/edit/ColorTools'
 import { CropOverlay } from '../components/CropOverlay'
 import {
   ChevronLeftIcon,
@@ -31,7 +33,7 @@ import {
   SlidersIcon,
   WandIcon,
 } from '../components/Icon'
-import { isZeroAdjust, svgMatrixValues, ZERO_ADJUST } from '../lib/edit/colorMatrix'
+import { applyToPixels, isZeroAdjust, svgMatrixValues, ZERO_ADJUST } from '../lib/edit/colorMatrix'
 import {
   fitAspect,
   flipCropH,
@@ -42,6 +44,8 @@ import {
   toRecipe,
 } from '../lib/edit/geometry'
 import { isEditable } from '../lib/edit/editable'
+import { cleanGrade, gradePixels, histogram } from '../lib/edit/grade'
+import { GradePreview } from '../lib/edit/gradePreview'
 import {
   clampFrameInput,
   DEFAULT_FRAME_FONT,
@@ -78,12 +82,7 @@ import { mediaHref } from '../lib/links'
 import s from './EditPage.module.css'
 import p from './Page.module.css'
 
-const SLIDERS: Array<{ key: keyof EditAdjust; label: string; minus: string; plus: string }> = [
-  { key: 'brightness', label: '밝기', minus: '어둡게', plus: '밝게' },
-  { key: 'contrast', label: '대비', minus: '부드럽게', plus: '선명하게' },
-  { key: 'saturation', label: '채도', minus: '흐리게', plus: '진하게' },
-  { key: 'warmth', label: '색온도', minus: '차갑게', plus: '따뜻하게' },
-]
+const ADJUST_KEYS = ['brightness', 'contrast', 'saturation', 'warmth'] as const
 
 const FRAME_BACKGROUNDS: Array<[FrameBackground, string]> = [
   ['none', '없음'],
@@ -117,9 +116,11 @@ type ToolTab = 'color' | 'crop' | 'frame' | 'export'
 
 /** 미리보기 캔버스의 긴 변 (화면 밀도를 고려해 넉넉히) */
 const PREVIEW_MAX = 2048
+/** 히스토그램을 셀 작은 사진의 긴 변 */
+const HISTOGRAM_MAX = 384
 
 function sameAdjust(a: EditAdjust, b: EditAdjust) {
-  return SLIDERS.every(({ key }) => Math.abs(a[key] - b[key]) < 1e-9)
+  return ADJUST_KEYS.every((key) => Math.abs(a[key] - b[key]) < 1e-9)
 }
 
 export function EditPage() {
@@ -192,6 +193,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [format, setFormat] = useState<EditFormat>(() => defaultFormat(media.mimeType))
   const [quality, setQuality] = useState(() => DEFAULT_QUALITY[defaultFormat(media.mimeType)])
   const [adjust, setAdjust] = useState<EditAdjust>(ZERO_ADJUST)
+  const [grade, setGrade] = useState<EditGrade>({})
   const [autoValues, setAutoValues] = useState<EditAdjust | null>(null)
   const [comparing, setComparing] = useState(false)
   const frameDefaults = useMemo(() => defaultFrameText(media), [media])
@@ -305,6 +307,26 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     return portrait && w !== h ? `${h}:${w}` : key
   }
 
+  // 전문 보정이 없으면 canvas 에 바로 그리고(색은 SVG 필터), 있으면 픽셀을 계산해서 그립니다.
+  // 자르는 중에는 사진 전체가 보이므로, 자른 사진 기준인 비네트는 빼고 보여 줍니다.
+  const shownGrade = useMemo(
+    () => cleanGrade(cropping ? { ...grade, vignette: 0 } : grade),
+    [grade, cropping],
+  )
+  const graded = shownGrade !== null
+  const preview = useRef<GradePreview | null>(null)
+  useEffect(
+    () => () => {
+      preview.current?.close()
+      preview.current = null
+    },
+    [],
+  )
+  const shownGradeRef = useRef(shownGrade)
+  useEffect(() => {
+    shownGradeRef.current = shownGrade
+  }, [shownGrade])
+
   useEffect(() => {
     if (!img || !canvas.current) return
     drawEdited(canvas.current, img, {
@@ -313,7 +335,35 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       crop: cropping ? null : crop,
       maxSize: PREVIEW_MAX,
     })
-  }, [img, rotate, flipH, crop, cropping, comparing, frameOn])
+    if (!graded) {
+      preview.current?.stop()
+      return
+    }
+    preview.current ??= new GradePreview(() => canvas.current)
+    if (preview.current.setSource(canvas.current) && shownGradeRef.current) {
+      preview.current.render(shownGradeRef.current)
+    }
+  }, [img, rotate, flipH, crop, cropping, comparing, frameOn, graded])
+
+  // 슬라이더를 움직일 때는 사진을 다시 그리지 않고 보정만 다시 계산합니다.
+  useEffect(() => {
+    if (shownGrade) preview.current?.render(shownGrade)
+  }, [shownGrade])
+
+  // 히스토그램: 자른 사진을 작게 줄여 저장할 때와 같은 보정을 적용한 뒤 셉니다.
+  const sample = useMemo(() => {
+    if (!img || cropping) return null
+    const small = document.createElement('canvas')
+    if (!drawEdited(small, img, { rotate, flipH, crop, maxSize: HISTOGRAM_MAX })) return null
+    return small.getContext('2d')?.getImageData(0, 0, small.width, small.height) ?? null
+  }, [img, rotate, flipH, crop, cropping])
+  const levels = useMemo(() => {
+    if (!sample) return null
+    const data = sample.data.slice()
+    if (shownGrade) gradePixels(data, sample.width, sample.height, shownGrade)
+    if (!isZeroAdjust(adjust)) applyToPixels(data, adjust)
+    return histogram(data)
+  }, [sample, shownGrade, adjust])
 
   const frameKey = frame ? JSON.stringify(frame) : ''
   useEffect(() => {
@@ -358,12 +408,22 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     }
   }
 
-  const recipe: EditRecipe = toRecipe({ rotate, flipH, crop, adjust, frame, resize, output })
+  const recipe: EditRecipe = toRecipe({
+    rotate,
+    flipH,
+    crop,
+    adjust,
+    grade,
+    frame,
+    resize,
+    output,
+  })
   const changed =
     recipe.rotate !== 0 ||
     recipe.flipH ||
     recipe.crop !== null ||
     !isZeroAdjust(recipe.adjust) ||
+    recipe.grade != null ||
     recipe.frame !== null ||
     recipe.resize != null ||
     recipe.output != null
@@ -433,6 +493,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setLongText('')
     chooseFormat(defaultFormat(media.mimeType))
     setAdjust(ZERO_ADJUST)
+    setGrade({})
     setAutoValues(null)
     setFrameBackground('none')
     setFramePosition('none')
@@ -442,10 +503,6 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setFrameFont(DEFAULT_FRAME_FONT)
     setFrameScale(1)
     setComparing(false)
-  }
-
-  const setSlider = (key: keyof EditAdjust, value: number) => {
-    setAdjust((a) => ({ ...a, [key]: value / 100 }))
   }
 
   const busy = save.isPending
@@ -468,7 +525,11 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       </svg>
 
       <div className={s.layout}>
-        <div ref={stage} className={s.stage}>
+        <div
+          ref={stage}
+          className={s.stage}
+          data-pinned={(tab === 'color' && !comparing) || undefined}
+        >
           {loadFailed ? (
             <p className={s.stageMessage}>사진을 불러오지 못했어요.</p>
           ) : !img ? (
@@ -597,33 +658,17 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               </section>
 
               <section className={s.group} aria-labelledby="edit-adjust">
-                <h2 id="edit-adjust" className={s.groupTitle}>
-                  <SlidersIcon size={16} />
+                <h2 id="edit-adjust" className="visually-hidden">
                   조정
                 </h2>
-                {SLIDERS.map(({ key, label, minus, plus }) => {
-                  const v = Math.round(adjust[key] * 100)
-                  return (
-                    <label key={key} className={s.slider}>
-                      <span className={s.sliderHead}>
-                        <span>{label}</span>
-                        <output className={s.sliderValue}>{v > 0 ? `+${v}` : v}</output>
-                      </span>
-                      <input
-                        type="range"
-                        min={-100}
-                        max={100}
-                        step={1}
-                        value={v}
-                        aria-label={label}
-                        disabled={busy}
-                        aria-valuetext={`${label} ${v === 0 ? '그대로' : `${Math.abs(v)} ${v > 0 ? plus : minus}`}`}
-                        onChange={(e) => setSlider(key, Number(e.target.value))}
-                        onDoubleClick={() => setSlider(key, 0)}
-                      />
-                    </label>
-                  )
-                })}
+                <ColorTools
+                  adjust={adjust}
+                  onAdjust={(key, value) => setAdjust((a) => ({ ...a, [key]: value }))}
+                  grade={grade}
+                  onGrade={setGrade}
+                  histogram={levels}
+                  disabled={busy}
+                />
               </section>
             </Tabs.Content>
 
@@ -1075,7 +1120,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
             <div className={s.row}>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-small btn-primary"
                 disabled={!changed || busy || !img}
                 onClick={() => save.mutate()}
               >
@@ -1083,7 +1128,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               </button>
               <button
                 type="button"
-                className="btn"
+                className="btn btn-small"
                 aria-pressed={comparing}
                 disabled={!img || !changed}
                 onClick={() => {
@@ -1097,7 +1142,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               </button>
               <button
                 type="button"
-                className="btn btn-quiet"
+                className="btn btn-small btn-quiet"
                 disabled={!changed || busy}
                 onClick={reset}
               >

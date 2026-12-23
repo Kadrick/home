@@ -1,0 +1,314 @@
+.tools,
+.curve,
+.mixer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+.mixer {
+  gap: 0.6rem;
+}
+
+.note {
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+/* ---------- 한 줄 슬라이더 ---------- */
+.sliders {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sliders + .sliders {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr) 2.9rem;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.value {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+}
+
+.value[data-changed] {
+  color: var(--text);
+}
+
+.slider input {
+  --thumb: 0.95rem;
+
+  appearance: none;
+  width: 100%;
+  height: 2rem;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track, rgb(var(--ink-rgb) / 0.2));
+}
+
+.slider input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track, rgb(var(--ink-rgb) / 0.2));
+}
+
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((4px - var(--thumb)) / 2);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.35);
+}
+
+.slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.35);
+}
+
+.slider input:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: -4px;
+  border-radius: 0.4rem;
+}
+
+.slider input:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .slider,
+  .slider input {
+    min-height: 2.6rem;
+  }
+
+  .slider input {
+    --thumb: 1.5rem;
+  }
+}
+
+/* ---------- 히스토그램 ---------- */
+.histogram {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--room-deep);
+}
+
+.histogram svg {
+  display: block;
+  width: 100%;
+  height: 5rem;
+}
+
+.histShape {
+  mix-blend-mode: screen;
+}
+
+.histShape[data-channel='r'] {
+  fill: #c8463c;
+}
+
+.histShape[data-channel='g'] {
+  fill: #3f9a4c;
+}
+
+.histShape[data-channel='b'] {
+  fill: #3f6fd0;
+}
+
+.histShape[data-channel='luma'] {
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  mix-blend-mode: normal;
+}
+
+:global([data-theme='light']) .histShape:not([data-channel='luma']) {
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+
+.clipping {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.3rem 0.6rem;
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.clipping [data-on] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---------- 고르는 버튼 ---------- */
+.fill {
+  display: flex;
+  width: 100%;
+}
+
+.fill > label {
+  flex: 1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  min-height: 2.1rem;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--text);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--glow);
+  background: rgb(var(--glow-rgb) / 0.14);
+  color: var(--text);
+}
+
+/* ---------- 톤 곡선 ---------- */
+.curveBox {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--room-deep);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.curveGrid {
+  fill: none;
+  stroke: rgb(var(--ink-rgb) / 0.12);
+  stroke-width: 1;
+}
+
+.curveBox {
+  --curve: var(--text);
+}
+
+.curveBox[data-channel='r'] {
+  --curve: #ef6a5f;
+}
+
+.curveBox[data-channel='g'] {
+  --curve: #4fb35f;
+}
+
+.curveBox[data-channel='b'] {
+  --curve: #6a95f0;
+}
+
+.curveLine {
+  fill: none;
+  stroke: var(--curve);
+  stroke-width: 2;
+}
+
+.curvePoint {
+  fill: var(--room-deep);
+  stroke: var(--curve);
+  stroke-width: 2;
+  cursor: grab;
+}
+
+.curvePoint:hover,
+.curvePoint:focus-visible {
+  fill: var(--curve);
+  outline: none;
+}
+
+.curvePoint:focus-visible {
+  stroke: var(--glow);
+  stroke-width: 4;
+}
+
+/* ---------- 색상별 ---------- */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.swatch {
+  position: relative;
+  aspect-ratio: 1;
+  max-width: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--text);
+}
+
+/* 바꾼 색 표시: 아래 점 */
+.swatch[data-changed]::after {
+  content: '';
+  position: absolute;
+  bottom: -0.6rem;
+  left: 50%;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: var(--text);
+  translate: -50% 0;
+}
+
+.mixerName {
+  margin-top: 0.5rem;
+  font-weight: 700;
+}

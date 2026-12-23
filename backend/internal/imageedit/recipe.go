@@ -11,7 +11,7 @@ import (
 	"math"
 )
 
-// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임이다.
+// Recipe 는 편집 내용이다. 적용 순서는 EXIF 방향 바로잡기 → 회전 → 좌우 반전 → 자르기 → 크기 바꾸기 → 전문 보정 → 색 보정 → 프레임이다.
 type Recipe struct {
 	// Rotate 는 시계 방향 회전 각도(0, 90, 180, 270)다.
 	Rotate int `json:"rotate"`
@@ -21,6 +21,8 @@ type Recipe struct {
 	Crop *Crop `json:"crop,omitempty"`
 	// Adjust 는 색 보정 값이다.
 	Adjust Adjust `json:"adjust"`
+	// Grade 는 전문 보정(톤 영역·곡선·색상별·디테일) 값이다. nil 이면 쓰지 않는다.
+	Grade *Grade `json:"grade,omitempty"`
 	// Frame 은 맨 마지막에 두르는 EXIF 프레임이다. nil 이면 두르지 않는다.
 	Frame *Frame `json:"frame,omitempty"`
 	// Resize 는 자른 사진을 이 픽셀 크기로 바꾼다 (프레임은 그 바깥에 둘러진다). nil 이면 그대로다.
@@ -99,6 +101,11 @@ func (r Recipe) Validate() error {
 			return bad("adjust.%s 는 -1 ~ 1 이어야 합니다", name)
 		}
 	}
+	if r.Grade != nil {
+		if err := r.Grade.validate(); err != nil {
+			return err
+		}
+	}
 	if z := r.Resize; z != nil {
 		if z.Width < 1 || z.Height < 1 || z.Width > MaxSide || z.Height > MaxSide {
 			return bad("resize 는 1 ~ %d 픽셀이어야 합니다", MaxSide)
@@ -144,7 +151,7 @@ func (r Recipe) IsNoop() bool {
 	}
 	full := r.Crop == nil || (r.Crop.X <= cropEpsilon && r.Crop.Y <= cropEpsilon &&
 		r.Crop.Width >= 1-cropEpsilon && r.Crop.Height >= 1-cropEpsilon)
-	return r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Frame == nil
+	return r.Rotate == 0 && !r.FlipH && full && r.Adjust.IsZero() && r.Grade.IsZero() && r.Frame == nil
 }
 
 // ColorMatrix 는 sRGB 값(0~1)에 곱할 3x3 행렬과 더할 값이다.
