@@ -274,3 +274,26 @@ func TestAutoAdjustStatusBuiltin(t *testing.T) {
 		t.Fatalf("delete seed: %v %v", resp, err)
 	}
 }
+
+func TestRetouchEdit(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	src := decode[struct{ Items []mediaJSON }](t, s.upload(t, file{"face.jpg", testJPEG(t)})).Items[0]
+	stroke := `{"tool":"heal","points":[[0.5,0.5]],"radius":0.05,"strength":1,"offset":[0.2,0]}`
+	edit := func(retouch string) *http.Response {
+		return postJSON(t, s.URL+"/api/media/"+src.ID+"/edits", `{"rotate":0,"flipH":false,"adjust":{},"retouch":[`+retouch+`]}`)
+	}
+	// 획이 많아 본문이 커도(예전 한도 16KB) 저장된다.
+	for name, body := range map[string]string{"one": stroke, "many": strings.Repeat(stroke+",", 299) + stroke} {
+		resp := edit(body)
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("%s: status = %d", name, resp.StatusCode)
+		}
+		if ed := decode[editedJSON](t, resp); ed.SourceID != src.ID {
+			t.Errorf("%s: %+v", name, ed)
+		}
+	}
+	resp := edit(`{"tool":"paint","points":[[0.5,0.5]],"radius":0.05,"strength":1}`)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad tool status = %d", resp.StatusCode)
+	}
+}

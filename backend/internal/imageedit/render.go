@@ -61,7 +61,14 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 		return Output{}, err
 	}
 
-	img = exifOrient(meta.Orientation).then(userOrient(r.Rotate, r.FlipH)).apply(img)
+	upright, turn := exifOrient(meta.Orientation), userOrient(r.Rotate, r.FlipH)
+	if len(r.Retouch) > 0 {
+		img = upright.apply(img)
+		applyRetouch(img, r.Retouch)
+		img = turn.apply(img)
+	} else {
+		img = upright.then(turn).apply(img)
+	}
 	if r.Crop != nil {
 		img = crop(img, *r.Crop)
 	}

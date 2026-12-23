@@ -227,12 +227,32 @@ export interface EditOutput {
   quality?: number
 }
 
+export type RetouchTool = 'heal' | 'clone' | 'smooth'
+
 /**
- * 편집 내용. 적용 순서: 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
+ * 리터치 브러시로 한 번 그은 획. 좌표는 회전하기 전 원본 기준 0~1 비율입니다.
+ * 그래서 나중에 돌리거나 잘라도 획이 어긋나지 않습니다.
+ */
+export interface RetouchStroke {
+  tool: RetouchTool
+  /** 획이 지나는 점 [x, y] */
+  points: Array<[number, number]>
+  /** 브러시 반지름 / 사진의 긴 변 */
+  radius: number
+  /** 0 초과 1 이하 */
+  strength: number
+  /** heal·clone 이 픽셀을 가져올 자리: 칠한 자리에서 떨어진 정도 (가로·세로 비율) */
+  offset?: [number, number]
+}
+
+/**
+ * 편집 내용. 적용 순서: 리터치 → 회전(시계 방향) → 좌우 반전 → 자르기 → 크기 바꾸기 → 색 보정 → 프레임.
  * resize 는 자른 사진을 그 픽셀 크기로 바꾸고(프레임은 그 바깥), output 은 저장 형식입니다.
  * output 이 없으면 PNG 는 PNG, 나머지는 JPEG 품질 92 로 저장합니다.
  */
 export interface EditRecipe {
+  /** 리터치 획. 순서대로 적용됩니다 */
+  retouch?: RetouchStroke[]
   rotate: 0 | 90 | 180 | 270
   flipH: boolean
   crop: EditCrop | null

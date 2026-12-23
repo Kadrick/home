@@ -19,6 +19,8 @@ import {
 } from '../api'
 import { AutoAdjustStarter } from '../components/AutoAdjustStarter'
 import { ColorTools } from '../components/edit/ColorTools'
+import { RetouchOverlay } from '../components/edit/RetouchOverlay'
+import { RetouchTools } from '../components/edit/RetouchTools'
 import { CropOverlay } from '../components/CropOverlay'
 import {
   ChevronLeftIcon,
@@ -27,6 +29,7 @@ import {
   FlipIcon,
   FrameIcon,
   ResizeIcon,
+  RetouchIcon,
   RotateLeftIcon,
   RotateRightIcon,
   RulerIcon,
@@ -76,7 +79,9 @@ import {
   toOutput,
   type SizeMode,
 } from '../lib/edit/output'
-import { drawEdited, loadImage } from '../lib/edit/render'
+import { drawEdited, drawSize, loadImage } from '../lib/edit/render'
+import { RetouchLayer } from '../lib/edit/retouchLayer'
+import { useRetouch } from '../lib/edit/useRetouch'
 import { displayTitle, formatBytes } from '../lib/format'
 import { mediaHref } from '../lib/links'
 import s from './EditPage.module.css'
@@ -112,10 +117,13 @@ type AspectKey = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9' | 'pixels'
 const ASPECTS: AspectKey[] = ['free', 'original', '1:1', '4:3', '3:2', '16:9']
 
 /** 도구 패널 탭. 한 번에 한 묶음만 보여서 패널이 길어지지 않습니다. */
-type ToolTab = 'color' | 'crop' | 'frame' | 'export'
+type ToolTab = 'color' | 'retouch' | 'crop' | 'frame' | 'export'
 
 /** 미리보기 캔버스의 긴 변 (화면 밀도를 고려해 넉넉히) */
 const PREVIEW_MAX = 2048
+/** 리터치할 때는 확대해서 보므로 더 크게. 전문 보정이 있으면 계산이 느려지지 않게 조금 줄입니다. */
+const RETOUCH_PREVIEW_MAX = 4096
+const RETOUCH_GRADED_MAX = 3072
 /** 히스토그램을 셀 작은 사진의 긴 변 */
 const HISTOGRAM_MAX = 384
 
@@ -196,6 +204,28 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   const [tab, setTab] = useState<ToolTab>('color')
   // 자르기 탭을 열면 사진 위에 자르기 틀이 나옵니다.
   const cropping = tab === 'crop' && img !== null
+  const retouching = tab === 'retouch' && img !== null
+  const retouch = useRetouch()
+  const { strokes } = retouch
+  // 리터치 획을 입힌 사진. 쓰지 않으면 만들지 않습니다.
+  const needsLayer = retouching || strokes.length > 0
+  const layer = useMemo(
+    () => (img && needsLayer ? RetouchLayer.create(img) : null),
+    [img, needsLayer],
+  )
+  const picture = useMemo(() => {
+    const done = layer?.sync(strokes)
+    const image = done && strokes.length > 0 ? done : img
+    return image && { image }
+  }, [layer, strokes, img])
+  // 리터치 탭의 "리터치 전 보기"는 미리보기만 바꿉니다.
+  const beforeRetouch = retouching && retouch.before
+  const [sizing, setSizing] = useState(0)
+  useEffect(() => {
+    if (!sizing) return
+    const timer = setTimeout(() => setSizing(0), 900)
+    return () => clearTimeout(timer)
+  }, [sizing])
   const [aspectKey, setAspectKey] = useState<AspectKey>('free')
   // 저장 크기: 자른 그대로 / 긴 변 맞추기 / 픽셀 크기로 자르기(exact)
   const [sizeMode, setSizeMode] = useState<SizeMode>({ kind: 'original' })
@@ -282,7 +312,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
       h: Math.max(1, Math.round(r.height * crop.height)),
     }
   }, [img, rotate, crop])
-  const showFrame = frame !== null && !cropping && photoSize !== null
+  const showFrame = frame !== null && !cropping && !retouching && photoSize !== null
   // 글자 크기와 상관없는 바깥 크기·사진 자리만 먼저 계산해서 사진 canvas 를 겹칩니다.
   const frameBox = showFrame ? layoutFrame(photoSize.w, photoSize.h, frame, () => 0) : null
 
@@ -340,22 +370,42 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   }, [shownGrade])
 
   useEffect(() => {
-    if (!img || !canvas.current) return
-    drawEdited(canvas.current, img, {
+    const image = beforeRetouch ? img : picture?.image
+    if (!image || !canvas.current) return
+    const target = canvas.current
+    const options = {
       rotate,
       flipH,
       crop: cropping ? null : crop,
-      maxSize: PREVIEW_MAX,
-    })
+      maxSize: !retouching ? PREVIEW_MAX : graded ? RETOUCH_GRADED_MAX : RETOUCH_PREVIEW_MAX,
+    }
     if (!graded) {
+      drawEdited(target, image, options)
       preview.current?.stop()
       return
     }
+    // 획을 그을 때마다 보정 전 색이 번쩍이지 않게, 크기가 같으면 따로 그려서 보정한 뒤에 옮깁니다.
+    const { width, height } = drawSize(image.naturalWidth, image.naturalHeight, options)
+    const same = retouching && target.width === width && target.height === height
+    const work = same ? document.createElement('canvas') : target
+    drawEdited(work, image, options)
     preview.current ??= new GradePreview(() => canvas.current)
-    if (preview.current.setSource(canvas.current) && shownGradeRef.current) {
-      preview.current.render(shownGradeRef.current)
+    if (preview.current.setSource(work) && shownGradeRef.current) {
+      preview.current.render(shownGradeRef.current, same)
     }
-  }, [img, rotate, flipH, crop, cropping, comparing, frameOn, graded])
+  }, [
+    img,
+    picture,
+    beforeRetouch,
+    retouching,
+    rotate,
+    flipH,
+    crop,
+    cropping,
+    comparing,
+    frameOn,
+    graded,
+  ])
 
   // 슬라이더를 움직일 때는 사진을 다시 그리지 않고 보정만 다시 계산합니다.
   useEffect(() => {
@@ -364,11 +414,12 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
 
   // 히스토그램: 자른 사진을 작게 줄여 저장할 때와 같은 보정을 적용한 뒤 셉니다.
   const sample = useMemo(() => {
-    if (!img || cropping) return null
+    if (!picture || cropping || retouching) return null
     const small = document.createElement('canvas')
-    if (!drawEdited(small, img, { rotate, flipH, crop, maxSize: HISTOGRAM_MAX })) return null
+    if (!drawEdited(small, picture.image, { rotate, flipH, crop, maxSize: HISTOGRAM_MAX }))
+      return null
     return small.getContext('2d')?.getImageData(0, 0, small.width, small.height) ?? null
-  }, [img, rotate, flipH, crop, cropping])
+  }, [picture, rotate, flipH, crop, cropping, retouching])
   const levels = useMemo(() => {
     if (!sample) return null
     const data = sample.data.slice()
@@ -387,7 +438,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     drawFrame(frameTextCanvas.current, photoSize.w, photoSize.h, frame, scale, undefined, 'front')
     // frame 은 매번 새 객체라 frameKey 로 비교합니다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameKey, photoSize, fontsReady, cropping, comparing])
+  }, [frameKey, photoSize, fontsReady, cropping, retouching, comparing])
 
   // 자동 보정 값이 내 편집을 배운 값이면 몇 장을 배웠는지 (0 이면 자동 레벨)
   const [learned, setLearned] = useState(0)
@@ -430,6 +481,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   }
 
   const recipe: EditRecipe = toRecipe({
+    retouch: strokes,
     rotate,
     flipH,
     crop,
@@ -440,6 +492,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     output,
   })
   const changed =
+    strokes.length > 0 ||
     recipe.rotate !== 0 ||
     recipe.flipH ||
     recipe.crop !== null ||
@@ -505,6 +558,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     setQuality(DEFAULT_QUALITY[f])
   }
   const reset = () => {
+    retouch.reset()
     setRotate(0)
     setFlipH(false)
     setCrop(FULL_CROP)
@@ -549,7 +603,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
         <div
           ref={stage}
           className={s.stage}
-          data-pinned={(tab === 'color' && !comparing) || undefined}
+          data-pinned={!comparing && (tab === 'color' || tab === 'retouch') ? tab : undefined}
         >
           {loadFailed ? (
             <p className={s.stageMessage}>사진을 불러오지 못했어요.</p>
@@ -564,7 +618,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                 </figure>
               )}
               <figure className={s.pane}>
-                <div className={s.frame}>
+                <div className={s.frame} data-zoomed={retouching || undefined}>
                   {frameBox && (
                     <canvas
                       ref={frameCanvas}
@@ -586,12 +640,28 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                             height: `${(photoSize.h / frameBox.outH) * 100}%`,
                           }
                         : {}),
+                      ...(retouching &&
+                        retouch.zoom.z > 1 && {
+                          transformOrigin: '0 0',
+                          transform: `scale(${retouch.zoom.z}) translate(${-retouch.zoom.x * 100}%, ${-retouch.zoom.y * 100}%)`,
+                        }),
                     }}
                     role="img"
                     aria-label={`${media.name} 편집 미리보기`}
                   />
                   {frameBox && (
                     <canvas ref={frameTextCanvas} className={s.frameFront} aria-hidden="true" />
+                  )}
+                  {retouching && photoSize && (
+                    <RetouchOverlay
+                      retouch={retouch}
+                      view={{ rotate, flipH, crop }}
+                      photo={photoSize}
+                      source={{ w: img.naturalWidth, h: img.naturalHeight }}
+                      findOffset={(stroke) => layer?.healOffset(stroke) ?? [0, 0]}
+                      sizing={sizing > 0}
+                      disabled={busy}
+                    />
                   )}
                   {cropping && (
                     <CropOverlay
@@ -635,6 +705,10 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
             <Tabs.List className={s.tabList} aria-label="편집 도구 묶음">
               <Tabs.Trigger className={s.tab} value="color">
                 <SlidersIcon size={16} />색
+              </Tabs.Trigger>
+              <Tabs.Trigger className={s.tab} value="retouch" disabled={!img}>
+                <RetouchIcon size={16} />
+                리터치
               </Tabs.Trigger>
               <Tabs.Trigger className={s.tab} value="crop" disabled={!img}>
                 <CropIcon size={16} />
@@ -688,6 +762,19 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                   grade={grade}
                   onGrade={setGrade}
                   histogram={levels}
+                  disabled={busy}
+                />
+              </section>
+            </Tabs.Content>
+
+            <Tabs.Content className={s.tabPanel} value="retouch">
+              <section className={s.group} aria-labelledby="edit-retouch">
+                <h2 id="edit-retouch" className="visually-hidden">
+                  리터치
+                </h2>
+                <RetouchTools
+                  retouch={retouch}
+                  onSizing={() => setSizing((n) => n + 1)}
                   disabled={busy}
                 />
               </section>

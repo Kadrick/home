@@ -6,6 +6,7 @@ import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
 import { gradePixels } from '../lib/edit/grade'
 import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
 import { drawEdited, loadImage } from '../lib/edit/render'
+import { RetouchLayer } from '../lib/edit/retouchLayer'
 import { typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
@@ -578,7 +579,10 @@ async function renderMockEdit(
 ): Promise<{ url: string; size: number; width: number; height: number } | null> {
   if (!src || typeof document === 'undefined') return null
   try {
-    const img = await loadImage(src)
+    const loaded = await loadImage(src)
+    const img = recipe.retouch?.length
+      ? (RetouchLayer.create(loaded)?.sync(recipe.retouch) ?? loaded)
+      : loaded
     const canvas = document.createElement('canvas')
     const ok = drawEdited(canvas, img, {
       rotate: recipe.rotate,
