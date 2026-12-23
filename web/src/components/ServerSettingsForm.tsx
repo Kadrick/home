@@ -19,7 +19,7 @@ import s from './ServerSettingsForm.module.css'
 const GROUPS: { title: MessageKey; keys: SettingKey[] }[] = [
   { title: 'server.group.network', keys: ['SERVER_PORT', 'GALLERY_PORT', 'MAX_UPLOAD_MB'] },
   { title: 'server.group.autotag', keys: ['AUTOTAG_ANALYZERS', 'AUTOTAG_MIN_CONFIDENCE'] },
-  { title: 'server.group.device', keys: ['AUTOTAG_DEVICE'] },
+  { title: 'server.group.device', keys: ['AUTOTAG_DEVICE', 'CUTOUT_DEVICE'] },
   {
     title: 'server.group.autoadjust',
     keys: ['AUTOADJUST', 'AUTOADJUST_PRIOR', 'AUTOADJUST_RETRAIN_EVERY', 'AUTOADJUST_TEACHER'],

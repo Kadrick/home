@@ -40,7 +40,8 @@ type Service struct {
 }
 
 // New 는 CUTOUT_COMMAND 값으로 Service 를 만든다. 비었으면 꺼진 Service 다.
-func New(command string, log *slog.Logger) (*Service, error) {
+// device 는 연산 장치(CUTOUT_DEVICE)다: auto, cpu, gpu.
+func New(command, device string, log *slog.Logger) (*Service, error) {
 	args, err := autoadjust.SplitCommand(command)
 	if err != nil {
 		return nil, fmt.Errorf("CUTOUT_COMMAND: %w", err)
@@ -48,7 +49,9 @@ func New(command string, log *slog.Logger) (*Service, error) {
 	if len(args) == 0 {
 		return nil, nil
 	}
-	return newService(args, log, idleAfter), nil
+	s := newService(args, log, idleAfter)
+	s.cmd.Env = append(s.cmd.Env, "CUTOUT_DEVICE="+device)
+	return s, nil
 }
 
 func newService(args []string, log *slog.Logger, idle time.Duration) *Service {

@@ -69,7 +69,7 @@ for line in sys.stdin:
     assert os.path.exists(r["image"])
     print(json.dumps({"id": r["id"], "mask": "`+base64.StdEncoding.EncodeToString(mask)+`"}), flush=True)
 `), 0o644)
-	c, err := cutout.New(`"`+filepath.ToSlash(py)+`" "`+filepath.ToSlash(script)+`"`, slog.New(slog.DiscardHandler))
+	c, err := cutout.New(`"`+filepath.ToSlash(py)+`" "`+filepath.ToSlash(script)+`"`, "auto", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

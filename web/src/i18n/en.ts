@@ -404,7 +404,9 @@ export const en: Messages = {
   'ai.noGpu': 'No NVIDIA graphics card was found in this PC.',
   'ai.model.autotag': 'Auto tagging',
   'ai.model.autoadjust': 'Auto adjust',
+  'ai.model.cutout': 'Find people',
   'ai.state.off': 'Off',
+  'ai.state.idle': 'Standing by',
   'ai.state.loading': 'Starting',
   'ai.state.error': 'Problem',
   'ai.speed': '{n} s per photo',
@@ -416,8 +418,13 @@ export const en: Messages = {
     'The program could not find the GPU, so it runs on the CPU. It tries again after 30 minutes.',
   'ai.reason.gpu_failed':
     'The GPU reported an error, so it runs on the CPU. It tries again after 30 minutes.',
-  'ai.offer':
-    'This PC has a graphics card that is not used yet. The GPU version of auto tagging analyzes photos faster.',
+  'ai.cutout.off':
+    'Separates people from the background in the photo editor. Run home cutout install in an administrator terminal on the server PC to turn it on.',
+  'ai.cutout.idle':
+    'Starts when you use Find people in the photo editor. This card then shows where it ran.',
+  'ai.cutout.gpu_failed':
+    'The GPU had an error, so it ran on the CPU. It tries the GPU again after 5 idle minutes.',
+  'ai.offer': 'Auto tagging does not use the graphics card yet. The GPU version makes it faster.',
   'ai.setup': 'Install the GPU version',
   'ai.confirmTitle': 'Switch auto tagging to the GPU version?',
   'ai.confirmText':
@@ -457,6 +464,10 @@ export const en: Messages = {
   'set.AUTOTAG_DEVICE.auto': 'Automatic (GPU when available)',
   'set.AUTOTAG_DEVICE.cpu': 'CPU',
   'set.AUTOTAG_DEVICE.gpu': 'GPU',
+  'set.CUTOUT_DEVICE': 'Find people',
+  'set.CUTOUT_DEVICE.auto': 'Automatic (GPU when available)',
+  'set.CUTOUT_DEVICE.cpu': 'CPU',
+  'set.CUTOUT_DEVICE.gpu': 'GPU',
   'set.AUTOADJUST': 'Method',
   'set.AUTOADJUST.builtin': 'Auto levels',
   'set.AUTOADJUST.command': 'Learn from my edits',

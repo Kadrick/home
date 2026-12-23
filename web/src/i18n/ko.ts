@@ -402,7 +402,9 @@ export const ko = {
   'ai.noGpu': '이 PC에서 NVIDIA 그래픽카드를 찾지 못했어요.',
   'ai.model.autotag': '자동 태깅',
   'ai.model.autoadjust': '자동 보정',
+  'ai.model.cutout': '인물 찾기',
   'ai.state.off': '꺼짐',
+  'ai.state.idle': '대기 중',
   'ai.state.loading': '준비 중',
   'ai.state.error': '문제 있음',
   'ai.speed': '사진 한 장에 {n}초',
@@ -412,8 +414,12 @@ export const ko = {
   'ai.reason.cpu_build': 'CPU용 프로그램이 설치돼 있어서 CPU로 돌고 있어요.',
   'ai.reason.no_gpu': '프로그램이 GPU를 찾지 못해서 CPU로 돌고 있어요. 30분 뒤부터 다시 시도해요.',
   'ai.reason.gpu_failed': 'GPU에서 오류가 나서 CPU로 돌고 있어요. 30분 뒤부터 다시 시도해요.',
-  'ai.offer':
-    '그래픽카드가 있지만 아직 쓰지 않고 있어요. 자동 태깅을 GPU용으로 바꾸면 분석이 빨라져요.',
+  'ai.cutout.off':
+    '편집 화면의 배경 탭에서 인물과 배경을 나눠요. 서버 PC의 관리자 터미널에서 home cutout install 을 실행하면 켜져요.',
+  'ai.cutout.idle': '편집 화면에서 인물 찾기를 쓰면 켜지고, 어디서 돌았는지 여기에 나와요.',
+  'ai.cutout.gpu_failed':
+    'GPU에서 오류가 나서 CPU로 돌았어요. 5분 넘게 쉬었다가 쓰면 GPU를 다시 써 봐요.',
+  'ai.offer': '자동 태깅은 아직 그래픽카드를 쓰지 않아요. GPU용으로 바꾸면 분석이 빨라져요.',
   'ai.setup': 'GPU용으로 설치',
   'ai.confirmTitle': '자동 태깅을 GPU용으로 바꿀까요?',
   'ai.confirmText':
@@ -453,6 +459,10 @@ export const ko = {
   'set.AUTOTAG_DEVICE.auto': '자동 (GPU를 쓸 수 있으면 GPU)',
   'set.AUTOTAG_DEVICE.cpu': 'CPU',
   'set.AUTOTAG_DEVICE.gpu': 'GPU',
+  'set.CUTOUT_DEVICE': '인물 찾기',
+  'set.CUTOUT_DEVICE.auto': '자동 (GPU를 쓸 수 있으면 GPU)',
+  'set.CUTOUT_DEVICE.cpu': 'CPU',
+  'set.CUTOUT_DEVICE.gpu': 'GPU',
   'set.AUTOADJUST': '보정 방법',
   'set.AUTOADJUST.builtin': '자동 레벨',
   'set.AUTOADJUST.command': '내 편집을 배우기',

@@ -53,6 +53,7 @@ var Fields = []Field{
 	{Key: "AUTOTAG_ANALYZERS", Kind: KindMulti, Default: "builtin", Options: []string{"builtin", "command", "claude"}},
 	{Key: "AUTOTAG_MIN_CONFIDENCE", Kind: KindNumber, Default: "0.5", Min: 0, Max: 1},
 	{Key: "AUTOTAG_DEVICE", Kind: KindChoice, Default: aidevice.Auto, Options: aidevice.Choices},
+	{Key: "CUTOUT_DEVICE", Kind: KindChoice, Default: aidevice.Auto, Options: aidevice.Choices},
 	{Key: "AUTOADJUST", Kind: KindChoice, Default: "builtin", Options: []string{"builtin", "command"}},
 	{Key: "AUTOADJUST_PRIOR", Kind: KindChoice, Default: "", Options: append([]string{""}, autoadjust.Priors...)},
 	{Key: "AUTOADJUST_RETRAIN_EVERY", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
@@ -329,6 +330,9 @@ func (m *Manager) validate(get func(string) string) (config.Config, error) {
 	}
 	if err == nil {
 		_, err = autoadjust.ConfigFromEnv(get)
+	}
+	if err == nil {
+		_, err = aidevice.ParseChoice("CUTOUT_DEVICE", get("CUTOUT_DEVICE"))
 	}
 	if err != nil {
 		key, _, _ := strings.Cut(err.Error(), ":")

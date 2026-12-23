@@ -16,22 +16,24 @@ type GPUSetup interface {
 
 // AIInfo 는 AI 모델 상태 화면에 필요한 것이다.
 type AIInfo struct {
-	Card      func() *aidevice.Card // nil 이면 GPU 를 찾지 않는다
-	TagDevice string                // 지금 쓰는 AUTOTAG_DEVICE
-	Setup     GPUSetup              // nil 이면 웹에서 설치할 수 없다
+	Card         func() *aidevice.Card // nil 이면 GPU 를 찾지 않는다
+	TagDevice    string                // 지금 쓰는 AUTOTAG_DEVICE
+	CutoutDevice string                // 지금 쓰는 CUTOUT_DEVICE
+	Setup        GPUSetup              // nil 이면 웹에서 설치할 수 없다
 }
 
 // 모델 상태.
 const (
 	modelOff     = "off"
+	modelIdle    = "idle" // 켜져 있지만 아직 쓰지 않아 어디서 도는지 모른다
 	modelLoading = "loading"
 	modelReady   = "ready"
 	modelError   = "error"
 )
 
 type aiModel struct {
-	ID    string `json:"id"`    // autotag | autoadjust
-	State string `json:"state"` // off | loading | ready | error
+	ID    string `json:"id"`    // autotag | autoadjust | cutout
+	State string `json:"state"` // off | idle | loading | ready | error
 	// Setting 은 장치를 고르는 설정 키다. 비면 고를 수 없는 모델(CPU 전용)이다.
 	Setting string            `json:"setting,omitempty"`
 	Choice  string            `json:"choice,omitempty"`
@@ -80,7 +82,20 @@ func (a *serverAPI) aiStatus(w http.ResponseWriter, r *http.Request) {
 			adjust.State, adjust.Runtime = modelError, nil
 		}
 	}
-	st.Models = []aiModel{tag, adjust}
+
+	// 인물 찾기는 쓸 때만 띄우고 쉬면 끝낸다. 상태를 보려고 새로 띄우지 않고 마지막에 쓴 결과를 보여준다.
+	cut := aiModel{ID: "cutout", State: modelOff, Setting: "CUTOUT_DEVICE", Choice: ai.CutoutDevice}
+	if a.cutout != nil {
+		cut.State = modelIdle
+		if s := a.cutout.Status(); s.Runtime.Device != "" {
+			cut.State = modelReady
+			cut.Runtime = &aidevice.Runtime{
+				Device: s.Runtime.Device, DeviceName: s.Runtime.DeviceName, Reason: s.Runtime.Reason,
+				Library: s.Runtime.Library, Model: s.Model,
+			}
+		}
+	}
+	st.Models = []aiModel{tag, adjust, cut}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, st)
 }

@@ -80,8 +80,8 @@ export interface AiStatus {
 }
 
 export interface AiModel {
-  id: 'autotag' | 'autoadjust'
-  state: 'off' | 'loading' | 'ready' | 'error'
+  id: 'autotag' | 'autoadjust' | 'cutout'
+  state: 'off' | 'idle' | 'loading' | 'ready' | 'error'
   /** 장치를 고르는 설정. 없으면 CPU 로만 도는 모델 */
   setting?: SettingKey
   choice?: 'auto' | 'cpu' | 'gpu'
@@ -115,6 +115,7 @@ export type SettingKey =
   | 'AUTOTAG_ANALYZERS'
   | 'AUTOTAG_MIN_CONFIDENCE'
   | 'AUTOTAG_DEVICE'
+  | 'CUTOUT_DEVICE'
   | 'AUTOADJUST'
   | 'AUTOADJUST_PRIOR'
   | 'AUTOADJUST_RETRAIN_EVERY'

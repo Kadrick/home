@@ -1,15 +1,19 @@
 package httpapi_test
 
 import (
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/catalog"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
@@ -27,6 +31,11 @@ func (f *fakeGPUSetup) Start() error           { f.started++; return f.err }
 
 func newAITest(t *testing.T, ai httpapi.AIInfo) *httptest.Server {
 	t.Helper()
+	return newAITestCutout(t, ai, nil)
+}
+
+func newAITestCutout(t *testing.T, ai httpapi.AIInfo, cut *cutout.Service) *httptest.Server {
+	t.Helper()
 	dir := t.TempDir()
 	conn, err := db.Open(t.Context(), filepath.Join(dir, "media.db"))
 	if err != nil {
@@ -43,7 +52,7 @@ func newAITest(t *testing.T, ai httpapi.AIInfo) *httptest.Server {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(httpapi.New(httpapi.Options{
-		Media: svc, Gallery: gal, Catalog: catalog.NewService(conn), Logger: log, Server: &httpapi.ServerInfo{AI: ai},
+		Media: svc, Gallery: gal, Catalog: catalog.NewService(conn), Logger: log, Cutout: cut, Server: &httpapi.ServerInfo{AI: ai},
 	}))
 	t.Cleanup(srv.Close)
 	return srv
@@ -53,7 +62,7 @@ func TestAIStatus(t *testing.T) {
 	setup := &fakeGPUSetup{}
 	srv := newAITest(t, httpapi.AIInfo{
 		Card:      func() *aidevice.Card { return &aidevice.Card{Name: "RTX", MemoryMB: 16376} },
-		TagDevice: "auto", Setup: setup,
+		TagDevice: "auto", CutoutDevice: "gpu", Setup: setup,
 	})
 	resp, err := http.Get(srv.URL + "/api/ai")
 	if err != nil {
@@ -68,9 +77,48 @@ func TestAIStatus(t *testing.T) {
 	if st.GPU == nil || st.GPU.Name != "RTX" || !st.CanSetupGPU || st.Setup.Step != 2 {
 		t.Errorf("status = %+v", st)
 	}
-	if len(st.Models) != 2 || st.Models[0].ID != "autotag" || st.Models[0].State != "off" || st.Models[0].Choice != "auto" ||
-		st.Models[1].ID != "autoadjust" || st.Models[1].Setting != "" {
+	if len(st.Models) != 3 || st.Models[0].ID != "autotag" || st.Models[0].State != "off" || st.Models[0].Choice != "auto" ||
+		st.Models[1].ID != "autoadjust" || st.Models[1].Setting != "" ||
+		st.Models[2].ID != "cutout" || st.Models[2].State != "off" || st.Models[2].Choice != "gpu" {
 		t.Errorf("models = %+v", st.Models)
+	}
+}
+
+// 인물 찾기는 쓰기 전에는 대기 중이고, 한 번 쓰면 어디서 돌았는지 보여준다.
+func TestAIStatusCutout(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 이 없다")
+	}
+	script := filepath.Join(t.TempDir(), "fake.py")
+	os.WriteFile(script, []byte(`import json, os, sys
+for line in sys.stdin:
+    r = json.loads(line)
+    device = "cpu" if os.environ["CUTOUT_DEVICE"] == "cpu" else "dml"
+    print(json.dumps({"id": r["id"], "mask": "`+base64.StdEncoding.EncodeToString(leftHalfMask(t, false))+`",
+        "model": "birefnet", "runtime": {"device": device, "library": "onnxruntime 1"}}), flush=True)
+`), 0o644)
+	cut, err := cutout.New(`"`+filepath.ToSlash(py)+`" "`+filepath.ToSlash(script)+`"`, "cpu", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cut.Close()
+	srv := newAITestCutout(t, httpapi.AIInfo{CutoutDevice: "cpu"}, cut)
+	type model struct {
+		ID, State string
+		Runtime   *aidevice.Runtime
+	}
+	status := func() model {
+		return decode[struct{ Models []model }](t, get(t, srv.URL+"/api/ai")).Models[2]
+	}
+	if m := status(); m.ID != "cutout" || m.State != "idle" || m.Runtime != nil {
+		t.Errorf("쓰기 전 = %+v", m)
+	}
+	if _, err := cut.Mask(t.Context(), "x.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if m := status(); m.State != "ready" || m.Runtime == nil || m.Runtime.Device != "cpu" || m.Runtime.Model != "birefnet" {
+		t.Errorf("쓴 뒤 = %+v", m)
 	}
 }
 
