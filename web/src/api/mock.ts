@@ -355,6 +355,47 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       })
     },
 
+    async takenNames(names, signal) {
+      await delay(latency, signal)
+      return names.filter((n) => entries.some((e) => e.media.name === n))
+    },
+
+    async compareUpload(file, signal) {
+      await delay(latency, signal)
+      const same = entries.filter((e) => e.media.name === file.name)
+      if (!same.length) return null
+      const exact = same.find((e) => e.media.size === file.size)
+      const media = catalog.decorate((exact ?? same[0]).media)
+      // 목업은 EXIF 를 읽지 않습니다. 크기가 같으면 같은 파일, 카메라 번호 이름(DSC…)이면 다른 사진으로 칩니다.
+      const kind = exact ? 'same' : /^DSC/i.test(file.name) ? 'different' : 'unknown'
+      return { media, kind, count: same.length }
+    },
+
+    async replace(id, file, options = {}) {
+      const old = find(id)
+      const media = await this.upload(file, options)
+      if (!old) return { media, result: 'replaced' }
+      const drop = (gone: string) => {
+        entries = entries.filter((e) => e.media.id !== gone)
+        published.delete(gone)
+      }
+      if (old.media.size === file.size) {
+        drop(media.id)
+        return { media: catalog.decorate(old.media), result: 'identical' }
+      }
+      const unpublished = published.has(id)
+      if (!options.different) {
+        const l = catalog.decorate(old.media)
+        catalog.setLabels(media.id, {
+          caption: l.caption ?? '',
+          people: (l.people ?? []).map((p) => p.id),
+          tags: (l.tags ?? []).map((t) => t.id),
+        })
+      }
+      drop(id)
+      return { media: catalog.decorate(media), result: 'replaced', unpublished }
+    },
+
     async remove(id) {
       await delay(latency)
       const entry = find(id)

@@ -29,6 +29,8 @@ type listResponse struct {
 
 type uploadResponse struct {
 	Items []media.Media `json:"items"`
+	// Replace 는 replace= 로 올렸을 때 어떻게 됐는지다.
+	Replace *replaceResult `json:"replace,omitempty"`
 }
 
 // GET /api/media?type=&sort=&device=&date=&from=&to=&person=&tag=&limit=&cursor=
@@ -85,6 +87,7 @@ func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/media (multipart/form-data, 필드 이름 "files", 여러 개 가능)
+// ?replace={id} 이면 파일 하나를 올려 그 미디어를 대치한다 (replace.go).
 func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, s.maxUpload)
 	mr, err := r.MultipartReader()
@@ -92,6 +95,8 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_upload", "multipart/form-data 요청이어야 합니다")
 		return
 	}
+
+	replaceID := r.URL.Query().Get("replace")
 
 	var saved []media.Media
 	fail := func(err error) {
@@ -108,6 +113,8 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		case errors.As(err, &maxErr):
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large",
 				"업로드 최대 크기("+strconv.FormatInt(s.maxUpload>>20, 10)+"MB)를 넘었습니다")
+		case errors.Is(err, errReplaceMany):
+			writeError(w, http.StatusBadRequest, "replace_one", "대치할 때는 파일을 하나만 올려야 합니다")
 		case errors.Is(err, errBadMultipart):
 			writeError(w, http.StatusBadRequest, "invalid_upload", "multipart 본문 형식이 잘못됐습니다")
 		case errors.Is(err, storage.ErrUnavailable):
@@ -136,6 +143,11 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			continue
 		}
+		if replaceID != "" && len(saved) > 0 {
+			part.Close()
+			fail(errReplaceMany)
+			return
+		}
 		m, err := s.media.Save(r.Context(), part.FileName(), part)
 		part.Close()
 		if err != nil {
@@ -149,8 +161,19 @@ func (s *server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no_files", `"files" 필드에 파일이 없습니다`)
 		return
 	}
-	s.queueAutotag(r.Context(), saved)
-	writeJSON(w, http.StatusCreated, uploadResponse{Items: saved})
+	resp := uploadResponse{Items: saved}
+	if replaceID != "" {
+		m, res, err := s.replaceMedia(r.Context(), replaceID, saved[0], r.URL.Query().Get("different") == "1")
+		if err != nil {
+			fail(err)
+			return
+		}
+		resp.Items, resp.Replace = []media.Media{m}, &res
+	}
+	if resp.Replace == nil || resp.Replace.Result != replaceIdentical {
+		s.queueAutotag(r.Context(), resp.Items)
+	}
+	writeJSON(w, http.StatusCreated, resp)
 }
 
 // GET /api/media/{id}

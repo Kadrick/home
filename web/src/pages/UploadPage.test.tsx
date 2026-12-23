@@ -99,7 +99,7 @@ describe('올리기', () => {
     fireEvent(screenEl, Object.assign(createEvent.drop(screenEl), { dataTransfer }))
     expect(screen.getByText('파일을 여기로 끌어다 놓으세요')).toBeInTheDocument()
     expect(screen.getByText('드론.mp4')).toBeInTheDocument()
-    expect(upload).toHaveBeenCalledWith(dropped, expect.anything())
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledWith(dropped, expect.anything()))
   })
 
   it('빈 보관함에 파일을 고르면 올리기 화면으로 넘어간다', async () => {
@@ -131,6 +131,69 @@ describe('올리기', () => {
     await user.upload(camera!, file('IMG_0042.HEIC', 'image/heic'))
     expect(screen.getByText('IMG_0042.HEIC')).toBeInTheDocument()
     expect(upload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('이름이 같은 파일 올리기', () => {
+  const NAME = '제주_협재해변.jpg'
+  const open = async () => {
+    const user = userEvent.setup()
+    const app = renderApp(api, '/upload')
+    return { user, ...app }
+  }
+
+  it('두 파일을 나란히 보여주고, 대치하면 옛 파일이 사라진다', async () => {
+    const { user, container } = await open()
+    const before = (await api.list({ limit: 200 })).items.find((m) => m.name === NAME)!
+    await user.upload(fileInput(container), file(NAME, 'image/jpeg'))
+
+    const dialog = await screen.findByRole('dialog', { name: '같은 이름의 파일이 이미 있어요' })
+    expect(within(dialog).getByText('보관함에 있는 파일')).toBeInTheDocument()
+    expect(within(dialog).getByText('지금 올리는 파일')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('새 파일이 훨씬 작아요.')
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: '대치하기' }))
+
+    await vi.waitFor(() => expect(row(NAME)).toHaveTextContent('대치했어요'), { timeout: 4000 })
+    const same = (await api.list({ limit: 200 })).items.filter((m) => m.name === NAME)
+    expect(same).toHaveLength(1)
+    expect(same[0].id).not.toBe(before.id)
+  })
+
+  it('나머지도 똑같이 건너뛸 수 있다', async () => {
+    const { user, container } = await open()
+    const upload = vi.spyOn(api, 'upload')
+    const names = ['여의도_벚꽃길.jpg', '할머니댁_뒷산.jpg']
+    await user.upload(
+      fileInput(container),
+      names.map((n) => file(n, 'image/jpeg')),
+    )
+    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: '같은 경우인 나머지 1개도 똑같이 하기' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: '건너뛰기' }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    for (const n of names) expect(row(n)).toHaveTextContent('건너뛰었어요')
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('다른 사진이면 지워진다고 알리고, 창을 닫으면 목록에서 다시 고를 수 있다', async () => {
+    const old = (await api.list({ limit: 1 })).items[0]
+    vi.spyOn(api, 'takenNames').mockResolvedValue(['DSC1.JPG'])
+    vi.spyOn(api, 'compareUpload').mockResolvedValue({ media: old, kind: 'different', count: 2 })
+    const { user, container } = await open()
+    await user.upload(fileInput(container), file('DSC1.JPG', 'image/jpeg'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('이름만 같은 다른 사진이에요.')
+    expect(dialog).toHaveTextContent('되돌릴 수 없어요')
+    await user.keyboard('{Escape}')
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(within(row('DSC1.JPG')).getByRole('button', { name: '고르기' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 })
 

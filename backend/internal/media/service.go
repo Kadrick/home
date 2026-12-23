@@ -74,6 +74,7 @@ type Media struct {
 
 // Service 는 미디어 저장소다.
 type Service struct {
+	conn     *sql.DB
 	q        *dbq.Queries
 	mediaDir string
 	log      *slog.Logger
@@ -102,7 +103,7 @@ func NewService(conn *sql.DB, mediaDir string, log *slog.Logger) (*Service, erro
 // NewServiceWith 는 Service 를 만들고 저장 폴더를 준비한다.
 // 이전 실행에서 남은 임시 업로드 파일은 지운다.
 func NewServiceWith(conn *sql.DB, mediaDir string, log *slog.Logger, opt Options) (*Service, error) {
-	s := &Service{q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local, store: opt.Store}
+	s := &Service{conn: conn, q: dbq.New(conn), mediaDir: mediaDir, log: log, now: time.Now, loc: time.Local, store: opt.Store}
 	if s.store == nil {
 		s.store = storage.NewLocal(mediaDir)
 	}
