@@ -38,7 +38,7 @@ class ProtocolTest(unittest.TestCase):
                 {"id": 3, "op": "suggest", "image": samples[0]["image"], "baseline": {"brightness": 0.1}},
             ],
         )
-        self.assertEqual(status, {"id": 1, "samples": 0, "method": "auto-levels-v1", "trainedAt": None, "metrics": {}})
+        self.assertEqual(status, {"id": 1, "samples": 0, "method": "auto-levels-v1", "trainedAt": None, "metrics": {}, "tags": []})
         self.assertEqual(train["id"], 2)
         self.assertEqual(train["samples"], 8)
         self.assertEqual(train["skipped"], 1)
@@ -52,6 +52,28 @@ class ProtocolTest(unittest.TestCase):
         self.assertLess(sug["adjust"]["contrast"], -0.04)
         # 새로 띄워도 저장한 모델을 읽는다
         self.assertEqual(autoadjust.Engine(self.model_path).model.n, 8)
+
+    def test_tags_change_the_suggestion(self):
+        samples = []
+        for i in range(24):
+            tag, warmth = ("category:cosplay", 0.4) if i % 2 else ("category:landscape", -0.4)
+            img = photo(os.path.join(self.tmp, f"t{i}.jpg"), 0.3 + (i // 2) * 0.03, seed=i)
+            samples.append({"image": img, "baseline": {}, "target": {"warmth": warmth}, "tags": [tag]})
+        ask = {"op": "suggest", "image": samples[0]["image"], "baseline": {}}
+        train, cosplay, landscape, untagged = self.run_lines(
+            autoadjust.Engine(self.model_path),
+            [
+                {"id": 1, "op": "train", "samples": samples},
+                {**ask, "id": 2, "tags": ["category:cosplay"]},
+                {**ask, "id": 3, "tags": ["category:landscape"]},
+                {**ask, "id": 4},
+            ],
+        )
+        self.assertEqual(train["tags"], ["category:cosplay", "category:landscape"])
+        self.assertLess(train["metrics"]["modelMae"], train["metrics"]["colorMae"])
+        self.assertGreater(cosplay["adjust"]["warmth"], 0.15)
+        self.assertLess(landscape["adjust"]["warmth"], -0.15)
+        self.assertLess(abs(untagged["adjust"]["warmth"]), 0.15)
 
     def test_errors_keep_serving(self):
         engine = autoadjust.Engine(self.model_path)

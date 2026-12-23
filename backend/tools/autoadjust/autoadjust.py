@@ -3,15 +3,17 @@
 서버가 이 스크립트를 한 번 띄워 두고, 표준 입력으로 JSON 요청을 한 줄씩 보낸다.
 응답은 표준 출력에 JSON 한 줄. 로그는 표준 오류로만 쓴다 (표준 출력은 응답 전용).
 
-  추천:  {"id":1,"op":"suggest","image":"/abs/a.jpg","baseline":{"brightness":0.1,...}}
+  추천:  {"id":1,"op":"suggest","image":"/abs/a.jpg","baseline":{"brightness":0.1,...},"tags":["category:cosplay",...]}
      →  {"id":1,"adjust":{...},"method":"personal-v1","samples":42}
-  학습:  {"id":2,"op":"train","samples":[{"image":"/abs/a.jpg","baseline":{...},"target":{...}}]}
+  학습:  {"id":2,"op":"train","samples":[{"image":"/abs/a.jpg","baseline":{...},"target":{...},"tags":[...]}]}
      →  {"id":2,"samples":41,"skipped":1,"method":"personal-v1","metrics":{"baselineMae":0.08,"modelMae":0.05,"folds":5}}
   상태:  {"id":3,"op":"status"}
      →  {"id":3,"samples":41,"method":"personal-v1","trainedAt":"...","metrics":{...}}
+     (학습·상태의 "tags" 는 모델이 실제로 쓰는 태그. 색만 보는 것보다 나을 때만 있다)
   실패:  {"id":N,"error":"..."}
 
 baseline 은 서버의 기본 자동 보정(auto-levels-v1) 값, target 은 사용자가 저장한 최종 슬라이더 값이다.
+tags 는 "종류:이름" 글자 그대로 쓴다. 없어도 되고, 없으면 색만으로 추천한다.
 모델 파일 위치는 --model 또는 환경 변수 AUTOADJUST_MODEL_PATH (서버가 DATA_DIR/autoadjust/model.json 으로 넣어 준다).
 
 설치:  pip install -r requirements.txt   (numpy, Pillow. GPU·모델 다운로드 필요 없음)
@@ -42,7 +44,7 @@ class Engine:
         if op == "suggest":
             baseline = req.get("baseline") or {}
             feat = features.from_file(req["image"], baseline)
-            return {"adjust": self.model.suggest(feat, baseline), "method": self.model.method(), "samples": self.model.n}
+            return {"adjust": self.model.suggest(feat, baseline, req.get("tags") or []), "method": self.model.method(), "samples": self.model.n}
         if op == "train":
             return self.train(req.get("samples") or [])
         if op == "status":
@@ -50,7 +52,7 @@ class Engine:
         raise ValueError(f"unknown op {op!r}")
 
     def train(self, samples: list[dict]) -> dict:
-        X, Y, skipped = [], [], 0
+        X, Y, tags, skipped = [], [], [], 0
         for s in samples:
             try:
                 X.append(features.from_file(s["image"], s.get("baseline") or {}))
@@ -59,11 +61,10 @@ class Engine:
                 skipped += 1
                 continue
             Y.append(color.to_vector(s.get("target")) - color.to_vector(s.get("baseline")))
+            tags.append(s.get("tags") or [])
         Xa = np.array(X).reshape(len(X), len(features.NAMES))
         Ya = np.array(Y).reshape(len(Y), len(color.KEYS))
-        m = Model(self.prior)
-        m.metrics = m.evaluate(Xa, Ya)
-        m.fit(Xa, Ya)
+        m = Model(self.prior).learn(Xa, Ya, tags)
         m.save(self.path)
         self.model = m
         out = self.status()
@@ -72,7 +73,7 @@ class Engine:
 
     def status(self) -> dict:
         m = self.model
-        return {"samples": m.n, "method": m.method(), "trainedAt": m.trained_at, "metrics": m.metrics}
+        return {"samples": m.n, "method": m.method(), "trainedAt": m.trained_at, "metrics": m.metrics, "tags": m.tags}
 
 
 def serve(engine: Engine, stdin=sys.stdin, stdout=sys.stdout) -> None:

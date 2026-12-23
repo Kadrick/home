@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/imageedit"
 	"github.com/Kadrick/home/backend/internal/media"
 )
@@ -32,6 +34,17 @@ type Store interface {
 	List(ctx context.Context, opt media.ListOptions) ([]media.Media, string, error)
 }
 
+// Labels 는 사진에 붙은 태그와 모델을 준다 (*catalog.Service). 사진 종류마다 다른 보정 취향을 배우는 데 쓴다.
+type Labels interface {
+	LabelsFor(ctx context.Context, mediaIDs []string) (map[string]catalog.Labels, error)
+}
+
+// Tag 는 학습한 모델이 실제로 쓰는 태그다. Kind 는 태그 종류(category, character ...) 또는 person(모델).
+type Tag struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
 // Suggestion 은 편집 화면에 넣을 추천 값이다.
 type Suggestion struct {
 	Adjust imageedit.Adjust `json:"adjust"`
@@ -45,8 +58,9 @@ type Suggestion struct {
 // Metrics 는 학습 때 잰 교차 검증 결과다. 처음 보는 사진에서 슬라이더 값(-1~1) 평균 오차.
 type Metrics struct {
 	Folds       int     `json:"folds"`
-	BaselineMAE float64 `json:"baselineMae"` // 자동 레벨 값과 내 최종값의 차이
-	ModelMAE    float64 `json:"modelMae"`    // 학습한 추천과 내 최종값의 차이
+	BaselineMAE float64 `json:"baselineMae"`        // 자동 레벨 값과 내 최종값의 차이
+	ModelMAE    float64 `json:"modelMae"`           // 학습한 추천과 내 최종값의 차이
+	ColorMAE    float64 `json:"colorMae,omitempty"` // 태그 없이 색만 봤을 때의 차이 (태그를 쓸 때만)
 }
 
 // Status 는 학습 상태다 (GET /api/auto-adjust/status).
@@ -61,7 +75,9 @@ type Status struct {
 	Training  bool     `json:"training"`
 	TrainedAt *string  `json:"trainedAt"`
 	Metrics   *Metrics `json:"metrics,omitempty"`
-	Error     string   `json:"error,omitempty"`
+	// Tags 는 모델이 함께 쓰는 태그다. 색만 볼 때보다 정확해질 때만 있다.
+	Tags  []Tag  `json:"tags"`
+	Error string `json:"error,omitempty"`
 	// Bootstrap 은 처음 정답 만들기 진행 상황이다 (한 번도 안 했으면 nil).
 	Bootstrap *BootstrapStatus `json:"bootstrap,omitempty"`
 }
@@ -81,6 +97,7 @@ type Service struct {
 	// baseline 은 자동 레벨 계산 (테스트에서 바꿀 수 있게).
 	baseline func(data []byte, mimeType string) (imageedit.Adjust, error)
 
+	labels   Labels // nil 이면 태그 없이 색만 배운다
 	teacher  Teacher
 	previews Previewer
 	seeds    seedFile
@@ -111,8 +128,33 @@ func New(cfg Config, store Store, dataDir string, log *slog.Logger) *Service {
 		}
 		s.cmd = NewCommand(cfg.Command, env, log)
 	}
-	s.last = Status{Mode: cfg.Mode, Prior: cfg.Prior, Method: imageedit.AutoMethod}
+	s.last = Status{Mode: cfg.Mode, Prior: cfg.Prior, Method: imageedit.AutoMethod, Tags: []Tag{}}
 	return s
+}
+
+// SetLabels 는 추천과 학습에 함께 쓸 태그를 어디서 읽을지 정한다.
+func (s *Service) SetLabels(l Labels) { s.labels = l }
+
+// tagsOf 는 사진마다 학습기에 넘길 태그("종류:이름")다. 못 읽으면 색만으로 계속한다.
+func (s *Service) tagsOf(ctx context.Context, ids ...string) map[string][]string {
+	out := map[string][]string{}
+	if s.labels == nil {
+		return out
+	}
+	labels, err := s.labels.LabelsFor(ctx, ids)
+	if err != nil {
+		s.log.Warn("autoadjust: read tags, using colors only", "err", err)
+		return out
+	}
+	for id, l := range labels {
+		for _, t := range l.Tags {
+			out[id] = append(out[id], t.Kind+":"+t.Name)
+		}
+		for _, p := range l.People {
+			out[id] = append(out[id], "person:"+p.Name)
+		}
+	}
+	return out
 }
 
 // Close 는 학습기 프로세스를 끝낸다.
@@ -147,7 +189,7 @@ func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Su
 		s.log.Warn("autoadjust: original not available, using auto levels", "id", src.ID, "err", err)
 		return fallback, nil
 	}
-	err = s.cmd.Call(cctx, map[string]any{"op": "suggest", "image": image, "baseline": base}, &resp)
+	err = s.cmd.Call(cctx, map[string]any{"op": "suggest", "image": image, "baseline": base, "tags": s.tagsOf(cctx, src.ID)[src.ID]}, &resp)
 	release()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -207,6 +249,7 @@ type sample struct {
 	Image    string           `json:"image"`
 	Baseline imageedit.Adjust `json:"baseline"`
 	Target   imageedit.Adjust `json:"target"`
+	Tags     []string         `json:"tags,omitempty"`
 	seed     bool             // Teacher 가 만든 정답
 	src      media.Media      // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
 }
@@ -335,6 +378,7 @@ type modelStatus struct {
 	Method    string   `json:"method"`
 	TrainedAt *string  `json:"trainedAt"`
 	Metrics   *Metrics `json:"metrics"`
+	Tags      []string `json:"tags"`
 }
 
 func (s *Service) remember(ms modelStatus) Status {
@@ -342,6 +386,11 @@ func (s *Service) remember(ms modelStatus) Status {
 	defer s.mu.Unlock()
 	s.last.Samples, s.last.Method, s.last.TrainedAt = ms.Samples, ms.Method, ms.TrainedAt
 	s.last.Metrics = nil
+	s.last.Tags = make([]Tag, 0, len(ms.Tags))
+	for _, t := range ms.Tags {
+		kind, name, _ := strings.Cut(t, ":")
+		s.last.Tags = append(s.last.Tags, Tag{Kind: kind, Name: name})
+	}
 	if ms.Metrics != nil && ms.Metrics.Folds > 0 {
 		s.last.Metrics = ms.Metrics
 	}
@@ -371,6 +420,14 @@ func (s *Service) Train(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("collect edits: %w", err)
 	}
 	defer release()
+	ids := make([]string, len(samples))
+	for i, sm := range samples {
+		ids[i] = sm.src.ID
+	}
+	tags := s.tagsOf(ctx, ids...)
+	for i := range samples {
+		samples[i].Tags = tags[ids[i]]
+	}
 	var ms modelStatus
 	if err := s.cmd.Call(ctx, map[string]any{"op": "train", "samples": samples}, &ms); err != nil {
 		s.mu.Lock()
