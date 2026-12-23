@@ -154,6 +154,68 @@ describe('사진 편집', () => {
     expect(await screen.findByRole('heading', { name: '서울 야경 남산', level: 1 })).toBeVisible()
   })
 
+  it('전문 보정: 톤·색상별·곡선 값이 grade 로 저장되고 기본 값은 그대로다', async () => {
+    const user = userEvent.setup()
+    const saveEdit = vi.spyOn(api, 'saveEdit')
+    renderApp(api, '/media/mock-001/edit')
+    const save = await screen.findByRole('button', { name: '사본으로 저장' })
+
+    fireEvent.change(slider('노출'), { target: { value: '25' } })
+    expect(screen.getByText('+0.50')).toBeInTheDocument() // EV 로 보여 준다
+    fireEvent.change(slider('하이라이트'), { target: { value: '-40' } })
+    fireEvent.change(slider('틴트'), { target: { value: '10' } })
+    fireEvent.change(slider('틴트'), { target: { value: '0' } }) // 되돌린 값은 보내지 않는다
+
+    // 색상별은 피부색인 주황으로 시작한다
+    await user.click(screen.getByText('색상별'))
+    const colors = await screen.findByRole('radiogroup', { name: '조정할 색' })
+    expect(within(colors).getByRole('radio', { name: '주황' })).toBeChecked()
+    fireEvent.change(slider('밝기'), { target: { value: '30' } })
+    await user.click(within(colors).getByRole('radio', { name: '파랑' }))
+    fireEvent.change(slider('채도'), { target: { value: '-20' } })
+    expect(within(colors).getByRole('radio', { name: '주황 (바꿈)' })).toBeInTheDocument()
+
+    // 곡선: 화살표 키로 끝점을 옮긴다
+    await user.click(screen.getByText('곡선'))
+    const point = await screen.findByRole('slider', { name: '곡선 점 1' })
+    fireEvent.keyDown(point, { key: 'ArrowUp', shiftKey: true })
+    expect(point).toHaveAttribute('aria-valuetext', '입력 0, 출력 5')
+
+    await vi.waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    expect(saveEdit.mock.calls[0][1]).toMatchObject({
+      adjust: { brightness: 0, contrast: 0, saturation: 0, warmth: 0 },
+      grade: {
+        exposure: 0.25,
+        highlights: -0.4,
+        mixer: { orange: { luminance: 0.3 }, blue: { saturation: -0.2 } },
+        curves: {
+          rgb: [
+            { x: 0, y: 0.05 },
+            { x: 1, y: 1 },
+          ],
+        },
+      },
+    })
+    expect(saveEdit.mock.calls[0][1].grade).not.toHaveProperty('tint')
+  })
+
+  it('빠른 보정을 끄면 그 전에 맞춘 값으로 돌아간다', async () => {
+    const user = userEvent.setup()
+    renderApp(api, '/media/mock-001/edit')
+    const look = await screen.findByRole('button', { name: '피부 밝게' })
+    fireEvent.change(slider('그림자'), { target: { value: '45' } })
+    await user.click(look)
+    expect(look).toHaveAttribute('aria-pressed', 'true')
+    expect(slider('그림자')).toHaveValue('20')
+    expect(slider('하이라이트')).toHaveValue('-20')
+    await user.click(look)
+    expect(slider('그림자')).toHaveValue('45')
+    expect(slider('하이라이트')).toHaveValue('0')
+    await user.click(screen.getByRole('button', { name: '초기화' }))
+    expect(slider('그림자')).toHaveValue('0')
+  })
+
   it('좌우 반전 뒤에 돌리면 화면에서 본 방향대로 저장된다', async () => {
     const user = userEvent.setup()
     const saveEdit = vi.spyOn(api, 'saveEdit')
