@@ -194,14 +194,24 @@ func (s *Service) Replace(ctx context.Context, old, m Media, carry Carry) (Media
 			q.MoveMediaPeople(ctx, dbq.MoveMediaPeopleParams{OldID: old.ID, NewID: m.ID}),
 			q.MoveMediaTags(ctx, dbq.MoveMediaTagsParams{OldID: old.ID, NewID: m.ID}))
 	}
+	oldID := sql.NullString{String: old.ID, Valid: true}
+	if !carry.Answers {
+		// old 와 똑같은 사진이 또 있으면(두 번 올린 사진) 편집본과 보정값은 그쪽이 맞는 원본이다 (Delete 와 같다).
+		twin, err := q.TwinMedia(ctx, old.ID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return Media{}, fmt.Errorf("find same photo: %w", err)
+		}
+		if err == nil {
+			steps = append(steps, q.MoveEdits(ctx, dbq.MoveEditsParams{FromID: oldID, ToID: sql.NullString{String: twin, Valid: true}}))
+		}
+	}
 	if carry.Edits {
 		steps = append(steps, q.MoveMediaSource(ctx, dbq.MoveMediaSourceParams{OldID: old.ID, NewID: m.ID}))
-		oldID := sql.NullString{String: old.ID, Valid: true}
 		if !carry.Answers {
 			steps = append(steps, q.ForgetEditRecipes(ctx, oldID))
 		}
-		steps = append(steps, q.MoveMediaEdits(ctx, dbq.MoveMediaEditsParams{
-			OldID: oldID, NewID: sql.NullString{String: m.ID, Valid: true},
+		steps = append(steps, q.MoveEdits(ctx, dbq.MoveEditsParams{
+			FromID: oldID, ToID: sql.NullString{String: m.ID, Valid: true},
 		}))
 	}
 	if err := errors.Join(steps...); err != nil {

@@ -139,22 +139,6 @@ func gradable(m media.Media) bool {
 	return m.Type == media.KindImage && imageedit.Supported(m.MimeType) && m.SourceID == ""
 }
 
-// MoveSeed 는 oldID 사진의 정답을 그 자리를 대신한 m 으로 옮긴다 (사진을 대치할 때). 정답이 없으면 아무 일도 하지 않는다.
-func (s *Service) MoveSeed(oldID string, m media.Media) error {
-	seeds, err := s.seeds.load()
-	if err != nil || !slices.ContainsFunc(seeds, func(sd Seed) bool { return sd.SourceID == oldID }) {
-		return err
-	}
-	return s.seeds.update(func(seeds []Seed) []Seed {
-		for i := range seeds {
-			if seeds[i].SourceID == oldID {
-				seeds[i].SourceID, seeds[i].Name = m.ID, m.Name
-			}
-		}
-		return seeds
-	})
-}
-
 // DeleteSeed 는 정답 하나를 지운다 (마음에 안 드는 값). 없으면 아무 일도 하지 않는다.
 // 다음 학습부터 빠진다.
 func (s *Service) DeleteSeed(sourceID string) error {
@@ -169,6 +153,28 @@ func (s *Service) DeleteSeed(sourceID string) error {
 			}
 		}
 		return out
+	})
+}
+
+// MoveSeed 는 사진 from 의 정답을 내용이 똑같은 사진 to 로 옮긴다 (두 번 올린 사진의 한쪽을 지울 때).
+// to 에 이미 정답이 있으면 그것을 남긴다. from 에 정답이 없으면 아무 일도 하지 않는다.
+func (s *Service) MoveSeed(from, to string) error {
+	has := func(seeds []Seed, id string) bool {
+		return slices.ContainsFunc(seeds, func(sd Seed) bool { return sd.SourceID == id })
+	}
+	if seeds, err := s.seeds.load(); err != nil || !has(seeds, from) {
+		return err
+	}
+	return s.seeds.update(func(seeds []Seed) []Seed {
+		if has(seeds, to) {
+			return slices.DeleteFunc(seeds, func(sd Seed) bool { return sd.SourceID == from })
+		}
+		for i := range seeds {
+			if seeds[i].SourceID == from {
+				seeds[i].SourceID = to
+			}
+		}
+		return seeds
 	})
 }
 

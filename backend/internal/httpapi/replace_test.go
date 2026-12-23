@@ -322,3 +322,18 @@ func TestReplaceEdges(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// 두 번 올린 사진의 한쪽을 다른 사진으로 대치하면, 편집본과 보정값은 남은 한쪽으로 간다.
+func TestReplaceDifferentMovesEditsToTwin(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	data := shot("2020:01:01 10:00:00", 64)
+	old := s.uploadOne(t, "DSC1.JPG", data)
+	twin := s.uploadOne(t, "DSC1.JPG", data)
+	mustStatus(t, sendJSON(t, "POST", s.URL+"/api/media/"+old.ID+"/edits",
+		map[string]any{"rotate": 0, "adjust": map[string]float64{"brightness": 0.2}}), http.StatusCreated)
+
+	s.replace(t, old.ID+"&different=1", "DSC1.JPG", shot("2024:05:01 10:00:00", 64))
+	if a := s.answers(t); len(a) != 1 || a[0] != twin.ID {
+		t.Errorf("answers = %v, want [%s]", a, twin.ID)
+	}
+}

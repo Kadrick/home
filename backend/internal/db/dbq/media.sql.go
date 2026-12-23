@@ -739,6 +739,20 @@ func (q *Queries) MediaTotals(ctx context.Context) ([]MediaTotalsRow, error) {
 	return items, nil
 }
 
+const moveEdits = `-- name: MoveEdits :exec
+UPDATE media SET source_id = ?1 WHERE source_id = ?2
+`
+
+type MoveEditsParams struct {
+	ToID   sql.NullString
+	FromID sql.NullString
+}
+
+func (q *Queries) MoveEdits(ctx context.Context, arg MoveEditsParams) error {
+	_, err := q.db.ExecContext(ctx, moveEdits, arg.ToID, arg.FromID)
+	return err
+}
+
 const moveMediaCaption = `-- name: MoveMediaCaption :exec
 UPDATE media
 SET caption = (SELECT old.caption FROM media old WHERE old.id = ?1)
@@ -752,20 +766,6 @@ type MoveMediaCaptionParams struct {
 
 func (q *Queries) MoveMediaCaption(ctx context.Context, arg MoveMediaCaptionParams) error {
 	_, err := q.db.ExecContext(ctx, moveMediaCaption, arg.OldID, arg.NewID)
-	return err
-}
-
-const moveMediaEdits = `-- name: MoveMediaEdits :exec
-UPDATE media SET source_id = ?1 WHERE source_id = ?2
-`
-
-type MoveMediaEditsParams struct {
-	NewID sql.NullString
-	OldID sql.NullString
-}
-
-func (q *Queries) MoveMediaEdits(ctx context.Context, arg MoveMediaEditsParams) error {
-	_, err := q.db.ExecContext(ctx, moveMediaEdits, arg.NewID, arg.OldID)
 	return err
 }
 
@@ -829,6 +829,22 @@ type SetMediaSourceParams struct {
 func (q *Queries) SetMediaSource(ctx context.Context, arg SetMediaSourceParams) error {
 	_, err := q.db.ExecContext(ctx, setMediaSource, arg.SourceID, arg.EditRecipe, arg.ID)
 	return err
+}
+
+const twinMedia = `-- name: TwinMedia :one
+SELECT t.id FROM media m
+JOIN media t ON t.sha256 = m.sha256 AND t.id != m.id AND t.source_id IS NULL
+WHERE m.id = ?
+ORDER BY t.id
+LIMIT 1
+`
+
+// Another original with exactly the same bytes (uploaded twice), oldest first.
+func (q *Queries) TwinMedia(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, twinMedia, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const updateMediaMetadata = `-- name: UpdateMediaMetadata :exec

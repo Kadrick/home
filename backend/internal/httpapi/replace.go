@@ -134,6 +134,12 @@ func (s *server) replaceMedia(ctx context.Context, oldID string, m media.Media, 
 			return m, replaceResult{}, err
 		}
 	}
+	seedTo := m.ID // 처음 정답을 옮길 사진. 색이 다르면 old 와 똑같은 다른 사진으로 (없으면 버린다)
+	if !carry.Answers {
+		if seedTo, err = s.media.Twin(ctx, old.ID); err != nil {
+			return m, replaceResult{}, err
+		}
+	}
 	replaced, err := s.media.Replace(ctx, old, m, carry)
 	if err != nil {
 		return m, replaceResult{}, err
@@ -144,9 +150,9 @@ func (s *server) replaceMedia(ctx context.Context, oldID string, m media.Media, 
 	if err := s.gallery.Forget(old.ID); err != nil {
 		s.log.Warn("remove previews", "id", old.ID, "err", err)
 	}
-	if carry.Answers {
-		if err := s.autoadj.MoveSeed(old.ID, replaced); err != nil {
-			s.log.Warn("move auto adjust answer", "old", old.ID, "new", m.ID, "err", err)
+	if seedTo != "" {
+		if err := s.autoadj.MoveSeed(old.ID, seedTo); err != nil {
+			s.log.Warn("move auto adjust answer", "old", old.ID, "to", seedTo, "err", err)
 		}
 	}
 	if err := s.attachLabels(ctx, []*media.Media{&replaced}); err != nil {

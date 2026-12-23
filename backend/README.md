@@ -88,7 +88,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | `GET` | `/api/media/on-this-day?date=YYYY-MM-DD&type=&limit=` | N년 전 오늘 → `{"date", "years": [{"year","yearsAgo","items": Media[]}]}` |
 | `GET` | `/api/media/{id}` | 미디어 정보 |
 | `GET` | `/api/media/{id}/content` | 원본 파일. Range 지원(영상 탐색), `?download=1`이면 다운로드 |
-| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움) |
+| `DELETE` | `/api/media/{id}` | 삭제 → `204` (파생본·공개 목록에서도 지움). 내용이 똑같은 사진이 남아 있으면 편집본 연결과 배운 보정값은 그 사진으로 옮김 |
 | `GET` | `/api/media/{id}/thumb.jpg` | 썸네일 (긴 변 640px). 처음 요청할 때 만들고 저장. 못 만드는 형식은 `404 no_preview` |
 | `GET` | `/api/media/{id}/display.jpg` | 크게 보기용 (긴 변 2048px) |
 | `GET` | `/api/media/{id}/public` | 공개 여부 → `{"public": bool, "item"?: GalleryItem}` |
@@ -145,6 +145,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | `different` | 촬영 시각이나 기기가 다른 사진 | `different=1`일 때만 옛 사진을 지우고, 아무것도 옮기지 않음. 없으면 둘 다 둠 (`result: "kept"`) |
 
 - 대치한 미디어는 `id`와 업로드 시각이 새로 정해집니다. 새 파일을 다 저장한 뒤에 옛 파일을 지우므로, 올리다 끊겨도 옛 파일은 남습니다.
+- 이어받지 못하는 편집본과 보정값은, 옛 사진과 내용이 똑같은 사진이 보관함에 또 있으면 그 사진으로 옮깁니다.
 - `unpublished: true`면 공개 중이던 사진이 비공개로 바뀐 것입니다.
 - 웹은 올리기 전에 `check-names`와 `compare`로 확인해 대치·둘 다 두기·건너뛰기를 묻습니다. 최종 판단은 파일 전체를 받은 서버가 다시 합니다.
 
