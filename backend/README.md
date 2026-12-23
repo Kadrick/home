@@ -180,7 +180,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 }
 ```
 
-- 적용 순서: EXIF 방향 바로잡기 → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
+- 적용 순서: EXIF 방향 바로잡기 → 리터치(`retouch`) → 시계 방향 회전(`0/90/180/270`) → 좌우 반전 → 자르기(회전·반전한 이미지 기준 0~1 비율) → 크기 바꾸기 → 전문 보정(`grade`) → 색 보정(`adjust`) → EXIF 프레임.
 - `resize`(선택): 자른 사진을 정확히 이 픽셀 크기로 바꿉니다(Catmull-Rom, 키우기도 됨). 한 변 1~16000, 전체 1억 2천만 화소까지. 프레임은 바꾼 사진 바깥에 둘러지므로 최종 크기는 프레임만큼 큽니다. 비율이 자른 영역과 다르면 늘어나므로 웹은 비율을 맞춰서 보냅니다("픽셀 크기로 자르기", "긴 변 맞추기").
 - `output`(선택): 저장 형식 `jpeg`·`png`·`webp`, `quality` 1~100(0·생략은 기본값 JPEG 92, WebP 90, PNG 는 무시). 없으면 예전처럼 PNG 는 PNG, 나머지는 JPEG 92. WebP 는 libwebp 를 Go 로 옮긴 `github.com/gen2brain/webp`로 만들고(cgo 없음, 시스템에 libwebp 가 있으면 그걸 씀), PNG·WebP 에는 EXIF·색 프로필이 들어가지 않습니다. 투명한 PNG 를 JPEG 로 바꾸면 흰 바탕에 얹습니다. 형식이나 크기만 바꿔도(색·자르기 없이) 새 편집본이 됩니다.
 - `frame`(선택): 사진 둘레에 테두리를 두고 촬영 정보를 적습니다.
@@ -196,6 +196,11 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
   - `curves`: `rgb`·`r`·`g`·`b` 톤 곡선. 각각 `{"x","y"}`(0~1) 점 2~16개, `x`가 커지는 순서.
   - `mixer`: 색상별 `{"hue","saturation","luminance"}`. 키는 `red`·`orange`·`yellow`·`green`·`aqua`·`blue`·`purple`·`magenta`. 피부색은 대부분 `orange`입니다.
   - 계산식은 `internal/imageedit/grade.go`와 `web/src/lib/edit/grade.ts`가 같아야 하고, 두 쪽 테스트가 `internal/imageedit/testdata/grade.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-grade`로 정답을 다시 만듭니다.
+- `retouch`(선택): 리터치 브러시 획의 목록(순서대로 적용). 한 획은 `{"tool":"heal","points":[[0.41,0.32]],"radius":0.007,"strength":1,"offset":[0.03,-0.01]}` 모양입니다.
+  - `tool`: `heal`(잡티 지우기. 깨끗한 곳의 결을 옮기고 색은 둘레에 맞춤), `clone`(복제 도장. 그대로 옮김), `smooth`(피부 부드럽게. 가는 결과 뚜렷한 경계는 두고 얼룩만 고르게 함). AI 모델은 쓰지 않습니다.
+  - 좌표는 회전하기 전 원본의 0~1 비율이라 나중에 돌리거나 잘라도 어긋나지 않습니다. `radius`는 긴 변에 대한 비율(최대 0.15), `strength`는 0 초과 1 이하, `offset`은 `heal`·`clone`이 픽셀을 가져올 거리입니다. `heal`의 `offset`은 웹이 자동으로 찾아 보냅니다.
+  - 획 1000개, 한 획에 점 500개, 모두 합쳐 점 20000개까지입니다. 자동 보정 학습기는 `retouch`를 보지 않습니다.
+  - 계산식은 `internal/imageedit/retouch.go`와 `web/src/lib/edit/retouch.ts`가 같아야 하고, 두 쪽 테스트가 `testdata/retouch.json`의 같은 정답을 확인합니다. 식을 바꾸면 `go test ./internal/imageedit -run Shared -update-retouch`로 다시 만듭니다.
 - JPEG·PNG·WebP만 편집할 수 있습니다 (그 외 `415 unsupported_image`). `output`이 없으면 PNG는 PNG(투명도 유지)로, 나머지는 JPEG(품질 92)로 저장합니다.
 - 원본이 JPEG면 EXIF(촬영일, 카메라)와 색 프로필을 편집본에 그대로 옮기고 방향 값만 1로 바꿉니다.
 - 자동 보정(`auto-levels-v1`)은 히스토그램 분석입니다: 색 틀어짐(회색 세계 가정) → 색온도, 밝기 분포 양 끝 펴기 → 대비·밝기, 흐린 색 → 채도. 아래 학습기를 켜면 이 값에 "내가 보통 더 고치는 만큼"을 더합니다.

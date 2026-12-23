@@ -17,7 +17,8 @@ import (
 
 const (
 	maxConcurrentEdits = 2
-	maxRecipeBytes     = 16 << 10
+	// 리터치 획의 좌표가 들어가므로 넉넉하게 잡는다 (획 개수는 imageedit 이 따로 제한한다).
+	maxRecipeBytes = 1 << 20
 )
 
 // GET /api/media/{id}/auto-adjust

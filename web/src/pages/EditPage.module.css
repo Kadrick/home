@@ -114,6 +114,12 @@
   object-fit: contain;
 }
 
+/* 리터치할 때 확대한 사진이 틀 밖으로 나가지 않게 */
+.frame[data-zoomed] {
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
 /* 프레임 위에 겹치는 사진 */
 .framedPhoto {
   position: absolute;
@@ -436,6 +442,11 @@
   .stage[data-pinned] .picture {
     max-height: 34vh;
   }
+
+  /* 리터치는 사진을 직접 만지므로 조금 더 크게 */
+  .stage[data-pinned='retouch'] .picture {
+    max-height: 48vh;
+  }
 }
 
 @media (max-width: 47.99rem) {
@@ -465,7 +476,7 @@
 .tabList {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 0.7rem;

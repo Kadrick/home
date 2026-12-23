@@ -105,6 +105,7 @@ export function toRecipe(r: EditRecipe): EditRecipe {
   const crop = r.crop && !isFullCrop(r.crop) ? r.crop : null
   const grade = r.grade ? cleanGrade(r.grade) : null
   return {
+    ...(r.retouch?.length && { retouch: r.retouch }),
     rotate: r.rotate,
     flipH: r.flipH,
     crop: crop && {

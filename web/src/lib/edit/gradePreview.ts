@@ -174,11 +174,12 @@ export class GradePreview {
     return true
   }
 
-  render(grade: EditGrade) {
+  /** sharp 면 흐릿한 중간 그림 없이 선명한 크기로만 그립니다 (리터치처럼 사진만 바뀔 때). */
+  render(grade: EditGrade, sharp = false) {
     if (!this.ready) return
     clearTimeout(this.timer)
     this.full.cancel()
-    if (this.sameSize) {
+    if (this.sameSize || sharp) {
       this.full.request(grade)
       return
     }

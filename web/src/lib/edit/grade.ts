@@ -52,7 +52,7 @@ export const SLIDER_KEYS: GradeSlider[] = [
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
-function smooth(t: number) {
+export function smooth(t: number) {
   const u = clamp01(t)
   return u * u * (3 - 2 * u)
 }
@@ -504,7 +504,7 @@ function blurredLuma(
 }
 
 /** 상자 흐림 세 번으로 가우시안 흐림을 흉내 냅니다. */
-function boxBlur(v: Float32Array, w: number, h: number, sigma: number) {
+export function boxBlur(v: Float32Array, w: number, h: number, sigma: number) {
   const width = Math.sqrt(4 * sigma * sigma + 1)
   const r = (width - 1) / 2
   const ri = Math.floor(r)

@@ -148,6 +148,23 @@ export const WandIcon = ({ size = 18, className }: IconProps) =>
     </>,
   )
 
+/** 리터치: 반창고 */
+export const RetouchIcon = ({ size = 18, className }: IconProps) =>
+  base(
+    size,
+    className,
+    <>
+      <rect x="1.5" y="8" width="21" height="8" rx="4" transform="rotate(-45 12 12)" />
+      <path d="M12 10v.01M14 12v.01M12 14v.01M10 12v.01" />
+    </>,
+  )
+
+export const UndoIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />)
+
+export const RedoIcon = ({ size = 18, className }: IconProps) =>
+  base(size, className, <path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />)
+
 export const SlidersIcon = ({ size = 18, className }: IconProps) =>
   base(
     size,
