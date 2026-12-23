@@ -1,12 +1,11 @@
 import type { RetouchTool } from '../../api/types'
 import { canAddStroke } from '../../lib/edit/retouch'
 import { DEFAULT_BRUSH, type Retouch } from '../../lib/edit/useRetouch'
-import { FIT, MAX_ZOOM, zoomAt } from '../../lib/edit/zoom'
-import { RedoIcon, UndoIcon } from '../Icon'
 import { Segmented } from '../ui/Segmented'
 import { AdjustSlider } from './AdjustSlider'
+import { BrushHistory, BrushZoom } from './BrushControls'
 import e from './edit.module.css'
-import s from './retouch.module.css'
+import s from './brush.module.css'
 
 const TOOLS: Array<{ value: RetouchTool; label: string }> = [
   { value: 'heal', label: '잡티 지우기' },
@@ -37,7 +36,7 @@ export function RetouchTools({
   onSizing: () => void
   disabled: boolean
 }) {
-  const { tool, brush, setBrush, strokes, zoom, setZoom } = retouch
+  const { tool, brush, setBrush, strokes } = retouch
   const full = !canAddStroke(strokes)
   return (
     <div className={e.tools}>
@@ -86,87 +85,21 @@ export function RetouchTools({
         />
       </div>
 
-      <div className={s.row}>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={disabled || strokes.length === 0}
-          onClick={retouch.undo}
-        >
-          <UndoIcon size={16} />
-          되돌리기
-        </button>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={disabled || !retouch.canRedo}
-          onClick={retouch.redo}
-        >
-          <RedoIcon size={16} />
-          다시 하기
-        </button>
-        <button
-          type="button"
-          className="btn btn-small"
-          aria-pressed={retouch.before}
-          disabled={strokes.length === 0}
-          onClick={() => retouch.setBefore((b) => !b)}
-        >
-          리터치 전 보기
-        </button>
-      </div>
+      <BrushHistory
+        brush={retouch}
+        beforeLabel="리터치 전 보기"
+        before={retouch.before}
+        onBefore={retouch.setBefore}
+        canCompare={strokes.length > 0}
+        disabled={disabled}
+      />
       {full && (
         <p className={e.note} role="status">
           한 번에 할 수 있는 만큼 다 칠했어요. 사본으로 저장한 뒤 그 사진에서 이어서 하세요.
         </p>
       )}
 
-      <div className={s.zoom} role="group" aria-label="미리보기 확대">
-        <button
-          type="button"
-          className="btn btn-small"
-          aria-label="축소"
-          disabled={zoom.z <= 1}
-          onClick={() => setZoom((z) => zoomAt(z, z.z / 1.5))}
-        >
-          −
-        </button>
-        <output className={s.zoomValue}>{Math.round(zoom.z * 100)}%</output>
-        <button
-          type="button"
-          className="btn btn-small"
-          aria-label="확대"
-          disabled={zoom.z >= MAX_ZOOM}
-          onClick={() => setZoom((z) => zoomAt(z, z.z * 1.5))}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={zoom.z === 1}
-          onClick={() => {
-            setZoom(FIT)
-            retouch.setHand(false)
-          }}
-        >
-          맞춤
-        </button>
-        <button
-          type="button"
-          className="btn btn-small"
-          aria-pressed={retouch.hand}
-          disabled={zoom.z === 1 && !retouch.hand}
-          onClick={() => retouch.setHand((h) => !h)}
-        >
-          옮기기
-        </button>
-      </div>
-      <p className={`${e.note} ${s.mouseHint}`}>
-        Ctrl+휠로 확대, 스페이스를 누른 채 끌면 사진이 움직여요. [ ] 로 브러시 크기, Ctrl+Z 로
-        되돌리기.
-      </p>
-      <p className={`${e.note} ${s.touchHint}`}>두 손가락으로 확대하고 옮길 수 있어요.</p>
+      <BrushZoom brush={retouch} />
     </div>
   )
 }

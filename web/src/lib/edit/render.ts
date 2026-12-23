@@ -4,6 +4,18 @@
 import type { EditCrop } from '../../api/types'
 import { rotatedSize } from './geometry'
 
+/** 사진처럼 그릴 수 있는 것. 크기는 EXIF 방향까지 세운 크기입니다. */
+export type Loaded = CanvasImageSource & { naturalWidth: number; naturalHeight: number }
+export type LoadedCanvas = HTMLCanvasElement & Loaded
+
+/** drawEdited 가 사진처럼 다룰 수 있게 크기를 붙인 빈 캔버스 */
+export function loadedCanvas(width: number, height: number): LoadedCanvas {
+  const canvas = document.createElement('canvas') as LoadedCanvas
+  canvas.width = canvas.naturalWidth = Math.max(1, Math.round(width))
+  canvas.height = canvas.naturalHeight = Math.max(1, Math.round(height))
+  return canvas
+}
+
 export interface DrawOptions {
   rotate: number
   flipH: boolean
@@ -33,11 +45,7 @@ export function drawSize(naturalW: number, naturalH: number, o: DrawOptions) {
  * (naturalWidth/Height 도 똑바로 세운 크기) 서버의 "EXIF 방향 → 회전 → 반전 → 자르기" 순서와 같습니다.
  * canvas 를 쓸 수 없는 환경(jsdom)에서는 false 를 돌려줍니다.
  */
-export function drawEdited(
-  canvas: HTMLCanvasElement,
-  img: CanvasImageSource & { naturalWidth: number; naturalHeight: number },
-  o: DrawOptions,
-): boolean {
+export function drawEdited(canvas: HTMLCanvasElement, img: Loaded, o: DrawOptions): boolean {
   const W = img.naturalWidth
   const H = img.naturalHeight
   if (!W || !H) return false

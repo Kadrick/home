@@ -98,6 +98,13 @@
   margin-top: 2rem;
 }
 
+/* 촬영 순인데 촬영 날짜가 없는 항목이 섞였을 때의 안내 */
+.sortNote {
+  margin: 1.25rem 0 -0.75rem;
+  color: var(--text-soft);
+  font-size: var(--step--1);
+}
+
 /* 격자 보기: 항목이 적은 날은 옆으로 이어 붙여서 앨범처럼 빽빽하게 놓습니다. */
 .days {
   --gap: 0.75rem;

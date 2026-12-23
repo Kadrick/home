@@ -146,3 +146,62 @@ func TestPixelSizeFromFileHeader(t *testing.T) {
 		t.Errorf("png size = %v x %v", got.Width, got.Height)
 	}
 }
+
+// PNG·WebP 편집본은 EXIF 가 없지만 원본의 촬영 시각을 그대로 갖는다.
+func TestEditKeepsCaptureTime(t *testing.T) {
+	s, conn := newTestService(t)
+	ctx := context.Background()
+	photo := exiftest.JPEG(exiftest.Photo{Make: "SONY", Model: "ILCE-7M4", DateTimeOrig: "2024:05:01 13:45:10", OffsetTimeOrig: "+09:00"}, 8, 8)
+	src, err := s.Save(ctx, "a.jpg", bytes.NewReader(photo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := func() *bytes.Buffer {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+			t.Fatal(err)
+		}
+		return &buf
+	}
+	e1, err := s.SaveEdit(ctx, src, "a 편집본.png", pngBytes(), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e2, err := s.SaveEdit(ctx, e1, "a 편집본.png", pngBytes(), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := s.Save(ctx, "screenshot.png", pngBytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		t.Helper()
+		for _, id := range []string{e1.ID, e2.ID} {
+			got, err := s.Get(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.TakenAt == nil || *got.TakenAt != "2024-05-01T13:45:10+09:00" || got.SortAt != src.SortAt {
+				t.Errorf("%s: takenAt = %v, sortAt = %q", when, got.TakenAt, got.SortAt)
+			}
+		}
+		if got, _ := s.Get(ctx, plain.ID); got.TakenAt != nil {
+			t.Errorf("%s: plain takenAt = %v", when, *got.TakenAt)
+		}
+	}
+	if e1.TakenAt == nil || *e1.TakenAt != *src.TakenAt {
+		t.Errorf("SaveEdit takenAt = %v", e1.TakenAt)
+	}
+	check("save")
+
+	// 이 기능 전에 저장한 편집본은 서버를 시작할 때 채운다 (파일은 다시 읽지 않는다).
+	if _, err := conn.ExecContext(ctx, `UPDATE media SET taken_at = NULL, taken_offset = NULL,
+		sort_at = substr(created_at, 1, 19) || '.000' WHERE source_id IS NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.BackfillMetadata(ctx); err != nil || n != 0 {
+		t.Fatalf("backfill = %d, %v", n, err)
+	}
+	check("backfill")
+}

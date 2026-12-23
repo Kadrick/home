@@ -22,7 +22,7 @@ import (
 // 이를 두 단계로 막는다.
 //  1. 설정할 때(config set, service install, 내 계정 터미널): 프로그램과 스크립트를 절대 경로로 바꿔 저장한다.
 //  2. 서비스가 시작할 때: 그래도 프로그램을 못 찾으면 Python 설치 위치를 뒤져 찾는다.
-var commandKeys = []string{"AUTOTAG_COMMAND", "AUTOADJUST_COMMAND"}
+var commandKeys = []string{"AUTOTAG_COMMAND", "AUTOADJUST_COMMAND", "CUTOUT_COMMAND"}
 
 // pathResolver 는 명령 경로를 풀 때 쓰는 바깥 의존성이다. 테스트에서 바꿔 끼운다.
 type pathResolver struct {

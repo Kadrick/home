@@ -333,6 +333,14 @@ func (s *Service) SaveEdit(ctx context.Context, source Media, name string, r io.
 		return Media{}, fmt.Errorf("link edit to source: %w", err)
 	}
 	m.SourceID = source.ID
+	if m.TakenAt == nil && source.TakenAt != nil {
+		// 못 옮겨도 편집본은 이미 저장됐으니 성공으로 둔다 (다음 시작 때 다시 채운다).
+		if err := s.inheritTakenAt(ctx, m.ID); err != nil {
+			s.log.Warn("edit capture time", "id", m.ID, "err", err)
+		} else {
+			m.TakenAt, m.SortAt = source.TakenAt, source.SortAt
+		}
+	}
 	return m, nil
 }
 

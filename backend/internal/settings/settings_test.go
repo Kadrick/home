@@ -94,7 +94,7 @@ func must(v []Value, err error) []Value {
 func TestSaveRefusesOtherKeys(t *testing.T) {
 	m := newManager(t, "SERVER_PORT=8080\n")
 	before, _ := os.ReadFile(m.Path())
-	for _, k := range []string{"AUTOTAG_COMMAND", "AUTOADJUST_COMMAND", "ANTHROPIC_API_KEY", "MEDIA_DIR", "DATA_DIR",
+	for _, k := range []string{"AUTOTAG_COMMAND", "AUTOADJUST_COMMAND", "CUTOUT_COMMAND", "ANTHROPIC_API_KEY", "MEDIA_DIR", "DATA_DIR",
 		"LOG_DIR", "BIND_ADDR", "GALLERY_BIND_ADDR", "STORAGE", "S3_ENDPOINT", "FTP_ADDR", "FTP_PASSWORD", "PUBLIC_URL", "PATH",
 		"ROLE", "BACKUP_URL", "BACKUP_TOKEN", "BACKUP_DIR"} {
 		_, err := m.Save(map[string]string{k: "x", "SERVER_PORT": "9000"})

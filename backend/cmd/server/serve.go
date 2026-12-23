@@ -18,6 +18,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
@@ -149,6 +150,13 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	}
 	autoAdj.Start(ctx)
 
+	// 편집 화면의 배경 정리: 사진에서 인물을 나눠 주는 프로그램 (CUTOUT_COMMAND, 비우면 끔).
+	cutter, err := cutout.New(os.Getenv("CUTOUT_COMMAND"), log.With("component", "cutout"))
+	if err != nil {
+		return err
+	}
+	defer cutter.Close()
+
 	// 매일 백업 (BACKUP_URL 등): 다른 PC(ROLE=backup 으로 띄운 home)로 DB 사본과 새 원본을 보낸다.
 	bkCfg, err := backup.ConfigFromEnv(os.Getenv)
 	if err != nil {
@@ -191,6 +199,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 			Logger:         log,
 			WebUI:          web,
 			AutoAdjust:     autoAdj,
+			Cutout:         cutter,
 			Server: &httpapi.ServerInfo{
 				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),

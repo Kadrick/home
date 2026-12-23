@@ -128,3 +128,13 @@ LIMIT 1;
 
 -- name: MoveEdits :exec
 UPDATE media SET source_id = sqlc.arg('to_id') WHERE source_id = sqlc.arg('from_id');
+
+-- name: InheritTakenAt :execrows
+-- Edits saved without EXIF (PNG, WebP) take the capture time of their source. id NULL = all edits.
+UPDATE media
+SET taken_at     = (SELECT s.taken_at FROM media s WHERE s.id = media.source_id),
+    taken_offset = (SELECT s.taken_offset FROM media s WHERE s.id = media.source_id),
+    sort_at      = (SELECT s.sort_at FROM media s WHERE s.id = media.source_id)
+WHERE taken_at IS NULL
+  AND source_id IN (SELECT o.id FROM media o WHERE o.taken_at IS NOT NULL)
+  AND (media.id = sqlc.narg('id') OR sqlc.narg('id') IS NULL);

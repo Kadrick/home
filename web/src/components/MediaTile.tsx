@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { Media } from '../api'
-import { formatBytes, formatDateTime, splitName, typeLabel } from '../lib/format'
+import { useT } from '../i18n'
+import { formatBytes, formatDateTime, splitName, takenWallTime, typeLabel } from '../lib/format'
 import { mediaHref, type MediaLinkState } from '../lib/links'
 import { AudioIcon, PlayIcon } from './Icon'
 import { MediaThumb } from './MediaThumb'
@@ -17,8 +18,16 @@ export function MediaTile({
   /** 있으면 링크 대신 고르는 체크 상자로 그립니다. */
   select?: SelectProps
 }) {
+  const t = useT()
   const { base, ext } = splitName(media.name)
-  const title = `${media.name}\n${typeLabel(media.type)}, ${formatBytes(media.size)}, ${formatDateTime(media.createdAt)}`
+  const taken = takenWallTime(media)
+  const titleLines = [
+    media.name,
+    `${typeLabel(media.type)}, ${formatBytes(media.size)}`,
+    taken && `${t('media.taken')}: ${formatDateTime(taken)}`,
+    `${t('media.uploaded')}: ${formatDateTime(media.createdAt)}`,
+  ]
+  const title = titleLines.filter(Boolean).join('\n')
   const content = (
     <>
       <div className={s.thumb}>
