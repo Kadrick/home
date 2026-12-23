@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/catalog"
 	"github.com/Kadrick/home/backend/internal/db/dbq"
 	"github.com/Kadrick/home/backend/internal/gallery"
@@ -66,6 +67,30 @@ var (
 	ErrNoLearner = errors.New("no analyzer that can learn (AUTOTAG_ANALYZERS has no command)")
 	ErrNoLabels  = errors.New("no corrected category tags yet")
 )
+
+// Model 은 화면에 보여줄 command 분석기의 상태다.
+type Model struct {
+	On      bool              // command 분석기가 켜져 있음
+	Runtime *aidevice.Runtime // nil 이면 아직 뜨는 중이거나 알려 주지 않는 프로그램
+	Error   string            // 띄우지 못한 이유
+}
+
+// Model 은 분석기 프로그램에 묻지 않으므로 바로 돌아온다.
+func (s *Service) Model() Model {
+	if !s.Enabled() || s.learner == nil {
+		return Model{}
+	}
+	m := Model{On: true}
+	if r, ok := s.learner.(interface{ Runtime() *aidevice.Runtime }); ok {
+		m.Runtime = r.Runtime()
+	}
+	if m.Runtime == nil {
+		s.mu.Lock()
+		m.Error = s.learnErr
+		s.mu.Unlock()
+	}
+	return m
+}
 
 func learnerOf(a Analyzer) Learner {
 	if c, ok := a.(Chain); ok {

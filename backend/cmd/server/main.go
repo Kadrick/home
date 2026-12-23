@@ -49,8 +49,9 @@ Usage:
   home config set KEY=VALUE...  Change settings, then run: home service restart
       keys: %s
 
-  home autotag install [--python FILE] [--config FILE]
+  home autotag install [--device auto|cpu|gpu] [--python FILE] [--config FILE]
                                 Install the AI that tags photos on this PC (Python, CLIP model, about 2 GB) and turn it on.
+                                With an NVIDIA GPU it installs the GPU version (a few GB more).
                                 Free, photos stay on this PC. It learns from the category tags you correct
 
   home autoadjust install [--python FILE] [--config FILE]

@@ -99,7 +99,6 @@ func TestRestartsAfterCrash(t *testing.T) {
 		if _, err := s.Mask(context.Background(), "last.jpg"); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(200 * time.Millisecond)
 	}
 }
 

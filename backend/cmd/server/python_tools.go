@@ -16,6 +16,7 @@ import (
 
 	"github.com/kardianos/service"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/cutout"
@@ -27,12 +28,21 @@ import (
 // 이 파일은 home autotag·autoadjust·cutout install 이 같이 쓰는 부분이다:
 // Python 찾기, 전용 환경(venv) 만들기, 서비스 다시 시작, 서버 업데이트 때 스크립트 바꾸기.
 
-func venvPython(dir string) string {
+// 설치 폴더 안의 Python 환경 이름. GPU 용은 따로 만들어 시험까지 끝난 뒤에 바꿔 쓴다. 그래서 큰 파일을
+// 받는 동안에도 지금 쓰는 환경은 그대로 돌고, 중간에 실패해도 망가지지 않는다.
+const (
+	cpuEnv = "venv"
+	gpuEnv = "venv-gpu"
+)
+
+func envPython(venv string) string {
 	if runtime.GOOS == "windows" {
-		return filepath.Join(dir, "venv", "Scripts", "python.exe")
+		return filepath.Join(venv, "Scripts", "python.exe")
 	}
-	return filepath.Join(dir, "venv", "bin", "python")
+	return filepath.Join(venv, "bin", "python")
 }
+
+func venvPython(dir string) string { return envPython(filepath.Join(dir, cpuEnv)) }
 
 // pythonTools 는 설치 명령이 바깥 프로그램과 닿는 부분이다. 테스트에서 바꿔 끼운다.
 type pythonTools struct {
@@ -40,8 +50,8 @@ type pythonTools struct {
 	run func(d deps, name string, args ...string) error
 	// pythonVersion 은 "3.12" 같은 버전이다. 실행할 수 없으면 오류.
 	pythonVersion func(exe string) (string, error)
-	// checkTagger 는 설치한 분석기로 시험 사진 한 장을 분석해 본다.
-	checkTagger func(args []string) error
+	// checkTagger 는 설치한 분석기로 시험 사진 한 장을 분석해 본다. gpu 면 정말 GPU 에서 돌아야 성공이다.
+	checkTagger func(args []string, gpu bool) error
 	// checkAdjuster 는 설치한 보정 학습기로 시험 사진을 배우고 추천받아 본다.
 	checkAdjuster func(args []string) error
 	// checkCutter 는 설치한 인물 분리 프로그램으로 시험 사진을 나눠 본다.
@@ -49,6 +59,18 @@ type pythonTools struct {
 	// searchDirs 는 PATH 에 없는 Python 을 찾아볼 위치다.
 	searchDirs []string
 	goos       string
+	// card 는 이 PC 의 NVIDIA 그래픽카드다. 없으면 nil.
+	card func() *aidevice.Card
+	// onStep 은 단계가 바뀔 때마다 부른다 (웹 화면의 진행 표시). nil 이어도 된다.
+	onStep func(n int)
+}
+
+// step 은 설치 단계를 터미널과 화면에 알린다.
+func (d deps) step(n, total int, format string, args ...any) {
+	fmt.Fprintf(d.stdout, "[%d/%d] %s\n", n, total, fmt.Sprintf(format, args...))
+	if d.python.onStep != nil {
+		d.python.onStep(n)
+	}
 }
 
 func defaultPythonTools() pythonTools {
@@ -67,6 +89,7 @@ func defaultPythonTools() pythonTools {
 		checkCutter:   checkCutout,
 		searchDirs:    pythonSearchDirs(),
 		goos:          runtime.GOOS,
+		card:          aidevice.Detect,
 	}
 }
 
@@ -86,24 +109,48 @@ func pythonToolSettings(configPath string) (map[string]string, error) {
 	return vals, nil
 }
 
-// installPythonEnv 는 dir/venv 에 Python 환경을 만들고(1단계) dir/requirements.txt 를 설치한 뒤(2단계)
-// 그 환경의 Python 경로를 돌려준다. steps 는 화면에 보여줄 전체 단계 수다.
+// pythonEnv 는 설치할 Python 환경 하나다.
+type pythonEnv struct {
+	dir        string // 설치 폴더. 여기의 requirements.txt 를 설치한다
+	name       string // 환경 폴더 이름 (cpuEnv, gpuEnv)
+	python     string // 환경을 만들 Python. 비면 찾는다
+	steps      int    // 화면에 보여줄 전체 단계 수
+	libraries  string // 화면에 보여줄 라이브러리 설명
+	torchIndex string // GPU 용 PyTorch 를 받을 곳. 비면 requirements.txt 만 설치한다
+}
+
+// installPythonEnv 는 dir/venv 에 Python 환경을 만들고 dir/requirements.txt 를 설치한다.
 func installPythonEnv(d deps, dir, python string, steps int, libraries string) (string, error) {
-	py := venvPython(dir)
+	return pythonEnv{dir: dir, name: cpuEnv, python: python, steps: steps, libraries: libraries}.install(d)
+}
+
+// install 은 Python 환경을 만들고(1단계) 라이브러리를 설치한 뒤(2단계) 그 환경의 Python 경로를 돌려준다.
+func (e pythonEnv) install(d deps) (string, error) {
+	venv := filepath.Join(e.dir, e.name)
+	py := envPython(venv)
 	if _, err := d.python.pythonVersion(py); err != nil {
-		base, err := choosePython(d, python)
+		base, err := choosePython(d, e.python)
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(d.stdout, "[1/%d] Creating a Python environment with %s\n", steps, base)
-		if err := d.python.run(d, base, "-m", "venv", "--clear", filepath.Join(dir, "venv")); err != nil {
+		d.step(1, e.steps, "Creating a Python environment with %s", base)
+		if err := d.python.run(d, base, "-m", "venv", "--clear", venv); err != nil {
 			return "", fmt.Errorf("create the Python environment: %w", err)
 		}
 	} else {
-		fmt.Fprintf(d.stdout, "[1/%d] Python environment: already there\n", steps)
+		d.step(1, e.steps, "Python environment: already there")
 	}
-	fmt.Fprintf(d.stdout, "[2/%d] Installing %s\n", steps, libraries)
-	if err := d.python.run(d, py, "-m", "pip", "install", "--disable-pip-version-check", "-r", filepath.Join(dir, "requirements.txt")); err != nil {
+	d.step(2, e.steps, "Installing %s", e.libraries)
+	pip := []string{"-m", "pip", "install", "--disable-pip-version-check"}
+	if e.torchIndex != "" {
+		// PyPI 의 Windows 용 PyTorch 는 CPU 전용이라 GPU 용을 먼저 설치한다 (다음 줄은 이미 있으면 건너뛴다).
+		// 몇 GB 짜리 파일이 캐시에 한 벌 더 남지 않게 한다.
+		pip = append(pip, "--no-cache-dir")
+		if err := d.python.run(d, py, append(slices.Clone(pip), "torch", "--index-url", e.torchIndex)...); err != nil {
+			return "", fmt.Errorf("install PyTorch for the GPU: %w", err)
+		}
+	}
+	if err := d.python.run(d, py, append(pip, "-r", filepath.Join(e.dir, "requirements.txt"))...); err != nil {
 		return "", fmt.Errorf("install the libraries: %w", err)
 	}
 	return py, nil

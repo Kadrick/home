@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/backup"
@@ -37,6 +38,7 @@ type runInfo struct {
 	lastRestart *httpapi.RestartResult
 	ready       func() // 포트를 모두 연 뒤 한 번 부른다
 	update      updateInfo
+	configPath  string // 설정 파일. 비면 개발용 .env 실행이라 웹에서 프로그램을 설치할 수 없다
 }
 
 // serve 는 서버를 실행하고 ctx 가 끝나면 멈춘다.
@@ -182,6 +184,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 	})
 	bg.start(func() { updater.Run(ctx) })
 
+	card := aidevice.Cached(aidevice.Detect, time.Minute)
+	gpu := newGPUSetup(ctx, run, card, log.With("component", "gpu-setup"), bg.start)
+
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
 		Addr: cfg.Addr(),
@@ -200,6 +205,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
+				AI:     httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, Setup: gpu},
 			},
 			Backup: backupAPI(bkSched),
 		}),

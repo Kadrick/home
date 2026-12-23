@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Kadrick/home/backend/internal/aidevice"
 	"github.com/Kadrick/home/backend/internal/autoadjust"
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/config"
@@ -51,6 +52,7 @@ var Fields = []Field{
 	{Key: "MAX_UPLOAD_MB", Kind: KindInt, Default: "4096", Min: 1, Max: 1 << 20},
 	{Key: "AUTOTAG_ANALYZERS", Kind: KindMulti, Default: "builtin", Options: []string{"builtin", "command", "claude"}},
 	{Key: "AUTOTAG_MIN_CONFIDENCE", Kind: KindNumber, Default: "0.5", Min: 0, Max: 1},
+	{Key: "AUTOTAG_DEVICE", Kind: KindChoice, Default: aidevice.Auto, Options: aidevice.Choices},
 	{Key: "AUTOADJUST", Kind: KindChoice, Default: "builtin", Options: []string{"builtin", "command"}},
 	{Key: "AUTOADJUST_PRIOR", Kind: KindChoice, Default: "", Options: append([]string{""}, autoadjust.Priors...)},
 	{Key: "AUTOADJUST_RETRAIN_EVERY", Kind: KindInt, Default: "5", Min: 1, Max: 1000},

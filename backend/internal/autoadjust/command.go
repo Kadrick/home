@@ -54,6 +54,20 @@ func (c *Command) Call(ctx context.Context, req map[string]any, resp any) error 
 	}
 	defer func() { <-c.slot }()
 
+	// 쉬는 동안 죽은 프로세스(메모리 부족 등)에 보낸 요청은 새로 띄워서 한 번 더 해 본다.
+	reused := c.proc != nil
+	err := c.exchange(ctx, req, resp)
+	if reused && errors.Is(err, errDied) {
+		c.Log.Warn(c.Name+" command had exited, starting it again", "err", err)
+		err = c.exchange(ctx, req, resp)
+	}
+	return err
+}
+
+// errDied 는 답을 주기 전에 프로세스가 끝났다는 뜻이다.
+var errDied = errors.New("process exited")
+
+func (c *Command) exchange(ctx context.Context, req map[string]any, resp any) error {
 	if err := c.start(); err != nil {
 		return err
 	}
@@ -65,7 +79,7 @@ func (c *Command) Call(ctx context.Context, req map[string]any, resp any) error 
 	}
 	if _, err := c.stdin.Write(append(line, '\n')); err != nil {
 		c.stop()
-		return fmt.Errorf("write request: %w", err)
+		return fmt.Errorf("%s %w: write request: %v", c.Name, errDied, err)
 	}
 	for {
 		select {
@@ -100,7 +114,7 @@ func (c *Command) Call(ctx context.Context, req map[string]any, resp any) error 
 
 // exitError 는 프로그램이 죽기 전에 표준 오류에 남긴 마지막 줄(Python 이면 오류 이름)을 붙인다.
 func (c *Command) exitError() error {
-	err := errors.New(c.Name + " process exited")
+	err := fmt.Errorf("%s %w", c.Name, errDied)
 	select {
 	case last := <-c.lastErr:
 		if last != "" {
@@ -111,23 +125,7 @@ func (c *Command) exitError() error {
 	return err
 }
 
-// dropDead 는 쉬는 동안 죽은 프로세스를 치워서, 다음 요청이 실패하지 않고 새로 띄우게 한다.
-func (c *Command) dropDead() {
-	for c.proc != nil {
-		select {
-		case _, ok := <-c.lines:
-			if !ok {
-				c.Log.Warn(c.Name+" command had exited", "err", c.exitError())
-				c.stop()
-			}
-		default:
-			return
-		}
-	}
-}
-
 func (c *Command) start() error {
-	c.dropDead()
 	if c.proc != nil {
 		return nil
 	}

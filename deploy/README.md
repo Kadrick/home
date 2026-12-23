@@ -50,6 +50,12 @@ home service restart                      # 바꾼 값 적용
 
 전에 올린 사진은 웹 서버 화면에서 "전체 다시 분석"을 누르면 새로 태그가 붙습니다. 서버를 업데이트하면 이 분석 프로그램도 함께 바뀝니다.
 
+**GPU로 돌리기 (NVIDIA).** 그래픽카드가 있으면 위 명령이 GPU용으로 설치합니다 (몇 GB 더 받고, GPU에서 안 되면 CPU용으로 설치). 이미 CPU용으로 설치했다면 웹 서버 화면 → AI 모델에서 "GPU용으로 설치"를 누르면 됩니다. 디스크에 10GB 이상 비어 있어야 합니다.
+
+- 지금 CPU와 GPU 중 어디서 도는지, 왜 GPU를 못 쓰는지도 같은 카드에 나옵니다. 장치는 아래 설정의 "연산 장치"에서 고릅니다 (`AUTOTAG_DEVICE=auto|cpu|gpu`).
+- GPU용은 `autotag\venv-gpu`에 따로 설치하고, GPU에서 시험에 성공해야 바꿔 씁니다. GPU로 잘 돌면 예전 CPU용 폴더 `autotag\venv`는 지워도 됩니다.
+- 게임이 GPU 메모리를 다 쓰는 등으로 GPU에서 오류가 나면 CPU로 이어서 돌고, 30분이 지난 뒤 분석할 때 GPU를 다시 써 봅니다.
+
 ### 내 편집을 배우는 자동 보정 켜기 (무료, 이 PC에서만 처리)
 
 관리자 터미널에서 한 번 실행합니다. 전용 폴더(`C:\ProgramData\HomeMedia\autoadjust`)에 학습기를 설치하고, 시험으로 배우고 추천받아 본 뒤 설정을 켜고 서비스를 다시 시작합니다. 100MB쯤 쓰고, 모델 내려받기나 GPU는 필요 없습니다. Python이 없으면 winget으로 설치하고, 중간에 실패하면 설정은 바뀌지 않습니다.
@@ -88,7 +94,7 @@ home service restart                      # 바꾼 값 적용
 | `home service stop` / `start` / `restart` | 서비스 멈추기·시작·다시 시작 |
 | `home service install` (다시) | 업데이트: 새 `home.exe` 로 다시 실행하면 멈춤 → 파일 교체 → 다시 등록·시작. 설정은 그대로 |
 | `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
-| `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명) |
+| `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명). `--device cpu`·`gpu`로 정할 수 있음 |
 | `home autoadjust install` | 내 편집을 배우는 자동 보정 설치 (위 설명) |
 | `home cutout install` | 편집 화면의 인물 찾기(배경 정리) 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
