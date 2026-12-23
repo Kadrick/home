@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type AiModel } from '../api'
 import { useLang, useT } from '../i18n'
+import { AiFiles } from './AiFiles'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { toaster } from './ui/toaster'
 import c from './UpdateCard.module.css'
@@ -109,6 +110,8 @@ export function AiModelsCard() {
           </div>
         )
       )}
+
+      {st.canClean && !running && <AiFiles />}
 
       <ConfirmDialog
         open={confirming}

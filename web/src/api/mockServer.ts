@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type AiFile,
   type AiStatus,
   type AutotagStatus,
   type MediaApi,
@@ -25,6 +26,8 @@ export function createMockServer(
   | 'trainAutotag'
   | 'aiStatus'
   | 'setupGpu'
+  | 'aiFiles'
+  | 'removeAiFiles'
 > {
   let startedAt = Date.now() - 3 * 86_400_000 - 5 * 3_600_000
   let lastRestart: ServerStatus['lastRestart']
@@ -107,6 +110,37 @@ export function createMockServer(
 
   // 미리보기에서는 CPU용으로 설치된 서버에서 시작하고, 설치를 누르면 단계가 하나씩 넘어갑니다.
   let gpuBuild = false
+  const root = 'C:\\ProgramData\\HomeMedia\\'
+  const file = (tool: AiFile['tool'], name: string, x: Partial<AiFile>): AiFile => ({
+    id: `${tool}/${name}`,
+    tool,
+    kind: 'env',
+    path: `${root}${tool}\\${name.replaceAll('/', '\\')}`,
+    bytes: 0,
+    used: false,
+    broken: false,
+    recent: false,
+    removable: !x.used || !!x.broken,
+    ...x,
+  })
+  const py312 = { python: '3.12.10', pythonHome: 'C:\\Users\\me\\AppData\\Local\\Python312' }
+  const py313 = { python: '3.13.1', pythonHome: 'C:\\Program Files\\Python313' }
+  let files = [
+    file('autotag', 'venv', { bytes: 1.3 * 1024 ** 3, ...py312 }),
+    file('autotag', 'venv-gpu', { bytes: 5.2 * 1024 ** 3, used: true, ...py312 }),
+    file('autotag', 'model', { kind: 'model', bytes: 605 * 1024 ** 2, used: true }),
+    file('autoadjust', 'venv', { bytes: 96 * 1024 ** 2, used: true, broken: true, ...py312 }),
+    file('cutout', 'venv', { bytes: 210 * 1024 ** 2, used: true, ...py313 }),
+    file('cutout', 'model/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx', {
+      kind: 'model',
+      bytes: 214 * 1024 ** 2,
+      used: true,
+    }),
+    file('cutout', 'model/BiRefNet-general-epoch_244.onnx.part', {
+      kind: 'leftover',
+      bytes: 380 * 1024 ** 2,
+    }),
+  ]
   let step = 0
 
   return {
@@ -121,6 +155,7 @@ export function createMockServer(
       return {
         gpu: { name: 'NVIDIA GeForce RTX 4070 Ti SUPER', memoryMB: 16376, driver: '591.44' },
         canSetupGpu: true,
+        canClean: true,
         setup: { running: step > 0, step },
         models: [
           {
@@ -157,6 +192,16 @@ export function createMockServer(
     async setupGpu() {
       await wait()
       step = 1
+    },
+    async aiFiles(signal) {
+      await wait(signal)
+      return { items: structuredClone(files) }
+    },
+    async removeAiFiles(ids) {
+      await wait()
+      const gone = files.filter((x) => ids.includes(x.id))
+      files = files.filter((x) => !ids.includes(x.id))
+      return { freed: gone.reduce((sum, x) => sum + x.bytes, 0) }
     },
     async autotagStatus(signal) {
       await wait(signal)

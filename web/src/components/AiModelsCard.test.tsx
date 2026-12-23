@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type AiModel, type AiStatus } from '../api'
+import { api, ApiError, type AiFile, type AiModel, type AiStatus } from '../api'
 import { renderApp } from '../test/renderApp'
 
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
@@ -136,5 +136,77 @@ describe('AI 모델 카드', () => {
     const dialog = await screen.findByRole('alertdialog')
     await user.click(within(dialog).getByRole('button', { name: '저장하고 다시 시작' }))
     await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ CUTOUT_DEVICE: 'gpu' }))
+  })
+
+  describe('설치된 파일 정리', () => {
+    const file = (x: Partial<AiFile>): AiFile => ({
+      id: 'autotag/venv',
+      tool: 'autotag',
+      kind: 'env',
+      path: 'C:\\HomeMedia\\autotag\\venv',
+      bytes: 1024 ** 3,
+      used: false,
+      broken: false,
+      recent: false,
+      removable: true,
+      ...x,
+    })
+    const used = file({ id: 'autotag/venv-gpu', path: 'gpu', used: true, removable: false })
+    const open = async (items: AiFile[]) => {
+      const user = userEvent.setup()
+      const list = vi.spyOn(api, 'aiFiles').mockResolvedValue({ items })
+      const card = await show({ canClean: true }).card
+      expect(list).not.toHaveBeenCalled()
+      await user.click(within(card).getByRole('button', { name: '설치된 파일 정리' }))
+      return { user, list, area: await screen.findByRole('region', { name: '설치된 파일' }) }
+    }
+
+    it('안 쓰는 것만 골라 확인한 뒤 지운다', async () => {
+      const { user, list, area } = await open([file({ python: '3.12.4' }), used])
+      const [free, locked] = await within(area).findAllByRole('checkbox')
+      expect(free).not.toBeChecked()
+      expect(locked).toBeDisabled()
+      expect(area).toHaveTextContent('Python 3.12.4')
+      expect(area).toHaveTextContent('Python 환경 (GPU용)')
+      expect(within(area).getByRole('button', { name: '고른 것 지우기' })).toBeDisabled()
+      await user.click(free)
+      const remove = vi.spyOn(api, 'removeAiFiles').mockImplementation(async () => {
+        list.mockResolvedValue({ items: [used] })
+        return { freed: 1024 ** 3 }
+      })
+      await user.click(within(area).getByRole('button', { name: '고른 것 지우기 (1.0 GB)' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog).toHaveTextContent('C:\\HomeMedia\\autotag\\venv')
+      expect(remove).not.toHaveBeenCalled()
+      await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+      expect(await screen.findByText('1.0 GB를 비웠어요')).toBeInTheDocument()
+      expect(remove).toHaveBeenCalledWith(['autotag/venv'])
+      expect(await within(area).findByText('지울 것이 없어요.')).toBeInTheDocument()
+    })
+
+    it('고장 난 것은 다시 설치할 명령을, 방금 바뀐 것은 기다리라고 알려준다', async () => {
+      const { area } = await open([
+        file({ id: 'autoadjust/venv', tool: 'autoadjust', used: true, broken: true }),
+        file({ recent: true, removable: false }),
+      ])
+      const [broken, recent] = await within(area).findAllByRole('listitem')
+      expect(broken).toHaveTextContent('home autoadjust install')
+      expect(within(broken).getByRole('checkbox')).toBeEnabled()
+      expect(recent).toHaveTextContent('10분')
+      expect(within(recent).getByRole('checkbox')).toBeDisabled()
+    })
+
+    it('지우지 못하면 이유를 보여주고 목록을 다시 읽는다', async () => {
+      const { user, list, area } = await open([file({})])
+      await user.click(await within(area).findByRole('checkbox'))
+      vi.spyOn(api, 'removeAiFiles').mockRejectedValue(
+        new ApiError(409, 'ai_files_changed', '그사이 상태가 바뀌어'),
+      )
+      await user.click(within(area).getByRole('button', { name: /고른 것 지우기/ }))
+      const dialog = await screen.findByRole('alertdialog')
+      await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('그사이 상태가 바뀌어')
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    })
   })
 })

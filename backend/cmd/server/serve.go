@@ -190,6 +190,10 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 
 	card := aidevice.Cached(aidevice.Detect, time.Minute)
 	gpu := newGPUSetup(ctx, run, card, log.With("component", "gpu-setup"), bg.start)
+	ai := httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, CutoutDevice: cutDevice, Setup: gpu}
+	if c := newAIFiles(run.configPath, os.Getenv, func() bool { return gpu.Status().Running }, log.With("component", "ai-files")); c != nil {
+		ai.Files = c
+	}
 
 	// 관리용 서버: 업로드·삭제·편집까지 되므로 집 내부망·Tailscale 에만 연다.
 	servers := []*http.Server{{
@@ -209,7 +213,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
-				AI:     httpapi.AIInfo{Card: card, TagDevice: tagCfg.Device, CutoutDevice: cutDevice, Setup: gpu},
+				AI:     ai,
 			},
 			Backup: backupAPI(bkSched),
 		}),

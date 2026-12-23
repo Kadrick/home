@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/Kadrick/home/backend/internal/aidevice"
+	"github.com/Kadrick/home/backend/internal/aifiles"
 )
 
 // GPUSetup 은 웹에서 시키는 GPU 용 프로그램 설치다 (cmd/server/gpu_setup.go).
@@ -14,12 +16,19 @@ type GPUSetup interface {
 	Start() error
 }
 
+// AIFiles 는 설치된 모델과 Python 환경을 찾고 지운다 (internal/aifiles).
+type AIFiles interface {
+	List() ([]aifiles.Item, error)
+	Remove(ids []string) (freed int64, err error)
+}
+
 // AIInfo 는 AI 모델 상태 화면에 필요한 것이다.
 type AIInfo struct {
 	Card         func() *aidevice.Card // nil 이면 GPU 를 찾지 않는다
 	TagDevice    string                // 지금 쓰는 AUTOTAG_DEVICE
 	CutoutDevice string                // 지금 쓰는 CUTOUT_DEVICE
 	Setup        GPUSetup              // nil 이면 웹에서 설치할 수 없다
+	Files        AIFiles               // nil 이면 웹에서 정리할 수 없다
 }
 
 // 모델 상태.
@@ -47,12 +56,14 @@ type aiStatus struct {
 	// CanSetupGPU 면 POST /api/ai/gpu 로 태깅 AI 를 GPU 용으로 바꿀 수 있다.
 	CanSetupGPU bool           `json:"canSetupGpu"`
 	Setup       aidevice.Setup `json:"setup"`
+	// CanClean 이면 GET /api/ai/files 로 설치된 것을 보고 지울 수 있다.
+	CanClean bool `json:"canClean"`
 }
 
 // GET /api/ai : 서버가 쓰는 AI 모델과 연산 장치
 func (a *serverAPI) aiStatus(w http.ResponseWriter, r *http.Request) {
 	ai := a.info.AI
-	st := aiStatus{}
+	st := aiStatus{CanClean: ai.Files != nil}
 	if ai.Card != nil {
 		st.GPU = ai.Card()
 	}
@@ -121,4 +132,52 @@ func (a *serverAPI) setupGPU(w http.ResponseWriter, r *http.Request) {
 	default:
 		a.internalError(w, r, err)
 	}
+}
+
+// GET /api/ai/files : 설치된 AI 모델과 Python 환경. 크기를 재고 실행해 보므로 몇 초 걸릴 수 있다
+func (a *serverAPI) aiFiles(w http.ResponseWriter, r *http.Request) {
+	if a.info.AI.Files == nil {
+		aiFilesOff(w)
+		return
+	}
+	items, err := a.info.AI.Files.List()
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// POST /api/ai/files/remove : {"ids":["autotag/venv"]} 를 지운다 → {"freed": 바이트}
+func (a *serverAPI) removeAIFiles(w http.ResponseWriter, r *http.Request) {
+	if a.info.AI.Files == nil {
+		aiFilesOff(w)
+		return
+	}
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "지울 것을 골라 주세요")
+		return
+	}
+	freed, err := a.info.AI.Files.Remove(body.IDs)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]int64{"freed": freed})
+	case errors.Is(err, aifiles.ErrBusy):
+		writeError(w, http.StatusConflict, "gpu_setup_running", "GPU용으로 설치하는 중입니다. 끝난 뒤 다시 하세요")
+	case errors.Is(err, aifiles.ErrInUse), errors.Is(err, aifiles.ErrUnknown):
+		writeError(w, http.StatusConflict, "ai_files_changed", "그사이 상태가 바뀌어 지우지 않았습니다. 목록을 다시 확인하세요")
+	default:
+		a.log.Error("remove ai files", "ids", body.IDs, "err", err)
+		writeError(w, http.StatusConflict, "ai_files_failed",
+			"일부를 지우지 못했습니다. 다른 프로그램이 쓰고 있을 수 있으니 서버를 다시 시작한 뒤 해 보세요")
+	}
+}
+
+func aiFilesOff(w http.ResponseWriter) {
+	writeError(w, http.StatusConflict, "ai_files_off", "서비스로 설치한 서버에서만 정리할 수 있습니다")
 }

@@ -1,6 +1,7 @@
 // 백엔드(Go)와 맞춘 API 모양. 바뀌면 이 파일과 backend 쪽을 함께 고칩니다.
 
 import type {
+  AiFile,
   AiStatus,
   AutotagStatus,
   ServerSettings,
@@ -507,6 +508,10 @@ export interface MediaApi {
   aiStatus(signal?: AbortSignal): Promise<AiStatus>
   /** 태깅 AI를 GPU용으로 설치. 진행은 aiStatus 의 setup 이고, 끝나면 서버가 다시 시작됩니다 */
   setupGpu(): Promise<void>
+  /** 설치해 둔 AI 모델과 Python 환경 (GET /api/ai/files). 몇 초 걸릴 수 있습니다 */
+  aiFiles(signal?: AbortSignal): Promise<{ items: AiFile[] }>
+  /** 고른 것을 지우고 비운 바이트를 돌려줍니다 */
+  removeAiFiles(ids: string[]): Promise<{ freed: number }>
   /** 서버 버전과 업데이트 진행 상태 (GET /api/update, 관리용 서버만) */
   updateStatus(signal?: AbortSignal): Promise<UpdateStatus>
   /** 새 버전이 있는지 지금 확인 */
