@@ -68,7 +68,9 @@ func Render(data []byte, mimeType string, r Recipe) (Output, error) {
 	if r.Resize != nil {
 		img = resize(img, r.Resize.Width, r.Resize.Height)
 	}
-	if !r.Adjust.IsZero() {
+	if !r.Grade.IsZero() {
+		applyGrade(img, r.Grade, r.Adjust.Matrix())
+	} else if !r.Adjust.IsZero() {
 		applyColor(img, r.Adjust.Matrix())
 	}
 	if r.Frame != nil {

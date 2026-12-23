@@ -167,6 +167,45 @@ export interface EditAdjust {
   warmth: number
 }
 
+export type MixerColor =
+  'red' | 'orange' | 'yellow' | 'green' | 'aqua' | 'blue' | 'purple' | 'magenta'
+
+/** 한 색상 범위의 색상·채도·밝기 이동 (-1~1) */
+export interface MixerShift {
+  hue?: number
+  saturation?: number
+  luminance?: number
+}
+
+/** 톤 곡선이 지나는 점: 입력 x → 출력 y (0~1) */
+export interface CurvePoint {
+  x: number
+  y: number
+}
+
+/** 전문 보정 값. 슬라이더는 -1~1 이고, 없거나 0 이면 그대로입니다. */
+export interface EditGrade {
+  /** 1 이면 +2 EV */
+  exposure?: number
+  highlights?: number
+  shadows?: number
+  whites?: number
+  blacks?: number
+  /** + 자홍, - 초록 */
+  tint?: number
+  vibrance?: number
+  /** 잔무늬(피부결) */
+  texture?: number
+  /** 넓은 부분 대비 */
+  clarity?: number
+  /** 0~1 */
+  sharpness?: number
+  /** - 가장자리 어둡게, + 밝게 */
+  vignette?: number
+  curves?: { rgb?: CurvePoint[]; r?: CurvePoint[]; g?: CurvePoint[]; b?: CurvePoint[] }
+  mixer?: Partial<Record<MixerColor, MixerShift>>
+}
+
 /** 회전·반전까지 적용한 이미지 기준 0~1 비율 */
 export interface EditCrop {
   x: number
@@ -198,6 +237,8 @@ export interface EditRecipe {
   flipH: boolean
   crop: EditCrop | null
   adjust: EditAdjust
+  /** 전문 보정. adjust 보다 먼저 적용됩니다 */
+  grade?: EditGrade | null
   frame?: EditFrame | null
   resize?: EditSize | null
   output?: EditOutput | null

@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "web/**"
+      # 서버와 웹 보정 계산식이 함께 확인하는 정답
+      - "backend/internal/imageedit/testdata/**"
       - ".github/workflows/web.yml"
   push:
     branches: [main]
     paths:
       - "web/**"
+      # 서버와 웹 보정 계산식이 함께 확인하는 정답
+      - "backend/internal/imageedit/testdata/**"
       - ".github/workflows/web.yml"
 
 permissions:

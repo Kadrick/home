@@ -117,6 +117,23 @@ func TestAutoAdjustAndCreateEdit(t *testing.T) {
 		t.Errorf("edit of edit = %+v", ed2)
 	}
 
+	// 전문 보정(grade)만 있어도 편집본이 되고, 노출을 올린 만큼 밝아진다.
+	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
+		`{"grade":{"exposure":0.5,"mixer":{"orange":{"luminance":0.2}},"curves":{"rgb":[{"x":0,"y":0},{"x":1,"y":0.9}]}}}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("grade status = %d", resp.StatusCode)
+	}
+	graded := decode[editedJSON](t, resp)
+	resp = get(t, s.URL+"/api/media/"+graded.ID+"/content")
+	img, err = jpeg.Decode(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _, _ := img.At(5, 20).RGBA(); r>>8 < 85 { // 원본은 70
+		t.Errorf("graded red = %d", r>>8)
+	}
+
 	// EXIF 프레임만 둘러도 편집본이 된다 (60x40 → 여백 2, 아래 띠 4)
 	resp = postJSON(t, s.URL+"/api/media/"+src.ID+"/edits",
 		`{"frame":{"style":"classic","background":"white","camera":"Sony ILCE-7M4","lens":"","settings":"35mm  f/2.8  1/250s  ISO 200"}}`)
@@ -174,6 +191,9 @@ func TestEditErrors(t *testing.T) {
 		{"not json", "/api/media/" + photo.ID + "/edits", `{`, 400, "invalid_edit"},
 		{"unknown field", "/api/media/" + photo.ID + "/edits", `{"rotate":90,"blur":3}`, 400, "invalid_edit"},
 		{"bad rotate", "/api/media/" + photo.ID + "/edits", `{"rotate":45}`, 400, "invalid_edit"},
+		{"bad grade", "/api/media/" + photo.ID + "/edits", `{"grade":{"exposure":2}}`, 400, "invalid_edit"},
+		{"bad mixer color", "/api/media/" + photo.ID + "/edits", `{"grade":{"mixer":{"teal":{"hue":1}}}}`, 400, "invalid_edit"},
+		{"empty grade", "/api/media/" + photo.ID + "/edits", `{"grade":{}}`, 400, "no_changes"},
 		{"bad crop", "/api/media/" + photo.ID + "/edits", `{"crop":{"x":0.8,"y":0,"width":0.5,"height":1}}`, 400, "invalid_edit"},
 		{"bad frame", "/api/media/" + photo.ID + "/edits", `{"frame":{"style":"polaroid","background":"white"}}`, 400, "invalid_edit"},
 		{"empty frame", "/api/media/" + photo.ID + "/edits", `{"frame":{"background":"none","position":"none","camera":"","lens":"","settings":""}}`, 400, "invalid_edit"},

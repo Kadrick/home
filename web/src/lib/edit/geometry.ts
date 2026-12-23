@@ -2,6 +2,7 @@
 
 import type { EditCrop, EditRecipe } from '../../api/types'
 import { frameText } from './frame'
+import { cleanGrade } from './grade'
 
 export const FULL_CROP: EditCrop = { x: 0, y: 0, width: 1, height: 1 }
 
@@ -102,6 +103,7 @@ export function fitAspect(aspect: number | null, imageAspect: number): EditCrop 
 export function toRecipe(r: EditRecipe): EditRecipe {
   const n = (v: number) => Math.round(v * 10000) / 10000
   const crop = r.crop && !isFullCrop(r.crop) ? r.crop : null
+  const grade = r.grade ? cleanGrade(r.grade) : null
   return {
     rotate: r.rotate,
     flipH: r.flipH,
@@ -117,6 +119,7 @@ export function toRecipe(r: EditRecipe): EditRecipe {
       saturation: n(r.adjust.saturation),
       warmth: n(r.adjust.warmth),
     },
+    ...(grade && { grade }),
     frame: r.frame
       ? {
           ...r.frame,
