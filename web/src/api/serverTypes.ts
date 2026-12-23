@@ -64,6 +64,41 @@ export interface TagLearning {
   error?: string
 }
 
+/** GET /api/ai: 서버가 쓰는 AI 모델과 연산 장치 (backend/internal/httpapi/ai.go) */
+export interface AiStatus {
+  /** 이 PC의 NVIDIA 그래픽카드. 없으면 null */
+  gpu: { name: string; memoryMB: number; driver: string } | null
+  models: AiModel[]
+  /** 웹에서 태깅 AI를 GPU용으로 바꿀 수 있음 */
+  canSetupGpu: boolean
+  setup: {
+    running: boolean
+    /** 1 준비, 2 내려받기, 3 모델 확인, 4 시험, 5 다시 시작 */
+    step: number
+    error?: string
+  }
+}
+
+export interface AiModel {
+  id: 'autotag' | 'autoadjust'
+  state: 'off' | 'loading' | 'ready' | 'error'
+  /** 장치를 고르는 설정. 없으면 CPU 로만 도는 모델 */
+  setting?: SettingKey
+  choice?: 'auto' | 'cpu' | 'gpu'
+  runtime?: {
+    device: 'cpu' | 'cuda' | 'dml'
+    deviceName?: string
+    /** GPU를 쓰려고 했지만 CPU로 도는 이유 */
+    reason?: 'cpu_build' | 'no_gpu' | 'gpu_failed'
+    detail?: string
+    library?: string
+    model?: string
+    /** 마지막 사진 한 장에 걸린 시간 */
+    photoMs?: number
+  }
+  error?: string
+}
+
 export interface ServerDisk {
   uses: ('media' | 'data')[]
   path: string
@@ -79,6 +114,7 @@ export type SettingKey =
   | 'MAX_UPLOAD_MB'
   | 'AUTOTAG_ANALYZERS'
   | 'AUTOTAG_MIN_CONFIDENCE'
+  | 'AUTOTAG_DEVICE'
   | 'AUTOADJUST'
   | 'AUTOADJUST_PRIOR'
   | 'AUTOADJUST_RETRAIN_EVERY'

@@ -38,6 +38,8 @@ type ServerInfo struct {
 	LastRestart *RestartResult
 	// Update 는 새 버전 확인과 업데이트. nil 이면 /api/update 가 없다.
 	Update *update.Updater
+	// AI 는 모델 상태 화면에 필요한 것이다.
+	AI AIInfo
 }
 
 // RestartResult 는 웹에서 시킨 마지막 다시 시작의 결과다.
@@ -56,10 +58,12 @@ type serverAPI struct {
 func (a *serverAPI) routes(r chi.Router) {
 	r.Get("/server", a.status)
 	r.Get("/settings", a.getSettings)
+	r.Get("/ai", a.aiStatus)
 	r.Group(func(r chi.Router) {
 		r.Use(adminGuard(a.info.PublicHost))
 		r.Put("/settings", a.putSettings)
 		r.Post("/server/restart", a.restart)
+		r.Post("/ai/gpu", a.setupGPU)
 	})
 	if a.info.Update != nil {
 		r.Route("/update", updateAPI{a.info.Update, a.info.PublicHost}.routes)

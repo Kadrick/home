@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 import unittest
 
 import numpy as np
@@ -59,6 +60,52 @@ class PlanTest(unittest.TestCase):
         self.assertIn(["brand-new"], tags)
 
 
+class DeviceTest(unittest.TestCase):
+    def test_pick_device(self):
+        for choice, available, build, want in [
+            ("auto", True, True, ("cuda", "")),
+            ("gpu", True, True, ("cuda", "")),
+            ("cpu", True, True, ("cpu", "")),
+            ("auto", False, False, ("cpu", "cpu_build")),
+            ("gpu", False, True, ("cpu", "no_gpu")),
+        ]:
+            with self.subTest(choice=choice, available=available):
+                self.assertEqual(clip_tagger.pick_device(choice, available, build), want)
+
+    def encoder(self, device):
+        """모델과 PyTorch 없이 장치 전환만 보는 ClipEncoder."""
+        enc = clip_tagger.ClipEncoder.__new__(clip_tagger.ClipEncoder)
+        enc.device = device
+        enc.runtime = {"device": device, "deviceName": "RTX", "reason": "", "detail": ""}
+        enc.moved = []
+        enc.model = types.SimpleNamespace(to=enc.moved.append)
+        return enc
+
+    def test_gpu_error_moves_to_cpu(self):
+        enc = self.encoder("cuda")
+
+        def compute():
+            if enc.device == "cuda":
+                raise RuntimeError("CUDA out of memory.\nmore")
+            return "ok"
+
+        self.assertEqual(enc._run(compute), "ok")
+        self.assertEqual(enc.moved, ["cpu"])
+        self.assertEqual(
+            enc.runtime,
+            {"device": "cpu", "deviceName": "", "reason": "gpu_failed", "detail": "CUDA out of memory."},
+        )
+
+    def test_cpu_error_is_raised(self):
+        enc = self.encoder("cpu")
+
+        def compute():
+            raise RuntimeError("bad input")
+
+        with self.assertRaises(RuntimeError):
+            enc._run(compute)
+
+
 class TaggerTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -90,6 +137,18 @@ class TaggerTest(unittest.TestCase):
         confs = [l["confidence"] for l in resp["labels"]]
         self.assertEqual(confs, sorted(confs, reverse=True))
         self.assertFalse(any("learned" in l for l in resp["labels"]))
+        self.assertNotIn("runtime", resp)
+
+    def test_reports_runtime(self):
+        img = self.photo("x.jpg", [1, 0, 0, 0, 0, 0, 0, 0])
+        enc = FakeEncoder()
+        enc.runtime = {"device": "cuda", "reason": ""}
+        tagger = clip_tagger.Tagger(enc, self.model_path)
+        status, analyzed = self.serve(
+            tagger, {"id": 1, "op": "status"}, {"id": 2, "image": img, "vocabulary": VOCAB}
+        )
+        self.assertEqual(status["runtime"], {"device": "cuda", "reason": "", "photoMs": None})
+        self.assertGreaterEqual(analyzed["runtime"]["photoMs"], 0)
 
     def test_bad_request_keeps_running(self):
         img = self.photo("x.jpg", [1, 0, 0, 0, 0, 0, 0, 0])
