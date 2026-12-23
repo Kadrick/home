@@ -30,6 +30,15 @@ describe('보정값 파일', () => {
     ])
   })
 
+  it('배경 정리 값은 마스크 없이 담고, 범위를 벗어나면 받지 않는다', () => {
+    const effective = { blur: 0.5, mute: 0.3, brightness: 0 }
+    const file = parseAnswers(JSON.stringify(answerOf(media, adjust, {}, effective)))
+    expect(file?.items[0].background).toEqual(effective)
+    const none = { blur: 0, mute: 0, brightness: 0 }
+    expect(answerOf(media, adjust, {}, none).items[0].background).toBeUndefined()
+    expect(parseAnswers('{"items":[{"name":"a","background":{"blur":-0.1}}]}')).toBeNull()
+  })
+
   it('가져오기에 필요한 항목은 남기고, 없는 값은 0으로 채운다', () => {
     const file = parseAnswers(
       '{"items":[{"name":"a.jpg","sha256":"ab","look":"AA==","adjust":{}}]}',

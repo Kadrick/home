@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,6 +54,8 @@ type Suggestion struct {
 	Adjust imageedit.Adjust `json:"adjust"`
 	// Grade 는 전문 보정(노출·하이라이트·색상별·곡선 등) 추천이다. 내가 쓰는 항목이나 기본 성향이 있을 때만 있다.
 	Grade *imageedit.Grade `json:"grade,omitempty"`
+	// Background 는 배경 정리(흐리기·색 누르기·밝기) 추천이다. 인물 자리는 웹이 따로 찾는다.
+	Background *imageedit.BackgroundAmount `json:"background,omitempty"`
 	// Method 는 값을 정한 방식: "auto-levels-v1"(자동 레벨), "personal-v1"(내 편집 학습) 등.
 	// 기본 성향을 켜면 "+skin-bright" 처럼 뒤에 붙는다.
 	Method string `json:"method"`
@@ -261,6 +264,7 @@ func (s *Service) Suggest(ctx context.Context, src media.Media, data []byte) (Su
 		return fallback, nil
 	}
 	resp.Suggestion.Grade = imageedit.GradeFromVector(resp.Extra)
+	resp.Suggestion.Background = imageedit.BackgroundFromVector(resp.Extra)
 	return resp.Suggestion, nil
 }
 
@@ -326,14 +330,23 @@ type sample struct {
 	Image    string           `json:"image"`
 	Baseline imageedit.Adjust `json:"baseline"`
 	Target   imageedit.Adjust `json:"target"`
-	// Extra 는 전문 보정(grade) 값을 이름 붙은 숫자로 편 것이다.
+	// Extra 는 전문 보정(grade)과 배경 정리 값을 이름 붙은 숫자로 편 것이다.
 	Extra map[string]float64 `json:"extra,omitempty"`
 	Tags  []string           `json:"tags,omitempty"`
-	grade *imageedit.Grade   // Extra 로 펴기 전의 값 (내보내기용)
+	// Extra 로 펴기 전의 값 (내보내기용)
+	grade      *imageedit.Grade
+	background *imageedit.BackgroundAmount
 	// 처음 정답이면 이유와 정한 쪽, 내 편집이면 origin 이 OriginMe 다.
 	reason, origin string
 	seed           bool        // Teacher 가 만든 정답
 	src            media.Media // Image 를 채울 원본 (학습 직전에 경로로 바꾼다)
+}
+
+// extraOf 는 기본 슬라이더 밖의 값들을 학습기에 넘길 이름 붙은 숫자로 합친다.
+func extraOf(g *imageedit.Grade, b *imageedit.BackgroundAmount) map[string]float64 {
+	out := g.Vector()
+	maps.Copy(out, b.Vector())
+	return out
 }
 
 // samples 는 학습에 쓸 편집을 고른다: 원본마다 가장 최근 편집 하나, 색을 바꾼 것만.
@@ -368,7 +381,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 	for _, p := range order {
 		var r imageedit.Recipe
 		_ = json.Unmarshal([]byte(p.Recipe), &r)
-		sm := sample{src: p.Source, Target: r.Adjust, Extra: r.Grade.Vector(), grade: r.Grade, origin: OriginMe}
+		sm := sample{src: p.Source, Target: r.Adjust, Extra: extraOf(r.Grade, r.Background.Amount()), grade: r.Grade, background: r.Background.Amount(), origin: OriginMe}
 		if withBaseline {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -391,7 +404,7 @@ func (s *Service) samples(ctx context.Context, withBaseline bool) ([]sample, err
 		if err != nil {
 			continue // 지운 사진
 		}
-		sm := sample{src: m, Target: sd.Adjust, Extra: sd.Grade.Vector(), grade: sd.Grade, reason: sd.Reason, origin: sd.Origin, seed: true}
+		sm := sample{src: m, Target: sd.Adjust, Extra: extraOf(sd.Grade, sd.Background), grade: sd.Grade, background: sd.Background, reason: sd.Reason, origin: sd.Origin, seed: true}
 		if sd.Baseline != nil {
 			sm.Baseline = *sd.Baseline
 		} else if withBaseline {

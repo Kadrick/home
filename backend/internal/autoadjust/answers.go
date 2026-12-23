@@ -27,8 +27,10 @@ type Answer struct {
 
 	Adjust imageedit.Adjust `json:"adjust"`
 	Grade  *imageedit.Grade `json:"grade,omitempty"`
-	Reason string           `json:"reason,omitempty"`
-	Origin string           `json:"origin,omitempty"` // 누가 정했는지: OriginMe 또는 모델 이름 (예: claude-opus-5-6)
+	// Background 는 배경 정리 값이다. 인물 자리는 사진마다 달라서 담지 않는다.
+	Background *imageedit.BackgroundAmount `json:"background,omitempty"`
+	Reason     string                      `json:"reason,omitempty"`
+	Origin     string                      `json:"origin,omitempty"` // 누가 정했는지: OriginMe 또는 모델 이름 (예: claude-opus-5-6)
 }
 
 // ImportResult 는 정답을 가져온 결과다.
@@ -120,7 +122,7 @@ func (s *Service) Export(ctx context.Context) ([]Answer, error) {
 	defer cancel()
 	out := make([]Answer, 0, len(samples))
 	for _, sm := range samples {
-		a := Answer{MediaID: sm.src.ID, Name: sm.src.Name, Adjust: sm.Target, Grade: sm.grade, Reason: sm.reason, Origin: sm.origin}
+		a := Answer{MediaID: sm.src.ID, Name: sm.src.Name, Adjust: sm.Target, Grade: sm.grade, Background: sm.background, Reason: sm.reason, Origin: sm.origin}
 		if m, err := s.store.Get(ctx, sm.src.ID); err == nil {
 			a.SHA256 = m.SHA256
 			if lctx.Err() == nil { // 시간이 다 되면 생김새 없이 내보낸다
@@ -142,6 +144,9 @@ func (s *Service) Import(ctx context.Context, answers []Answer) (ImportResult, e
 		if err := (imageedit.Recipe{Adjust: a.Adjust, Grade: a.Grade}).Validate(); err != nil {
 			return ImportResult{}, fmt.Errorf("%w: %s: %w", ErrBadAnswers, a.Name, err)
 		}
+		if err := a.Background.Validate(); err != nil {
+			return ImportResult{}, fmt.Errorf("%w: %s: %w", ErrBadAnswers, a.Name, err)
+		}
 	}
 	found, err := s.match(ctx, answers)
 	if err != nil {
@@ -156,7 +161,7 @@ func (s *Service) Import(ctx context.Context, answers []Answer) (ImportResult, e
 			continue
 		}
 		add = append(add, Seed{
-			SourceID: m.ID, Name: m.Name, Adjust: a.Adjust, Grade: a.Grade,
+			SourceID: m.ID, Name: m.Name, Adjust: a.Adjust, Grade: a.Grade, Background: a.Background,
 			Reason: a.Reason, Origin: a.Origin, CreatedAt: time.Now().UTC(),
 		})
 		res.Matched = append(res.Matched, ImportMatch{Name: a.Name, MediaID: m.ID, MediaName: m.Name})

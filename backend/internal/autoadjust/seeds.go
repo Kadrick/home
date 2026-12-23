@@ -24,6 +24,8 @@ type Seed struct {
 	Adjust   imageedit.Adjust `json:"adjust"`
 	// Grade 는 전문 보정 값이다. 전문 보정을 쓰지 않았거나 예전에 받은 정답이면 없다.
 	Grade *imageedit.Grade `json:"grade,omitempty"`
+	// Background 는 배경 정리 값이다. 정하지 않았으면 없다.
+	Background *imageedit.BackgroundAmount `json:"background,omitempty"`
 	// Baseline 은 그때의 자동 레벨 값이다. 가져온 정답에는 없고, 배울 때 사진에서 잰다.
 	Baseline  *imageedit.Adjust `json:"baseline,omitempty"`
 	Reason    string            `json:"reason,omitempty"`

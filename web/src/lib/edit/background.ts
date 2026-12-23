@@ -2,11 +2,11 @@
 // 서버(backend/internal/imageedit/background.go)와 식이 같아야 미리보기와 저장본이 같습니다.
 // 두 쪽 테스트가 testdata/background.json 의 같은 정답을 확인합니다.
 
-import type { EditBackground } from '../../api/types'
+import type { BackgroundValues } from '../../api/types'
 import { boxBlur, smooth } from './grade'
 import type { Pixels, Point } from './retouch'
 
-export type BackgroundValues = Omit<EditBackground, 'mask'>
+export type { BackgroundValues }
 
 const PLANE = 1024
 const FILL_SIGMA = 0.006

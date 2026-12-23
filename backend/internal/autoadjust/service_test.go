@@ -61,7 +61,7 @@ func fakeLearner(mode string) {
 			if len(req.Tags) > 0 { // 태그가 왔는지 테스트가 볼 수 있게
 				a.Warmth = float64(len(req.Tags)) / 10
 			}
-			resp = map[string]any{"adjust": a, "extra": map[string]float64{"exposure": 0.2, "tint": 0.001}, "method": "personal-v1", "samples": n}
+			resp = map[string]any{"adjust": a, "extra": map[string]float64{"exposure": 0.2, "tint": 0.001, "background.blur": 0.4}, "method": "personal-v1", "samples": n}
 		case "train":
 			n, key = len(req.Samples), req.TagsKey
 			if path := os.Getenv("FAKE_TRAIN_LOG"); path != "" {
@@ -379,6 +379,33 @@ func TestGradeGoesToTheLearner(t *testing.T) {
 	}
 	if !changesColor(imageedit.Recipe{Grade: &imageedit.Grade{Shadows: 0.3}}) || changesColor(imageedit.Recipe{Rotate: 90, Grade: &imageedit.Grade{}}) {
 		t.Fatal("changesColor")
+	}
+}
+
+// 배경 정리: 마스크는 빼고 세 숫자만 배우고, 추천에는 background 로 돌려준다.
+func TestBackgroundGoesToTheLearner(t *testing.T) {
+	s, store, log := newFake(t, "ok", Config{})
+	ctx := context.Background()
+	store.add(t, "bg", `{"adjust":{"brightness":0.05},"background":{"blur":0.5,"mute":0.3,"brightness":0}}`, media.KindImage, "image/jpeg")
+	store.add(t, "erase", `{"adjust":{"brightness":0.05},"background":{"blur":0,"mute":0,"brightness":0}}`, media.KindImage, "image/jpeg")
+	if _, err := s.Train(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var sent []sample
+	b, _ := os.ReadFile(log)
+	if err := json.Unmarshal(b, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || !maps.Equal(sent[0].Extra, map[string]float64{"background.blur": 0.5, "background.mute": 0.3}) || len(sent[1].Extra) != 0 {
+		t.Fatalf("sent = %+v", sent)
+	}
+	got, err := s.Suggest(ctx, jpegMedia("bg"), []byte("x"))
+	if err != nil || got.Background == nil || *got.Background != (imageedit.BackgroundAmount{Blur: 0.4}) {
+		t.Fatalf("suggest = %+v %v", got, err)
+	}
+	out, err := s.Export(ctx)
+	if err != nil || len(out) != 2 || out[0].Background == nil || out[0].Background.Mute != 0.3 || out[1].Background != nil {
+		t.Fatalf("export = %+v %v", out, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   api,
   ApiError,
+  type BackgroundValues,
   type EditAdjust,
   type EditCrop,
   type EditFormat,
@@ -20,6 +21,7 @@ import {
 import { AutoAdjustStarter } from '../components/AutoAdjustStarter'
 import { JsonFileButton } from '../components/JsonFileButton'
 import { BackdropOverlay } from '../components/edit/BackdropOverlay'
+import { SuggestedBackground } from '../components/edit/SuggestedBackground'
 import { BackdropTools } from '../components/edit/BackdropTools'
 import { ColorTools } from '../components/edit/ColorTools'
 import { RetouchOverlay } from '../components/edit/RetouchOverlay'
@@ -142,6 +144,7 @@ const HISTOGRAM_MAX = 384
 interface AutoValues {
   adjust: EditAdjust
   grade?: EditGrade
+  background?: BackgroundValues
   /** 자동 보정을 누르기 전의 전문 보정. 끄면 이 값으로 돌아갑니다 */
   before: EditGrade
 }
@@ -486,7 +489,13 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     onSuccess: (r) => {
       setAdjust(r.adjust)
       if (r.grade) setGrade(r.grade)
-      setAutoValues({ adjust: r.adjust, grade: r.grade, before: grade })
+      if (r.background) backdrop.suggest(r.background)
+      setAutoValues({
+        adjust: r.adjust,
+        grade: r.grade,
+        background: r.background,
+        before: grade,
+      })
       setLearned(r.method.startsWith('personal') ? (r.samples ?? 0) : 0)
     },
   })
@@ -504,9 +513,15 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     sameAdjust(adjust, autoValues.adjust) &&
     (!autoValues.grade || sameGrade(grade, autoValues.grade))
   // 보정값 파일: 슬라이더·곡선 값만 담습니다. 자르기나 프레임은 사진마다 달라서 넣지 않습니다.
-  const colorTouched = !isZeroAdjust(adjust) || cleanGrade(grade) !== null
+  const valuesTouched =
+    !isZeroAdjust(adjust) ||
+    cleanGrade(grade) !== null ||
+    Object.values(backdrop.effective).some(Boolean)
   const saveValues = () =>
-    saveJson(`${media.name.replace(/\.[^.]*$/, '')}-보정값.json`, answerOf(media, adjust, grade))
+    saveJson(
+      `${media.name.replace(/\.[^.]*$/, '')}-보정값.json`,
+      answerOf(media, adjust, grade, backdrop.effective),
+    )
   const loadValues = (text: string) => {
     const file = parseAnswers(text)
     const item = file && pickAnswer(file, media)
@@ -521,6 +536,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     }
     setAdjust(item.adjust)
     setGrade(item.grade ?? {})
+    if (item.background) backdrop.suggest(item.background, true)
     setAutoValues(null)
     toaster.create({ type: 'success', title: '보정값을 불러왔어요. 저장하기 전에 확인하세요.' })
   }
@@ -529,9 +545,11 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
     if (autoOn) {
       setAdjust(ZERO_ADJUST)
       if (autoValues.grade) setGrade(autoValues.before)
+      if (autoValues.background) backdrop.undoSuggestion()
       setAutoValues(null)
     } else if (autoValues) {
       setAdjust(autoValues.adjust)
+      if (autoValues.background) backdrop.suggest(autoValues.background)
       if (autoValues.grade) {
         setGrade(autoValues.grade)
         setAutoValues({ ...autoValues, before: grade })
@@ -647,6 +665,8 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
   }
 
   const busy = save.isPending
+  // 추천한 배경 값은 인물을 찾아야 들어갑니다. 그 전에 저장하면 배경이 빠집니다.
+  const findingBackground = backdrop.suggested !== null && backdrop.find.isPending
 
   return (
     <div className={p.page}>
@@ -827,6 +847,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                         : '사진을 분석해서 알맞게 맞췄어요. 아래에서 더 다듬을 수 있어요.'
                       : '사진의 밝기 분포와 색을 분석해서 알맞게 맞춰요.'}
                 </p>
+                <SuggestedBackground backdrop={backdrop} />
                 <AutoAdjustStarter />
               </section>
 
@@ -852,7 +873,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                   <button
                     type="button"
                     className="btn btn-small"
-                    disabled={busy || !colorTouched}
+                    disabled={busy || !valuesTouched}
                     onClick={saveValues}
                   >
                     파일로 저장
@@ -862,7 +883,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
                   </JsonFileButton>
                 </div>
                 <p className={s.note}>
-                  지금 색 보정 값을 JSON으로 저장해서 다른 사진에 그대로 쓸 수 있어요.
+                  지금 색 보정과 배경 정리 값을 JSON으로 저장해서 다른 사진에 그대로 쓸 수 있어요.
                 </p>
               </section>
             </Tabs.Content>
@@ -1342,7 +1363,7 @@ function Editor({ media, autoOnOpen }: { media: Media; autoOnOpen: boolean }) {
               <button
                 type="button"
                 className="btn btn-small btn-primary"
-                disabled={!changed || busy || !img}
+                disabled={!changed || busy || !img || findingBackground}
                 onClick={() => save.mutate()}
               >
                 {busy ? '저장하는 중' : '사본으로 저장'}
