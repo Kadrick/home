@@ -118,6 +118,17 @@ FROM media
 GROUP BY type
 ORDER BY type;
 
+-- name: TwinMedia :one
+-- Another original with exactly the same bytes (uploaded twice), oldest first.
+SELECT t.id FROM media m
+JOIN media t ON t.sha256 = m.sha256 AND t.id != m.id AND t.source_id IS NULL
+WHERE m.id = ?
+ORDER BY t.id
+LIMIT 1;
+
+-- name: MoveEdits :exec
+UPDATE media SET source_id = sqlc.arg('to_id') WHERE source_id = sqlc.arg('from_id');
+
 -- name: InheritTakenAt :execrows
 -- Edits saved without EXIF (PNG, WebP) take the capture time of their source. id NULL = all edits.
 UPDATE media

@@ -1,5 +1,6 @@
 .tile {
   display: block;
+  padding: 0;
   color: inherit;
   text-decoration: none;
 }
