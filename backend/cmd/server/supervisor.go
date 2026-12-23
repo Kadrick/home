@@ -49,7 +49,7 @@ func (s *supervisor) run(ctx context.Context, cfg config.Config) error {
 		var requested, ready atomic.Bool
 		port := cfg.Port
 		err = s.serve(runCtx, s.log, cfg, runInfo{
-			mode: s.mode, logPath: s.logPath, settings: mgr, lastRestart: last,
+			mode: s.mode, logPath: s.logPath, configPath: s.configPath, settings: mgr, lastRestart: last,
 			restart: func() { requested.Store(true); stop() },
 			update:  s.update.info(),
 			ready: func() {

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Kadrick/home/backend/internal/aidevice"
 )
 
 // Config 는 환경 변수에서 읽은 자동 태깅 설정이다.
@@ -15,12 +17,14 @@ import (
 //	AUTOTAG_MIN_CONFIDENCE   이보다 낮은 결과는 버림 (기본 0.5)
 //	AUTOTAG_TIMEOUT_SEC      사진 한 장 분석 제한 시간 (기본 180)
 //	AUTOTAG_COMMAND          command 분석기로 띄울 명령 (예: python tools/autotag/clip_tagger.py)
+//	AUTOTAG_DEVICE           command 분석기의 연산 장치: auto(기본, 되면 GPU), cpu, gpu
 //	AUTOTAG_CLAUDE_MODEL     claude 분석기 모델 (기본 claude-opus-5-5). API 키는 ANTHROPIC_API_KEY
 type Config struct {
 	Analyzers     []string
 	MinConfidence float64
 	Timeout       time.Duration
 	Command       []string
+	Device        string
 	ClaudeModel   string
 }
 
@@ -63,6 +67,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("AUTOTAG_COMMAND: %w", err)
 	}
 	c.Command = args
+	if c.Device, err = aidevice.ParseChoice("AUTOTAG_DEVICE", getenv("AUTOTAG_DEVICE")); err != nil {
+		return Config{}, err
+	}
 	for _, a := range c.Analyzers {
 		if a == "command" && len(c.Command) == 0 {
 			return Config{}, fmt.Errorf("AUTOTAG_ANALYZERS has command but AUTOTAG_COMMAND is empty")
@@ -82,6 +89,7 @@ func (c Config) Build(log *slog.Logger, dataDir string) Analyzer {
 		case "command":
 			chain = append(chain, &Command{Args: c.Command, Timeout: c.Timeout, Log: log, Env: []string{
 				"AUTOTAG_MODEL_PATH=" + filepath.Join(dataDir, "autotag", "learned.json"),
+				"AUTOTAG_DEVICE=" + c.Device,
 				"PYTHONIOENCODING=utf-8", // Windows 에서 한글 경로·로그가 깨지지 않게
 			}})
 		case "claude":

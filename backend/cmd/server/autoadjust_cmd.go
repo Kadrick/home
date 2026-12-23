@@ -57,7 +57,7 @@ func autoadjustInstall(d deps, configPath, python string) error {
 	}
 
 	command := []string{py, filepath.Join(dir, autoadjusttool.Script)}
-	fmt.Fprintln(d.stdout, "[3/3] Trying it on a test picture")
+	d.step(3, 3, "Trying it on a test picture")
 	if err := d.python.checkAdjuster(command); err != nil {
 		return fmt.Errorf("the learner does not work yet, settings were not changed: %w", err)
 	}

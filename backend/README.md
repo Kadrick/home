@@ -259,6 +259,8 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
+| GET | `/api/ai` | AI 모델 상태: `{gpu{name,memoryMB,driver} 또는 null, models[{id, state(off·loading·ready·error), setting, choice, runtime{device, deviceName, reason(cpu_build·no_gpu·gpu_failed), detail, library, model, photoMs}, error}], canSetupGpu, setup{running, step, error}}` |
+| POST | `/api/ai/gpu` | `home autotag install`로 설치한 태깅 AI를 GPU용으로 바꾸기 → `202`. 시험까지 성공하면 설정을 바꾸고 서버가 다시 시작됨. `409`: `no_gpu`, `autotag_not_installed`, `disk_space`, `gpu_setup_running` |
 | GET | `/api/autotag` | `{enabled, analyzer, vocabulary, counts{pending,done,failed,skipped}, lastError, learning{supported, training, labels, learned{labels, tags, trainedAt, metrics{tested,before,after}}, error}}` |
 | POST | `/api/autotag/reanalyze` | 모든 사진을 다시 분석 → `202 {"queued": n}` (꺼져 있으면 `409 autotag_disabled`) |
 | POST | `/api/autotag/train` | 직접 고친 태그를 지금 배우기 → `202` (`409 autotag_no_learner`: command 분석기 꺼짐, `409 autotag_no_labels`: 정답 없음) |
@@ -308,6 +310,7 @@ internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) +
 internal/toolfiles/  실행 파일에 담은 Python 프로그램을 폴더에 풀어 놓기 (자동 태깅·보정 공용)
 internal/autoadjust/ 자동 보정 추천: 자동 레벨 또는 내 편집을 배우는 Python 학습기 연결(command)·재학습
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
+internal/aidevice/   AI 모델의 연산 장치: 설정 값, NVIDIA GPU 찾기, 실행 상태
 internal/autotag/    업로드 사진 자동 태깅: 분석기 어댑터(builtin·command·claude), 분석 큐(media_analysis)
 internal/catalog/    모델·캡션·태그 (자동 태깅도 EnsureTag/AttachAutoTag 로 같은 표를 씀)
 internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무작위)
