@@ -361,6 +361,18 @@ export const en: Messages = {
   'tagging.metrics': 'Tested on {n} hidden answers, correct ones went from {before} to {after}.',
   'tagging.applyOld':
     'New uploads use this right away. For older photos, analyze all photos again.',
+  'adjust.off':
+    'Right now it only uses values from analyzing each photo. Saved edits it could learn from: {n}.',
+  'adjust.install':
+    'Install the learner to fit auto adjust to your taste, using the edits you save. It is free and photos stay on this PC. Run this in an administrator PowerShell on the server PC. If it is already installed, pick Learn from my edits in the settings below.',
+  'adjust.howTo':
+    'Saved edits with color changes count as correct answers. Edits so far: {n}. It learns by itself as new ones add up.',
+  'adjust.needMore':
+    'Learned values are used from {n} edits on. Until then it uses the photo analysis and the default look.',
+  'adjust.learned': 'Learned from {n} edits on {when}.',
+  'adjust.metrics':
+    'Tested on photos it had not seen, the average gap to the slider values you chose went from {before} to {after}. Smaller is closer to your edits.',
+  'adjust.failed': 'The learner has a problem. Auto adjust still works from the photo analysis.',
   'server.settings': 'Settings',
   'server.settingsFailed': 'Could not load the settings.',
   'server.devOnly':

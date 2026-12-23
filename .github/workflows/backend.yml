@@ -28,6 +28,8 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: 보정 학습기 라이브러리 (go test 가 실제 학습기도 띄워 본다)
+        run: python3 -m pip install -r tools/autoadjust/requirements.txt
       - run: go vet ./...
       - run: go test ./...
       - name: build (cgo 없이)
@@ -42,9 +44,7 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: 자동 보정 학습기 Python 테스트
         if: runner.os == 'Linux'
-        run: |
-          python3 -m pip install -r tools/autoadjust/requirements.txt
-          python3 -m unittest discover -s tools/autoadjust
+        run: python3 -m unittest discover -s tools/autoadjust
       - name: 자동 태깅 Python 스크립트 테스트 (모델 없이)
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s tools/autotag

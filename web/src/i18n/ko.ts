@@ -360,6 +360,17 @@ export const ko = {
   'tagging.metrics':
     '정답 {n}개를 숨기고 시험하니 맞힌 수가 {before}개에서 {after}개로 바뀌었어요.',
   'tagging.applyOld': '새로 올리는 사진부터 적용돼요. 전에 올린 사진은 전체 다시 분석을 누르세요.',
+  'adjust.off':
+    '지금은 사진마다 밝기와 색을 분석한 값만 써요. 배울 수 있는 편집 {n}장이 이미 저장돼 있어요.',
+  'adjust.install':
+    '학습기를 설치하면 내가 저장한 편집을 배워서 자동 보정 값을 내 취향에 맞춰요. 무료이고 사진이 밖으로 나가지 않아요. 서버 PC의 관리자 PowerShell에서 실행하세요. 이미 설치했다면 아래 설정에서 내 편집을 배우기를 고르세요.',
+  'adjust.howTo':
+    '색을 바꿔서 저장한 편집을 정답으로 써요. 지금까지 모은 편집은 {n}장이고, 새 편집이 쌓이면 저절로 배워요.',
+  'adjust.needMore': '편집 {n}장부터 배운 값을 써요. 그 전에는 분석한 값과 기본 성향을 써요.',
+  'adjust.learned': '{when}에 편집 {n}장으로 배웠어요.',
+  'adjust.metrics':
+    '처음 보는 사진으로 시험하니 내가 고른 슬라이더 값과의 차이가 평균 {before}에서 {after}로 바뀌었어요. 작을수록 내 편집에 가까워요.',
+  'adjust.failed': '학습기에 문제가 있어요. 자동 보정은 분석한 값으로 계속 돼요.',
   'server.settings': '설정',
   'server.settingsFailed': '설정을 불러오지 못했어요.',
   'server.devOnly':

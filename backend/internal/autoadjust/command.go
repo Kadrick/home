@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,11 +25,13 @@ type Command struct {
 	Env  []string // 더 넣을 환경 변수 (KEY=VALUE)
 	Log  *slog.Logger
 
-	slot   chan struct{} // 한 번에 요청 하나 (학습기는 한 줄씩 처리한다)
-	proc   *exec.Cmd
-	stdin  io.WriteCloser
-	lines  chan string
-	nextID int64
+	slot  chan struct{} // 한 번에 요청 하나 (학습기는 한 줄씩 처리한다)
+	proc  *exec.Cmd
+	stdin io.WriteCloser
+	lines chan string
+	// lastErr 는 프로세스가 끝나면 마지막 표준 오류 줄을 한 번 준다 (왜 죽었는지 화면에 알려 주려고).
+	lastErr chan string
+	nextID  int64
 }
 
 // NewCommand 는 Command 를 만든다. 프로세스는 첫 요청 때 띄운다.
@@ -70,8 +73,9 @@ func (c *Command) Call(ctx context.Context, req map[string]any, resp any) error 
 			return ctx.Err()
 		case out, ok := <-c.lines:
 			if !ok {
+				err := c.exitError()
 				c.stop()
-				return errors.New("autoadjust process exited")
+				return err
 			}
 			var head struct {
 				ID    int64  `json:"id"`
@@ -90,6 +94,19 @@ func (c *Command) Call(ctx context.Context, req map[string]any, resp any) error 
 			return json.Unmarshal([]byte(out), resp)
 		}
 	}
+}
+
+// exitError 는 프로그램이 죽기 전에 표준 오류에 남긴 마지막 줄(Python 이면 오류 이름)을 붙인다.
+func (c *Command) exitError() error {
+	err := errors.New("autoadjust process exited")
+	select {
+	case last := <-c.lastErr:
+		if last != "" {
+			return fmt.Errorf("%w: %s", err, truncate(last, 300))
+		}
+	case <-time.After(2 * time.Second):
+	}
+	return err
 }
 
 func (c *Command) start() error {
@@ -116,23 +133,32 @@ func (c *Command) start() error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", c.Args[0], err)
 	}
-	lines := make(chan string, 16)
-	go func() {
+	lines, lastErr := make(chan string, 16), make(chan string, 1)
+	var readers sync.WaitGroup
+	readers.Go(func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 64<<10), 4<<20)
 		for sc.Scan() {
 			lines <- sc.Text()
 		}
 		close(lines)
-	}()
-	go func() {
+	})
+	readers.Go(func() {
+		last := ""
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
-			c.Log.Info("autoadjust command", "stderr", truncate(sc.Text(), 500))
+			if t := strings.TrimSpace(sc.Text()); t != "" {
+				last = t
+				c.Log.Info("autoadjust command", "stderr", truncate(t, 500))
+			}
 		}
+		lastErr <- last
+	})
+	go func() {
+		readers.Wait() // Wait 은 파이프를 닫으므로 다 읽은 뒤에 부른다
+		cmd.Wait()     //nolint:errcheck // 종료는 lines 가 닫히는 것으로 안다
 	}()
-	go cmd.Wait() //nolint:errcheck // 종료는 lines 가 닫히는 것으로 안다
-	c.proc, c.stdin, c.lines = cmd, stdin, lines
+	c.proc, c.stdin, c.lines, c.lastErr = cmd, stdin, lines, lastErr
 	c.Log.Info("autoadjust command started", "cmd", strings.Join(c.Args, " "), "pid", cmd.Process.Pid)
 	return nil
 }
@@ -143,7 +169,7 @@ func (c *Command) stop() {
 	}
 	c.stdin.Close()
 	c.proc.Process.Kill() //nolint:errcheck
-	c.proc, c.stdin, c.lines = nil, nil, nil
+	c.proc, c.stdin, c.lines, c.lastErr = nil, nil, nil, nil
 }
 
 // Close 는 프로세스를 끝낸다. 요청이 진행 중이면 끝날 때까지 기다린다(최대 5초).

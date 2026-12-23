@@ -154,7 +154,7 @@ func prepareServiceEnv(env *config.Environment, configPath string) (notes []stri
 		return nil, err
 	}
 	notes = fixServiceCommands(exec.LookPath, pythonSearchDirs())
-	return append(notes, refreshAutotagTool(abs)...), nil
+	return append(notes, refreshPythonTools(abs)...), nil
 }
 
 func (p *program) Stop(s service.Service) error {

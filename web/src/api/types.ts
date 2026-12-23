@@ -237,6 +237,9 @@ export interface AutoAdjustStatus {
   /** 그중 Claude 가 만든 정답 수 */
   seeds: number
   training: boolean
+  trainedAt?: string | null
+  /** 처음 보는 사진에서 내 최종값과의 평균 차이 (-1~1). 편집 6장부터 나옵니다 */
+  metrics?: { folds: number; baselineMae: number; modelMae: number }
   /** 처음 정답을 만들어 줄 모델. 없으면 꺼짐 */
   teacher?: string
   bootstrap?: AutoAdjustBootstrap
@@ -272,6 +275,8 @@ export interface MediaApi {
   autoAdjust(id: string, signal?: AbortSignal): Promise<AutoAdjustResult>
   /** 자동 보정 학습 상태 */
   autoAdjustStatus(signal?: AbortSignal): Promise<AutoAdjustStatus>
+  /** 저장한 편집으로 지금 다시 배웁니다. 끝날 때까지 기다립니다 */
+  trainAutoAdjust(): Promise<AutoAdjustStatus>
   /** 사진 count 장을 Claude 에게 맡겨 처음 정답을 만들고 학습합니다 (뒤에서 돌고 바로 돌아옴). */
   bootstrapAutoAdjust(count: number): Promise<AutoAdjustBootstrap>
   /** 편집을 적용한 새 미디어를 만듭니다. 원본은 그대로 남습니다. */

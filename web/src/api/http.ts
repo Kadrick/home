@@ -118,6 +118,7 @@ export const httpApi: MediaApi = {
   autoAdjust: (id, signal) =>
     request<AutoAdjustResult>(`/media/${encodeURIComponent(id)}/auto-adjust`, { signal }),
   autoAdjustStatus: (signal) => request<AutoAdjustStatus>('/auto-adjust/status', { signal }),
+  trainAutoAdjust: () => request<AutoAdjustStatus>('/auto-adjust/train', { method: 'POST' }),
   bootstrapAutoAdjust: (count) =>
     request<AutoAdjustBootstrap>('/auto-adjust/bootstrap', {
       method: 'POST',

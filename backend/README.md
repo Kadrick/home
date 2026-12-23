@@ -206,7 +206,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - `GET /api/auto-adjust/status`: `{"mode","method","samples"(배운 편집 수),"available"(지금 쓸 수 있는 편집 수),"training","trainedAt","metrics":{"folds","baselineMae","modelMae"}}`. `metrics`는 편집 6장부터 나오는 교차 검증 결과로, 처음 보는 사진에서 자동 레벨과 학습한 추천이 내 최종값과 평균 얼마나 다른지(슬라이더 -1~1 기준, 화면 값은 ×100)입니다. `modelMae`가 `baselineMae`보다 작으면 학습이 도움이 되고 있다는 뜻입니다.
 - `POST /api/auto-adjust/train`: 바로 다시 학습하고 상태를 돌려줍니다. 학습 중이면 `409 training`, 학습기가 꺼져 있으면 `409 autoadjust_builtin`.
 - 학습기가 없거나 죽거나 `AUTOADJUST_TIMEOUT_SEC`(기본 30초) 안에 답하지 않으면 자동 레벨 값을 그대로 돌려줍니다. 모델 파일은 `DATA_DIR/autoadjust/model.json`(JSON, 지우면 처음부터 다시 배움)이고 사진은 서버 밖으로 나가지 않습니다.
-- 켜는 법: `pip install -r backend/tools/autoadjust/requirements.txt` 후 `.env`에 `AUTOADJUST=command`, `AUTOADJUST_COMMAND=py backend/tools/autoadjust/autoadjust.py`(Linux는 `python3 ...`).
+- 켜는 법: 서비스로 설치한 PC에서는 관리자 터미널에서 `home autoadjust install` 한 번이면 Python 환경·설정까지 끝나고, 이미 저장한 편집부터 배웁니다. 개발용은 `pip install -r backend/tools/autoadjust/requirements.txt` 후 `.env`에 `AUTOADJUST=command`, `AUTOADJUST_COMMAND=py backend/tools/autoadjust/autoadjust.py`(Linux는 `python3 ...`).
 
 ##### 처음 정답을 Claude 에게 받기 (`AUTOADJUST_TEACHER=claude`)
 
@@ -288,6 +288,7 @@ internal/exifmeta/   사진 EXIF 읽기 (JPEG, PNG, HEIC, TIFF RAW). exiftest/ �
 internal/preview/    사진 파생본 생성 (줄이기, 방향 적용, EXIF 제거) — Go 만 사용
 internal/gallery/    파생본 저장·캐시, 공개 목록 (public_media 테이블)
 internal/imageedit/  사진 편집(회전·자르기·색 보정, EXIF 방향) + 자동 보정 분석
+internal/toolfiles/  실행 파일에 담은 Python 프로그램을 폴더에 풀어 놓기 (자동 태깅·보정 공용)
 internal/autoadjust/ 자동 보정 추천: 자동 레벨 또는 내 편집을 배우는 Python 학습기 연결(command)·재학습
 internal/httpapi/    chi 라우터, /api 핸들러 (관리용 New, 공개용 NewPublic)
 internal/autotag/    업로드 사진 자동 태깅: 분석기 어댑터(builtin·command·claude), 분석 큐(media_analysis)
@@ -296,7 +297,7 @@ internal/recommend/  추천(지금은 기기별 최근 기록을 피하는 무�
 internal/webui/      내장 웹 화면 + SPA fallback
 tools/syncweb/       웹 빌드 결과를 internal/webui/dist 로 복사
 tools/autotag/       자동 태깅 분석기 (Python: CLIP + 직접 고친 태그 배우기). 실행 파일에 담겨 home autotag install 이 풀어 놓음
-tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON)
+tools/autoadjust/    자동 보정 학습기 (Python: 색 통계 특징 + ridge·kNN, 모델은 JSON). 실행 파일에 담겨 home autoadjust install 이 풀어 놓음
 ```
 
 저장 위치: `MEDIA_DIR/originals/YYYY/MM/<id>.<확장자>`. 업로드는 `MEDIA_DIR/tmp`에 먼저 쓰고 끝나면 옮기므로 중간에 끊겨도 깨진 파일이 남지 않습니다.

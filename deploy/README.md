@@ -50,6 +50,18 @@ home service restart                      # 바꾼 값 적용
 
 전에 올린 사진은 웹 서버 화면에서 "전체 다시 분석"을 누르면 새로 태그가 붙습니다. 서버를 업데이트하면 이 분석 프로그램도 함께 바뀝니다.
 
+### 내 편집을 배우는 자동 보정 켜기 (무료, 이 PC에서만 처리)
+
+관리자 터미널에서 한 번 실행합니다. 전용 폴더(`C:\ProgramData\HomeMedia\autoadjust`)에 학습기를 설치하고, 시험으로 배우고 추천받아 본 뒤 설정을 켜고 서비스를 다시 시작합니다. 100MB쯤 쓰고, 모델 내려받기나 GPU는 필요 없습니다. Python이 없으면 winget으로 설치하고, 중간에 실패하면 설정은 바뀌지 않습니다.
+
+```powershell
+& "C:\Program Files\HomeMedia\home.exe" autoadjust install
+```
+
+- 이미 저장한 편집부터 배웁니다. 색을 바꾼 편집이 3장 이상이면 배운 값을 쓰고, 5장 쌓일 때마다 저절로 다시 배웁니다. 상태는 웹 서버 화면의 "자동 보정" 카드에 나옵니다.
+- 처음 설치할 때 기본 성향을 "피부를 밝고 맑게"로 켭니다. 배운 편집이 적을 때만 쓰이고, 웹 설정에서 "없음"으로 바꿀 수 있습니다 (다시 설치해도 유지).
+- 배운 모델은 `DATA_DIR/autoadjust/model.json` 에 있습니다. 서버를 업데이트하면 학습기도 함께 바뀝니다.
+
 ### 설정 파일에 대해 더 알아 둘 것
 
 - API 키는 터미널 기록에 남지 않도록 `config set` 대신 메모장으로 넣는 것을 권합니다. 바꿀 수 있는 값은 [server-setup.md](../docs/server-setup.md) 1장 표와 같습니다.
@@ -64,6 +76,7 @@ home service restart                      # 바꾼 값 적용
 | `home service install` (다시) | 업데이트: 새 `home.exe` 로 다시 실행하면 멈춤 → 파일 교체 → 다시 등록·시작. 설정은 그대로 |
 | `home service uninstall` | 서비스와 방화벽 규칙 제거. **미디어·데이터·설정 파일은 지우지 않음** |
 | `home autotag install` | 이 PC에서 도는 자동 태깅 AI 설치 (위 설명) |
+| `home autoadjust install` | 내 편집을 배우는 자동 보정 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
 
 - 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)
