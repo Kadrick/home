@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
-import { sizeToRadius } from '../lib/edit/useRetouch'
+import { sizeToRadius } from '../lib/edit/useBrush'
 import { renderApp } from '../test/renderApp'
 
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())

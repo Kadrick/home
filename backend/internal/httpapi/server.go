@@ -13,6 +13,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/autotag"
 	"github.com/Kadrick/home/backend/internal/backup"
 	"github.com/Kadrick/home/backend/internal/catalog"
+	"github.com/Kadrick/home/backend/internal/cutout"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/recommend"
@@ -29,6 +30,8 @@ type Options struct {
 	WebUI          http.Handler // /api 이외의 경로. nil 이면 404.
 	// AutoAdjust 는 편집 화면의 자동 보정 추천. nil 이면 자동 레벨만 쓴다.
 	AutoAdjust *autoadjust.Service
+	// Cutout 은 사진에서 인물을 나눈다. nil 이면 꺼져 있다.
+	Cutout *cutout.Service
 	// Server 는 웹의 서버 상태·설정 화면. nil 이면 그 API 가 없다.
 	Server *ServerInfo
 	// Backup 은 매일 백업 상태·지금 백업하기. nil 이면 백업이 꺼져 있다.
@@ -50,6 +53,7 @@ type server struct {
 	maxUpload int64
 	log       *slog.Logger
 	autoadj   *autoadjust.Service
+	cutout    *cutout.Service
 	backup    BackupControl
 	// editSlots 는 동시에 돌릴 사진 편집 수를 제한한다 (큰 사진 한 장이 수백 MB 메모리를 쓴다).
 	editSlots chan struct{}
@@ -68,6 +72,7 @@ func New(opt Options) http.Handler {
 		log:       opt.Logger,
 		editSlots: make(chan struct{}, maxConcurrentEdits),
 		autoadj:   opt.AutoAdjust,
+		cutout:    opt.Cutout,
 		backup:    opt.Backup,
 	}
 	if s.autoadj == nil {
@@ -98,6 +103,7 @@ func New(opt Options) http.Handler {
 			r.Put("/{id}/public", s.publish)
 			r.Delete("/{id}/public", s.unpublish)
 			r.Get("/{id}/auto-adjust", s.autoAdjust)
+			r.Get("/{id}/subject.png", s.subjectMask)
 			r.Post("/{id}/edits", s.createEdit)
 			r.Get("/{id}/analysis", s.getAnalysis)
 			r.Post("/{id}/analysis", s.reanalyze)

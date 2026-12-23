@@ -5,7 +5,9 @@ import { createMockUpdater } from './mockUpdate'
 import { applyToPixels, isZeroAdjust } from '../lib/edit/colorMatrix'
 import { gradePixels } from '../lib/edit/grade'
 import { drawFrame, loadFrameFonts } from '../lib/edit/frame'
-import { drawEdited, loadImage } from '../lib/edit/render'
+import { drawEdited, loadImage, loadedCanvas, type Loaded } from '../lib/edit/render'
+import { BackgroundSource } from '../lib/edit/background'
+import { decodeMask } from '../lib/edit/maskImage'
 import { RetouchLayer } from '../lib/edit/retouchLayer'
 import { sortDate, typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
@@ -18,6 +20,7 @@ import {
   UploadCanceledError,
   type AnswerItem,
   type AutoAdjustStatus,
+  type EditBackground,
   type EditFormat,
   type EditRecipe,
   type ImportAnswersResult,
@@ -573,6 +576,12 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       return { matched, missing }
     },
 
+    async subjectMask(id, signal) {
+      await delay(latency * 4, signal)
+      if (!find(id)) throw new ApiError(404, 'not_found', '미디어를 찾을 수 없어요.')
+      return mockSubject()
+    },
+
     async saveEdit(id, recipe) {
       await delay(latency * 2)
       const entry = find(id)
@@ -607,6 +616,38 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
   }
 }
 
+/** 목업 인물 찾기: 가운데에 선 사람 모양 */
+async function mockSubject(): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 512
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillRect(0, 0, 512, 512)
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.ellipse(256, 160, 60, 80, 0, 0, Math.PI * 2)
+    ctx.ellipse(256, 460, 130, 240, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? new Blob()), 'image/png'))
+}
+
+async function renderMockBackground(image: Loaded, { mask, ...values }: EditBackground) {
+  const canvas = loadedCanvas(image.naturalWidth, image.naturalHeight)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return image
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const { width: w, height: h } = canvas
+  const pixels = ctx.getImageData(0, 0, w, h)
+  new BackgroundSource({ data: pixels.data, w, h }).apply(
+    await decodeMask(mask),
+    values,
+    pixels.data,
+  )
+  ctx.putImageData(pixels, 0, 0)
+  return canvas
+}
+
 /** 목업 저장: 서버 대신 브라우저에서 편집을 적용한 이미지를 만듭니다. canvas 가 없으면 null. */
 async function renderMockEdit(
   src: string,
@@ -616,9 +657,12 @@ async function renderMockEdit(
   if (!src || typeof document === 'undefined') return null
   try {
     const loaded = await loadImage(src)
-    const img = recipe.retouch?.length
+    const retouched = recipe.retouch?.length
       ? (RetouchLayer.create(loaded)?.sync(recipe.retouch) ?? loaded)
       : loaded
+    const img = recipe.background
+      ? await renderMockBackground(retouched, recipe.background)
+      : retouched
     const canvas = document.createElement('canvas')
     const ok = drawEdited(canvas, img, {
       rotate: recipe.rotate,
