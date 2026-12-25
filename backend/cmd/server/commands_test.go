@@ -319,25 +319,6 @@ func TestServiceConfigRunsWithConfigFile(t *testing.T) {
 	}
 }
 
-func TestOpenLogFileRotates(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, logFileName)
-	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), logRotateBytes+1), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f, err := openLogFile(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
-	if fi, err := os.Stat(path); err != nil || fi.Size() != 0 {
-		t.Errorf("새 로그 파일은 비어 있어야 합니다: %v", err)
-	}
-	if fi, err := os.Stat(path + ".1"); err != nil || fi.Size() != logRotateBytes+1 {
-		t.Errorf("예전 로그는 .1 로 옮겨야 합니다: %v", err)
-	}
-}
-
 // 서비스로 실행할 때 home.env 의 자동 태깅·보정 설정과 API 키가 환경 변수로 보여야 한다
 // (serve 가 autotag/autoadjust.ConfigFromEnv(os.Getenv) 로 읽고, Anthropic SDK 도 환경 변수를 읽는다).
 func TestPrepareServiceEnv(t *testing.T) {

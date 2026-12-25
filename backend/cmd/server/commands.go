@@ -424,6 +424,7 @@ func printConfig(w io.Writer, path string, c config.Config) {
 		"MEDIA_DIR":         c.MediaDir,
 		"DATA_DIR":          c.DataDir,
 		"LOG_DIR":           c.LogDir,
+		"LOG_KEEP_DAYS":     strconv.Itoa(c.LogKeepDays),
 		"MAX_UPLOAD_MB":     strconv.FormatInt(c.MaxUploadBytes>>20, 10),
 	}
 	keys := make([]string, 0, len(rows))

@@ -21,6 +21,7 @@ export function createMockServer(
   | 'serverSettings'
   | 'saveServerSettings'
   | 'restartServer'
+  | 'clearLogs'
   | 'autotagStatus'
   | 'reanalyzeAll'
   | 'trainAutotag'
@@ -83,7 +84,14 @@ export function createMockServer(
       value: 'claude',
       options: [{ value: '' }, { value: 'claude' }],
     }),
+    item({
+      key: 'LOG_KEEP_DAYS',
+      kind: 'choice',
+      value: '30',
+      options: [{ value: '7' }, { value: '30' }, { value: '0' }],
+    }),
   ]
+  let logs = { files: 24, bytes: 37.6 * 1024 ** 2, oldest: '2026-11-28' }
   const running = new Map(items.map((i) => [i.key, i.value]))
   const settings = (): ServerSettings => {
     for (const i of items) i.pending = i.value !== running.get(i.key)
@@ -240,6 +248,7 @@ export function createMockServer(
         port: Number(running.get('SERVER_PORT')),
         galleryPort: Number(running.get('GALLERY_PORT')),
         logPath: 'C:\\ProgramData\\HomeMedia\\logs\\server.log',
+        logs: { ...logs, keepDays: Number(running.get('LOG_KEEP_DAYS')) },
         media: totals(),
         databaseBytes: 3.4 * 1024 ** 2,
         disks: [
@@ -278,6 +287,12 @@ export function createMockServer(
       }
       for (const i of items) i.value = values[i.key] ?? i.value
       return settings()
+    },
+    async clearLogs() {
+      await wait()
+      const freed = logs.bytes
+      logs = { files: 1, bytes: 0, oldest: new Date().toISOString().slice(0, 10) }
+      return { freed }
     },
     async restartServer() {
       await wait()

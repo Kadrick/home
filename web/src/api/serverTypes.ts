@@ -19,6 +19,15 @@ export interface ServerStatus {
   /** 0 이면 공개 갤러리 서버가 꺼져 있음 */
   galleryPort: number
   logPath?: string
+  /** 서비스 로그. 서비스가 아니거나 예전 서버면 없음 */
+  logs?: {
+    files: number
+    bytes: number
+    /** 가장 오래된 로그의 날짜 (YYYY-MM-DD) */
+    oldest?: string
+    /** 이 날수가 지나면 저절로 지움. 0 이면 지우지 않음 */
+    keepDays: number
+  }
   media: { type: MediaType; count: number; bytes: number }[]
   databaseBytes: number
   /** 사진과 데이터 폴더가 같은 디스크면 한 줄 */
@@ -140,6 +149,7 @@ export type SettingKey =
   | 'AUTOADJUST_PRIOR'
   | 'AUTOADJUST_RETRAIN_EVERY'
   | 'AUTOADJUST_TEACHER'
+  | 'LOG_KEEP_DAYS'
 
 export interface ServerSetting {
   key: SettingKey

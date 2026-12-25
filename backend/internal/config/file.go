@@ -27,7 +27,7 @@ const FileName = "home.env"
 var Keys = append([]string{
 	"BIND_ADDR", "SERVER_PORT", "GALLERY_PORT", "GALLERY_BIND_ADDR",
 	"PUBLIC_URL", "TRUSTED_PROXIES",
-	"MEDIA_DIR", "DATA_DIR", "LOG_DIR", "MAX_UPLOAD_MB",
+	"MEDIA_DIR", "DATA_DIR", "LOG_DIR", "LOG_KEEP_DAYS", "MAX_UPLOAD_MB",
 	// 자동 태깅 (internal/autotag)
 	"AUTOTAG_ANALYZERS", "AUTOTAG_MIN_CONFIDENCE", "AUTOTAG_TIMEOUT_SEC", "AUTOTAG_COMMAND", "AUTOTAG_DEVICE", "AUTOTAG_CLAUDE_MODEL",
 	// 자동 보정 (internal/autoadjust)
@@ -262,6 +262,8 @@ DATA_DIR=
 
 # Log files when running as a service. Empty = "logs" folder next to this file
 LOG_DIR=
+# Days to keep logs. 0 = never delete
+LOG_KEEP_DAYS=30
 
 MAX_UPLOAD_MB=4096
 

@@ -4,6 +4,7 @@ import { api, ApiError, type ServerStatus } from '../api'
 import { AdjustCard } from '../components/AdjustCard'
 import { AiModelsCard } from '../components/AiModelsCard'
 import { AlertIcon } from '../components/Icon'
+import { LogCard } from '../components/LogCard'
 import { PageToolbar } from '../components/PageToolbar'
 import { ServerSettingsForm } from '../components/ServerSettingsForm'
 import { TaggingCard } from '../components/TaggingCard'
@@ -75,6 +76,7 @@ export function ServerPage() {
         <AiModelsCard />
         <TaggingCard status={status} />
         <AdjustCard status={status} />
+        <LogCard status={status} />
         <ServerSettingsForm status={status} restarting={restarting} onRestart={restart} />
       </>
     )

@@ -82,7 +82,7 @@ docker compose -f deploy/docker-compose.yml up -d
 - 설정 파일 형식은 지금 쓰는 `.env`와 같은 `KEY=VALUE`입니다. 변수 이름은 [server-setup.md](server-setup.md)의 표를 그대로 씁니다.
 - `home run`(서비스가 부르는 명령)의 값 읽는 순서: **환경 변수 → `--config`로 지정한 파일(없으면 위 OS 기본 위치) → 기본값**. 상대 경로와 경로 기본값은 설정 파일 위치 기준입니다.
 - 인자 없이 `home`만 실행하면 예전처럼 현재 폴더 `.env`를 읽습니다(개발용, `dev.sh`/`dev.cmd`가 쓰는 방식).
-- 로그는 서비스로 실행할 때만 `LOG_DIR/server.log`에 씁니다 (10MB 넘으면 `server.log.1`로 한 벌 보관).
+- 로그는 서비스로 실행할 때만 `LOG_DIR/server.log`에 씁니다. 날이 바뀌거나 10MB를 넘으면 `server-2026-12-25.log` 같은 이름으로 나누고, `LOG_KEEP_DAYS`(기본 30일)가 지나면 지웁니다. 0이면 지우지 않습니다. 기간 안이라도 지난 로그가 200MB를 넘으면 오래된 것부터 지웁니다.
 - 마법사와 설정 화면은 이 파일을 고쳐 씁니다 (임시 파일에 쓰고 바꿔치기해서 중간에 깨지지 않게).
 - 미디어 기본 폴더: Windows `D:\HomeMedia`(D 드라이브가 있으면) 또는 `C:\HomeMedia`, Linux `/srv/home-media`, macOS `~/Movies/HomeMedia`.
 
@@ -115,8 +115,9 @@ docker compose -f deploy/docker-compose.yml up -d
 서비스로 설치한 뒤에는 관리용 웹의 **서버** 메뉴에서 상태를 보고 설정을 바꿀 수 있습니다. 공개 갤러리 서버에는 이 화면과 API 가 없습니다.
 
 - **상태**: 켜진 시간, 버전, 디스크 남은 공간, 원본 저장소 연결, 자동 태깅·보정, 공개 갤러리
-- **바꿀 수 있는 설정**: `SERVER_PORT`, `GALLERY_PORT`, `MAX_UPLOAD_MB`, `AUTOTAG_ANALYZERS`, `AUTOTAG_MIN_CONFIDENCE`, `AUTOADJUST`, `AUTOADJUST_PRIOR`, `AUTOADJUST_RETRAIN_EVERY`, `AUTOADJUST_TEACHER`
+- **바꿀 수 있는 설정**: `SERVER_PORT`, `GALLERY_PORT`, `MAX_UPLOAD_MB`, `AUTOTAG_ANALYZERS`, `AUTOTAG_MIN_CONFIDENCE`, `AUTOADJUST`, `AUTOADJUST_PRIOR`, `AUTOADJUST_RETRAIN_EVERY`, `AUTOADJUST_TEACHER`, `LOG_KEEP_DAYS`
 - **서버 PC 에서만 바꾸는 설정**: 폴더, 원본 저장소, API 키·비밀번호, 실행할 프로그램, `BIND_ADDR`. 관리용 서버에는 로그인이 없어서, 같은 네트워크의 누군가가 서버 PC 에서 프로그램을 실행하거나 사진을 다른 곳으로 보낼 수 있는 설정은 웹에 열지 않습니다. 비밀값은 화면과 API 에 나오지 않습니다.
+- **로그 비우기**: 서비스 로그의 크기를 보고, 지난 로그와 지금 로그를 한 번에 비웁니다.
 - **다시 시작**: 프로세스를 끝내지 않고 안에서 `home.env` 를 새로 읽어 다시 뜹니다. 새 설정으로 뜨지 못하면 마지막으로 잘 떴던 설정으로 되돌리고, 실패한 내용은 `home.env.failed` 로 남깁니다. `LOG_DIR` 은 `home service restart` 를 해야 바뀝니다.
 - **Windows 방화벽**: 웹에서 `SERVER_PORT` 를 바꾸면 설치할 때 만든 규칙의 포트도 같이 바꿉니다.
 - **접속 주소**: 다른 사이트가 브라우저를 통해 설정을 바꾸지 못하게, IP·컴퓨터 이름·Tailscale 이름으로 접속했을 때만 저장됩니다. 직접 만든 도메인으로 접속한다면 서버 PC 에서 `PUBLIC_URL` 에 그 주소를 넣으세요.

@@ -24,6 +24,7 @@ const GROUPS: { title: MessageKey; keys: SettingKey[] }[] = [
     title: 'server.group.autoadjust',
     keys: ['AUTOADJUST', 'AUTOADJUST_PRIOR', 'AUTOADJUST_RETRAIN_EVERY', 'AUTOADJUST_TEACHER'],
   },
+  { title: 'server.group.logs', keys: ['LOG_KEEP_DAYS'] },
 ]
 
 const HINTS: Partial<Record<SettingKey, MessageKey>> = {
@@ -36,6 +37,7 @@ const HINTS: Partial<Record<SettingKey, MessageKey>> = {
   AUTOADJUST_PRIOR: 'set.AUTOADJUST_PRIOR.hint',
   AUTOADJUST_RETRAIN_EVERY: 'set.AUTOADJUST_RETRAIN_EVERY.hint',
   AUTOADJUST_TEACHER: 'set.AUTOADJUST_TEACHER.hint',
+  LOG_KEEP_DAYS: 'set.LOG_KEEP_DAYS.hint',
 }
 
 /** 서버 설정을 고치고 저장한 뒤 다시 시작합니다. */

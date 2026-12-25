@@ -108,7 +108,7 @@ home service restart                      # 바꾼 값 적용
 | `home cutout install` | 편집 화면의 인물 찾기(배경 정리) 설치 (위 설명) |
 | `home config path` | 설정 파일 위치 |
 
-- 로그: `C:\ProgramData\HomeMedia\logs\server.log` (10MB 넘으면 `server.log.1` 로 넘김)
+- 로그: `C:\ProgramData\HomeMedia\logs\server.log` (지난 로그는 같은 폴더에 날짜별로 두고 30일 뒤 지움. 웹 서버 화면에서 기간을 바꾸거나 바로 비울 수 있음)
 - 데이터(DB, 썸네일): 따로 정하지 않으면 `C:\ProgramData\HomeMedia\data`. 백업 대상입니다.
 - 서비스는 `LocalSystem` 계정으로 실행되어 어느 드라이브든 쓸 수 있습니다.
 - Linux(systemd)·macOS(launchd)도 같은 명령으로 등록됩니다 (`sudo home-media service install ...`). 설정 파일은 Linux `/etc/home-media/home.env`, macOS `/Library/Application Support/HomeMedia/home.env`.

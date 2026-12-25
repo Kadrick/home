@@ -23,9 +23,13 @@ type Config struct {
 	MediaDir       string // MEDIA_DIR: 업로드한 원본 파일을 둘 폴더 (절대 경로로 바뀜)
 	DataDir        string // DATA_DIR: SQLite 등 서버 데이터 폴더 (절대 경로로 바뀜)
 	LogDir         string // LOG_DIR: 서비스로 실행할 때 로그 파일 폴더 (절대 경로로 바뀜)
+	LogKeepDays    int    // LOG_KEEP_DAYS: 로그를 보관할 날수. 0 이면 지우지 않는다
 	MaxUploadBytes int64  // MAX_UPLOAD_MB: 업로드 요청 하나의 최대 크기
 	Role           string // ROLE: server(기본) | backup (다른 PC 의 백업을 받기만 하는 수신기)
 }
+
+// DefaultLogKeepDays 는 로그를 보관하는 기본 날수다.
+const DefaultLogKeepDays = 30
 
 // 역할 값.
 const (
@@ -91,6 +95,13 @@ func fromEnv(getenv func(string) string, base string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	keepDays, err := intVar(getenv, "LOG_KEEP_DAYS", DefaultLogKeepDays)
+	if err != nil {
+		return Config{}, err
+	}
+	if keepDays < 0 || keepDays > 3650 {
+		return Config{}, fmt.Errorf("LOG_KEEP_DAYS: %d is out of range", keepDays)
+	}
 	role := strings.ToLower(strings.TrimSpace(getenv("ROLE")))
 	switch role {
 	case "":
@@ -108,6 +119,7 @@ func fromEnv(getenv func(string) string, base string) (Config, error) {
 		MediaDir:       mediaDir,
 		DataDir:        dataDir,
 		LogDir:         logDir,
+		LogKeepDays:    keepDays,
 		MaxUploadBytes: int64(maxMB) << 20,
 	}, nil
 }

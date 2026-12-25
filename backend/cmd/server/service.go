@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -11,11 +10,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/logfile"
 	"github.com/kardianos/service"
 )
 
@@ -23,8 +22,6 @@ const (
 	serviceName        = "HomeMedia"
 	serviceDisplayName = "Home Media Server"
 	firewallRuleName   = "Home Media Server" // deploy/windows/setup-firewall.ps1 과 같은 이름
-	logFileName        = "server.log"
-	logRotateBytes     = 10 << 20
 )
 
 // serviceConfig 는 OS 서비스 등록 정보다. 서비스는 "run --config <파일>" 로 실행된다.
@@ -99,9 +96,13 @@ func (p *program) start() error {
 		return err
 	}
 	interactive := service.Interactive()
-	log, closeLog, err := newLogger(cfg.LogDir, interactive)
+	log, logs, err := newLogger(cfg, interactive)
 	if err != nil {
 		return err
+	}
+	closeLog := func() {}
+	if logs != nil {
+		closeLog = func() { logs.Close() }
 	}
 	p.closeLog = closeLog
 	log.Info("starting", "version", version, "config", path)
@@ -112,7 +113,7 @@ func (p *program) start() error {
 
 	sup := &supervisor{configPath: path, env: env, log: log, mode: "terminal", serve: serve, update: &p.update}
 	if !interactive {
-		sup.mode, sup.logPath = "service", filepath.Join(cfg.LogDir, logFileName)
+		sup.mode, sup.logs = "service", logs
 		if runtime.GOOS == "windows" {
 			sup.portChanged = windowsFirewallPort
 		}
@@ -121,6 +122,9 @@ func (p *program) start() error {
 	p.cancel = cancel
 	p.update.stop = cancel
 	p.done = make(chan struct{})
+	if logs != nil {
+		go logs.Run(ctx)
+	}
 	go func() {
 		defer close(p.done)
 		err := sup.run(ctx, cfg)
@@ -189,30 +193,16 @@ func runDev() int {
 }
 
 // newLogger 는 터미널이면 화면에, 서비스면 LOG_DIR/server.log 에 쓰는 로거를 만든다.
-// 서비스에는 화면이 없어서 표준 출력에 쓰면 사라진다.
-func newLogger(logDir string, interactive bool) (*slog.Logger, func(), error) {
+// 서비스에는 화면이 없어서 표준 출력에 쓰면 사라진다. 화면에 쓰면 logs 는 nil 이다.
+func newLogger(cfg config.Config, interactive bool) (log *slog.Logger, logs *logfile.File, err error) {
 	if interactive {
-		return slog.New(slog.NewTextHandler(os.Stdout, nil)), func() {}, nil
+		return slog.New(slog.NewTextHandler(os.Stdout, nil)), nil, nil
 	}
-	f, err := openLogFile(logDir)
+	logs, err = logfile.Open(cfg.LogDir, cfg.LogKeepDays)
 	if err != nil {
 		return nil, nil, err
 	}
-	var once sync.Once
-	return slog.New(slog.NewTextHandler(f, nil)), func() { once.Do(func() { f.Close() }) }, nil
-}
-
-// openLogFile 은 로그 파일을 연다. 10MB 를 넘었으면 server.log.1 로 옮기고 새로 시작한다 (한 벌만 보관).
-func openLogFile(logDir string) (io.WriteCloser, error) {
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(logDir, logFileName)
-	if fi, err := os.Stat(path); err == nil && fi.Size() > logRotateBytes {
-		_ = os.Remove(path + ".1")
-		_ = os.Rename(path, path+".1")
-	}
-	return os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	return slog.New(slog.NewTextHandler(logs, nil)), logs, nil
 }
 
 // windowsFirewall 은 서버 포트를 집 내부망과 Tailscale(100.64.0.0/10)에서만 받는 방화벽 규칙을 만든다.

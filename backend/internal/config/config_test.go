@@ -93,3 +93,23 @@ func TestRole(t *testing.T) {
 		t.Fatal("bad role accepted")
 	}
 }
+
+func TestLogKeepDays(t *testing.T) {
+	for in, want := range map[string]int{"": DefaultLogKeepDays, "0": 0, "7": 7, "-1": -1, "x": -1, "99999": -1} {
+		cfg, err := FromEnv(func(k string) string {
+			if k == "LOG_KEEP_DAYS" {
+				return in
+			}
+			return ""
+		})
+		if want < 0 {
+			if err == nil {
+				t.Errorf("%q 는 오류여야 합니다", in)
+			}
+			continue
+		}
+		if err != nil || cfg.LogKeepDays != want {
+			t.Errorf("%q = %d, %v", in, cfg.LogKeepDays, err)
+		}
+	}
+}

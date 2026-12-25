@@ -305,7 +305,9 @@ func TestOnThisDay(t *testing.T) {
 	}
 
 	r = decode[resp](t, get(t, s.URL+"/api/media/on-this-day?date=2027-12-25&type=image"))
-	if len(r.Years) != 1 || r.Years[0].Year != 2025 || r.Years[0].YearsAgo != 2 {
+	// 촬영 날짜 없는 사진은 업로드한 날(오늘)로 묶여서, 12월 25일에 테스트를 돌리면 올해 묶음이 하나 더 있다.
+	last := len(r.Years) - 1
+	if last < 0 || r.Years[last].Year != 2025 || r.Years[last].YearsAgo != 2 || len(r.Years[last].Items) != 1 {
 		t.Errorf("2027-12-25 = %+v", r)
 	}
 

@@ -32,6 +32,7 @@ cp .env.example .env
 | `MEDIA_DIR` | `./media` | 업로드된 미디어 저장 위치 |
 | `DATA_DIR` | `./data` | DB, 썸네일 등 서버 데이터 |
 | `LOG_DIR` | `./logs` | 로그 파일 |
+| `LOG_KEEP_DAYS` | `30` | 로그를 보관할 날수. `0`이면 지우지 않음 |
 | `MAX_UPLOAD_MB` | `4096` | 업로드 최대 크기 |
 
 서버는 **환경 변수 → `.env` → 기본값** 순서로 값을 읽습니다.
