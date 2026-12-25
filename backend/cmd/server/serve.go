@@ -22,6 +22,7 @@ import (
 	"github.com/Kadrick/home/backend/internal/db"
 	"github.com/Kadrick/home/backend/internal/gallery"
 	"github.com/Kadrick/home/backend/internal/httpapi"
+	"github.com/Kadrick/home/backend/internal/logfile"
 	"github.com/Kadrick/home/backend/internal/media"
 	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
@@ -32,7 +33,7 @@ import (
 // runInfo 는 이번 실행에 대해 serve 밖(서비스, 개발용 실행)에서만 아는 것이다.
 type runInfo struct {
 	mode        string            // service | terminal | dev (웹 화면 표시용)
-	logPath     string            // 서비스일 때 로그 파일
+	logs        *logfile.File     // 서비스일 때 로그 파일. 아니면 nil
 	settings    *settings.Manager // nil 이면 웹에서 설정을 못 바꾼다 (개발용)
 	restart     func()            // nil 이면 웹에서 다시 시작할 수 없다 (개발용)
 	lastRestart *httpapi.RestartResult
@@ -209,10 +210,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, run runInfo
 			AutoAdjust:     autoAdj,
 			Cutout:         cutter,
 			Server: &httpapi.ServerInfo{
-				Version: version, Mode: run.mode, LogPath: run.logPath, StartedAt: time.Now(), Config: cfg,
+				Version: version, Mode: run.mode, StartedAt: time.Now(), Config: cfg,
 				AutoAdjustMode: adjCfg.Mode, PublicHost: publicHost(os.Getenv("PUBLIC_URL")),
 				Settings: run.settings, Restart: run.restart, LastRestart: run.lastRestart,
 				Update: updater,
+				Logs:   run.logs,
 				AI:     ai,
 			},
 			Backup: backupAPI(bkSched),

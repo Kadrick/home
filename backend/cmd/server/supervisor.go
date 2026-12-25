@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kadrick/home/backend/internal/config"
 	"github.com/Kadrick/home/backend/internal/httpapi"
+	"github.com/Kadrick/home/backend/internal/logfile"
 	"github.com/Kadrick/home/backend/internal/settings"
 )
 
@@ -24,7 +25,7 @@ type supervisor struct {
 	env        *config.Environment
 	log        *slog.Logger
 	mode       string
-	logPath    string
+	logs       *logfile.File // 화면에 쓰면 nil
 	serve      func(context.Context, *slog.Logger, config.Config, runInfo) error
 	// portChanged 는 관리용 포트가 바뀐 채로 뜬 뒤 부른다 (Windows 방화벽). nil 이면 할 일이 없다.
 	portChanged func(port int) error
@@ -45,11 +46,14 @@ func (s *supervisor) run(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return err
 		}
+		if s.logs != nil {
+			s.logs.SetKeepDays(cfg.LogKeepDays)
+		}
 		runCtx, stop := context.WithCancel(ctx)
 		var requested, ready atomic.Bool
 		port := cfg.Port
 		err = s.serve(runCtx, s.log, cfg, runInfo{
-			mode: s.mode, logPath: s.logPath, configPath: s.configPath, settings: mgr, lastRestart: last,
+			mode: s.mode, logs: s.logs, configPath: s.configPath, settings: mgr, lastRestart: last,
 			restart: func() { requested.Store(true); stop() },
 			update:  s.update.info(),
 			ready: func() {

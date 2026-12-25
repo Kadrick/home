@@ -223,6 +223,7 @@ export const httpApi: MediaApi = {
   serverSettings: (signal) => request<ServerSettings>('/settings', { signal }),
   saveServerSettings: (values) => sendJSON<ServerSettings>('PUT', '/settings', { values }),
   restartServer: () => request<void>('/server/restart', { method: 'POST' }),
+  clearLogs: () => request<{ freed: number }>('/server/logs/clear', { method: 'POST' }),
   autotagStatus: (signal) => request<AutotagStatus>('/autotag', { signal }),
   reanalyzeAll: () => request<{ queued: number }>('/autotag/reanalyze', { method: 'POST' }),
   trainAutotag: () => request<void>('/autotag/train', { method: 'POST' }),

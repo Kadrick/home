@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/logfile"
 )
 
 type superHarness struct {
@@ -131,6 +132,42 @@ func TestSupervisorFirstStartFails(t *testing.T) {
 	h, err := runSupervisor(t, func(int, context.Context, config.Config, runInfo) error { return errDone })
 	if !errors.Is(err, errDone) || len(h.runs) != 1 {
 		t.Fatalf("err %v, runs %d", err, len(h.runs))
+	}
+}
+
+// 보관 기간은 웹에서 저장하고 다시 시작하면 바로 적용된다 (프로세스는 그대로라 로그 파일도 그대로다).
+func TestSupervisorAppliesLogKeepDays(t *testing.T) {
+	for _, k := range config.Keys {
+		t.Setenv(k, "")
+	}
+	dir := t.TempDir()
+	wd, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(wd) })
+	logs, err := logfile.Open(filepath.Join(dir, "logs"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { logs.Close() })
+	path := filepath.Join(dir, config.FileName)
+	writeConfig(t, path, "LOG_KEEP_DAYS=0\n")
+	var seen []int
+	s := &supervisor{configPath: path, env: &config.Environment{}, log: slog.New(slog.DiscardHandler), logs: logs,
+		serve: func(_ context.Context, _ *slog.Logger, _ config.Config, run runInfo) error {
+			run.ready()
+			seen = append(seen, run.logs.KeepDays())
+			if len(seen) == 2 {
+				return errDone
+			}
+			writeConfig(t, path, "LOG_KEEP_DAYS=7\n")
+			run.restart()
+			return nil
+		}}
+	cfg, err := s.reload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.run(context.Background(), cfg); err == nil || len(seen) != 2 || seen[0] != 0 || seen[1] != 7 {
+		t.Errorf("seen = %v, err = %v", seen, err)
 	}
 }
 

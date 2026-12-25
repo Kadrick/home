@@ -498,6 +498,8 @@ export interface MediaApi {
   saveServerSettings(values: SettingValues): Promise<ServerSettings>
   /** 다시 시작 예약. 답을 받은 뒤 서버가 잠깐 내려갑니다 */
   restartServer(): Promise<void>
+  /** 서버 로그를 모두 비우고 비운 바이트를 돌려줍니다 */
+  clearLogs(): Promise<{ freed: number }>
   /** 자동 태깅 진행과 학습 상태 (GET /api/autotag) */
   autotagStatus(signal?: AbortSignal): Promise<AutotagStatus>
   /** 모든 사진을 다시 분석. 바로 돌아오고 뒤에서 진행됩니다 */

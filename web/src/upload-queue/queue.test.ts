@@ -33,6 +33,7 @@ function fakeApi() {
     serverSettings: vi.fn(),
     saveServerSettings: vi.fn(),
     restartServer: vi.fn(),
+    clearLogs: vi.fn(),
     autoAdjustStatus: vi.fn(),
     trainAutoAdjust: vi.fn(),
     bootstrapAutoAdjust: vi.fn(),

@@ -58,6 +58,7 @@ var Fields = []Field{
 	{Key: "AUTOADJUST_PRIOR", Kind: KindChoice, Default: "", Options: append([]string{""}, autoadjust.Priors...)},
 	{Key: "AUTOADJUST_RETRAIN_EVERY", Kind: KindInt, Default: "5", Min: 1, Max: 1000},
 	{Key: "AUTOADJUST_TEACHER", Kind: KindChoice, Default: "", Options: []string{"", "claude"}},
+	{Key: "LOG_KEEP_DAYS", Kind: KindChoice, Default: strconv.Itoa(config.DefaultLogKeepDays), Options: []string{"7", "30", "0"}},
 }
 
 // 막힌 선택지의 이유.

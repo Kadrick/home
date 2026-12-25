@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Kadrick/home/backend/internal/config"
+	"github.com/Kadrick/home/backend/internal/logfile"
 	"github.com/Kadrick/home/backend/internal/settings"
 	"github.com/Kadrick/home/backend/internal/storage"
 	"github.com/Kadrick/home/backend/internal/sysinfo"
@@ -26,7 +27,6 @@ import (
 type ServerInfo struct {
 	Version        string
 	Mode           string // service | terminal | dev
-	LogPath        string // 서비스일 때만
 	StartedAt      time.Time
 	Config         config.Config
 	AutoAdjustMode string
@@ -38,6 +38,8 @@ type ServerInfo struct {
 	LastRestart *RestartResult
 	// Update 는 새 버전 확인과 업데이트. nil 이면 /api/update 가 없다.
 	Update *update.Updater
+	// Logs 는 서비스 로그 파일. 화면에 쓰는 실행이면 nil 이다.
+	Logs *logfile.File
 	// AI 는 모델 상태 화면에 필요한 것이다.
 	AI AIInfo
 }
@@ -64,6 +66,7 @@ func (a *serverAPI) routes(r chi.Router) {
 		r.Use(adminGuard(a.info.PublicHost))
 		r.Put("/settings", a.putSettings)
 		r.Post("/server/restart", a.restart)
+		r.Post("/server/logs/clear", a.clearLogs)
 		r.Post("/ai/gpu", a.setupGPU)
 		r.Post("/ai/files/remove", a.removeAIFiles)
 	})
@@ -85,6 +88,7 @@ type serverStatus struct {
 	Port          int            `json:"port"`
 	GalleryPort   int            `json:"galleryPort"`
 	LogPath       string         `json:"logPath,omitempty"`
+	Logs          *logStatus     `json:"logs,omitempty"`
 	Media         []mediaTotal   `json:"media"`
 	DatabaseBytes int64          `json:"databaseBytes"`
 	Disks         []diskStatus   `json:"disks"`
@@ -93,6 +97,14 @@ type serverStatus struct {
 	AutoAdjust    string         `json:"autoAdjust"`
 	CanRestart    bool           `json:"canRestart"`
 	LastRestart   *RestartResult `json:"lastRestart,omitempty"`
+}
+
+// logStatus 는 서비스 로그가 차지하는 크기와 자동 정리 기간이다.
+type logStatus struct {
+	Files    int    `json:"files"`
+	Bytes    int64  `json:"bytes"`
+	Oldest   string `json:"oldest,omitempty"` // 가장 오래된 로그의 날짜 (YYYY-MM-DD)
+	KeepDays int    `json:"keepDays"`         // 0 이면 저절로 지우지 않는다
 }
 
 type mediaTotal struct {
@@ -138,12 +150,15 @@ func (a *serverAPI) status(w http.ResponseWriter, r *http.Request) {
 		Version: a.info.Version, Mode: a.info.Mode, OS: runtime.GOOS, Arch: runtime.GOARCH, Hostname: host, Executable: exe,
 		StartedAt: a.info.StartedAt, UptimeSeconds: int64(time.Since(a.info.StartedAt).Seconds()),
 		MemoryBytes: mem.Sys - mem.HeapReleased,
-		Port:        cfg.Port, GalleryPort: cfg.GalleryPort, LogPath: a.info.LogPath,
+		Port:        cfg.Port, GalleryPort: cfg.GalleryPort,
 		Media: []mediaTotal{}, DatabaseBytes: databaseSize(cfg.DataDir), Disks: disks(cfg),
 		Storage:    a.check.status(a.media.Store(), a.log),
 		Autotag:    autotagStatus{Enabled: a.autotag.Enabled(), Analyzer: a.autotag.AnalyzerName()},
 		AutoAdjust: a.info.AutoAdjustMode,
 		CanRestart: a.info.Restart != nil, LastRestart: a.info.LastRestart,
+	}
+	if a.info.Logs != nil {
+		st.LogPath, st.Logs = a.info.Logs.Path(), a.logStatus()
 	}
 	for _, t := range totals {
 		st.Media = append(st.Media, mediaTotal{Type: t.Type, Count: t.Count, Bytes: t.Bytes})
@@ -158,6 +173,35 @@ func (a *serverAPI) status(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, st)
+}
+
+// logStatus 는 로그 폴더를 읽지 못하면 nil 이다 (상태 화면의 나머지는 보여준다).
+func (a *serverAPI) logStatus() *logStatus {
+	st, err := a.info.Logs.Stats()
+	if err != nil {
+		a.log.Warn("could not read the log folder", "err", err)
+		return nil
+	}
+	out := &logStatus{Files: st.Files, Bytes: st.Bytes, KeepDays: a.info.Logs.KeepDays()}
+	if !st.Oldest.IsZero() {
+		out.Oldest = st.Oldest.Format(time.DateOnly)
+	}
+	return out
+}
+
+// POST /api/server/logs/clear : 지난 로그를 모두 지우고 지금 로그도 비운다
+func (a *serverAPI) clearLogs(w http.ResponseWriter, r *http.Request) {
+	if a.info.Logs == nil {
+		writeError(w, http.StatusConflict, "no_log_file", "서비스로 실행할 때만 로그 파일이 있습니다")
+		return
+	}
+	freed, err := a.info.Logs.Clear()
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	a.log.Info("logs cleared from web", "freed_bytes", freed)
+	writeJSON(w, http.StatusOK, map[string]int64{"freed": freed})
 }
 
 func databaseSize(dataDir string) int64 {
