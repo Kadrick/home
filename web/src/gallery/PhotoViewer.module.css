@@ -3,23 +3,55 @@
   position: fixed;
   z-index: 50;
   inset: 0;
+  display: flex;
+  flex-direction: column;
   background: rgb(8 8 8 / 0.97);
   color: var(--text);
   animation: fade-in 140ms ease-out;
 }
 
 .stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 장면(사진, 정보)이 옆으로 이어진 띠 */
+.track {
+  position: absolute;
+  inset: 0;
+}
+
+.sliding {
+  transition: transform 280ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.scene {
+  position: absolute;
+  top: 0;
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
+}
+
+.infoScene {
+  display: flex;
+  overflow-y: auto;
+  /* 스크롤되는 상자는 바깥의 touch-action 을 물려받지 않아 다시 적습니다 */
   touch-action: pan-y pinch-zoom;
+  padding: 4rem clamp(1.25rem, 6vw, 6rem) 1.5rem;
 }
 
 .photo {
   display: block;
   max-width: 100%;
   max-height: 100%;
+  object-fit: contain;
   background-position: center;
   background-size: cover;
   box-shadow: var(--shadow);
@@ -32,50 +64,73 @@
 }
 
 .close,
-.nav {
-  position: absolute;
+.arrow {
   display: grid;
   place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
   border: 0;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background-color 0.15s ease;
   color: var(--text);
   cursor: pointer;
 }
 
 .close {
+  position: absolute;
   top: 0.75rem;
   right: 0.75rem;
-  width: 2.75rem;
-  height: 2.75rem;
-}
-
-.nav {
-  top: 50%;
-  width: 3rem;
-  height: 3rem;
-  transform: translateY(-50%);
-}
-
-.prev {
-  left: 0.75rem;
-}
-
-.next {
-  right: 0.75rem;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .close:hover,
-.nav:hover {
+.arrow:hover:not(:disabled) {
   background: var(--raised);
 }
 
-/* 손가락으로 넘기는 화면에서는 옆 화살표를 숨겨 사진을 가리지 않습니다 */
+.arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 아래 막대: ‹ 사진 | 정보 › */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  box-sizing: content-box;
+  height: var(--bar);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tabs {
+  display: flex;
+}
+
+.tabs button {
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.5em;
+}
+
+/* 손가락으로 넘기는 화면에서는 화살표를 숨깁니다 */
 @media (hover: none) and (pointer: coarse) {
-  .nav {
+  .arrow {
     display: none;
   }
 }
@@ -90,67 +145,8 @@
   .viewer {
     animation: none;
   }
-}
 
-/* 사진 아래 캡션·모델 크레딧 */
-.credits {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
-  padding: 0.75rem 4rem max(0.9rem, env(safe-area-inset-bottom));
-  pointer-events: none;
-  text-align: center;
-}
-
-.caption {
-  max-width: 60rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.creditLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1rem;
-  color: var(--text-soft);
-  font-size: var(--step--1);
-}
-
-.people {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1rem;
-}
-
-.person {
-  display: inline-flex;
-  gap: 0.5rem;
-}
-
-.personName {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.person a {
-  color: var(--text-soft);
-  text-decoration: none;
-  pointer-events: auto;
-}
-
-.person a:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-@media (max-width: 40rem) {
-  .credits {
-    padding-inline: 1rem;
+  .sliding {
+    transition: none;
   }
 }
