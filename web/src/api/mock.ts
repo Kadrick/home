@@ -9,7 +9,7 @@ import { drawEdited, loadImage, loadedCanvas, type Loaded } from '../lib/edit/re
 import { BackgroundSource } from '../lib/edit/background'
 import { decodeMask } from '../lib/edit/maskImage'
 import { RetouchLayer } from '../lib/edit/retouchLayer'
-import { sortDate, typeFromMime } from '../lib/format'
+import { displayTitle, sortDate, typeFromMime } from '../lib/format'
 import pianoAudio from './mock-assets/piano.mp3'
 import seaVideo from './mock-assets/sea.webm'
 import { createMockCatalog } from './mockCatalog'
@@ -285,6 +285,8 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
       publishedAt: new Date(at).toISOString(),
       thumbUrl: entry.url,
       imageUrl: entry.url,
+      title: displayTitle(entry.media.name),
+      takenOn: entry.media.takenAt?.slice(0, 10),
     }
     published.set(entry.media.id, item)
     return item

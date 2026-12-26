@@ -48,7 +48,7 @@ var (
 	ErrBadCursor = errors.New("gallery: bad cursor")
 )
 
-// Item 은 공개된 사진 하나다. 파일명·촬영 위치 같은 정보는 넣지 않는다.
+// Item 은 공개된 사진 하나다. 촬영 위치 같은 정보는 넣지 않는다 (이름과 찍은 날은 Details).
 type Item struct {
 	ID          string    `json:"id"`
 	Width       int       `json:"width"`  // 크게 보기용 파생본 크기 (바로 세운 방향)

@@ -554,6 +554,10 @@ export interface GalleryItem {
   publishedAt: string
   thumbUrl: string
   imageUrl: string
+  /** 사진 이름 (확장자 뺌). 예전 서버면 없음 */
+  title?: string
+  /** 찍은 날 "2024-05-01" (카메라 시계 기준). 기록이 없으면 없음 */
+  takenOn?: string
   /** 캡션 (공개 서버). 없으면 '' 이거나 없음 */
   caption?: string
   /** 모델 이름과 SNS (크레딧) */

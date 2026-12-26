@@ -244,7 +244,8 @@ export const en: Messages = {
   'public.publishing': 'Publishing…',
   'public.unpublishing': 'Unpublishing…',
   'public.checking': 'Checking visibility…',
-  'public.on': 'Anyone can see it. Only a copy without location data is shared.',
+  'public.on':
+    'Anyone can see the photo, name, caption, models, tags and date. Location is not shared.',
   'public.off': 'Only you can see it.',
   'public.loadFailed': 'Could not load visibility.',
   'public.notPublishable':
@@ -260,7 +261,7 @@ export const en: Messages = {
   'gallery.photoN': 'Photo {n}',
   'gallery.previewTab': 'Public gallery',
   'gallery.previewBar':
-    'This is what visitors see. Only photos are shown; file names and locations are not shared.',
+    'This is what visitors see. Photos, names, captions, models, tags and dates are shown; locations are not shared.',
   'gallery.toLibrary': 'Back to library',
   'gallery.count': (p: Params) => plural(p.n, 'photo', 'photos'),
   'gallery.viewer': 'Photo viewer',
@@ -270,6 +271,14 @@ export const en: Messages = {
   'gallery.close': 'Close',
   'gallery.prevPhoto': 'Previous photo',
   'gallery.nextPhoto': 'Next photo',
+  'gallery.prevInfo': 'Previous photo info',
+  'gallery.photoInfo': 'Photo info',
+  'gallery.backToPhoto': 'Back to photo',
+  'gallery.tabPhoto': 'Photo',
+  'gallery.tabInfo': 'Info',
+  'gallery.noInfo': 'No details for this photo.',
+  'gallery.takenOn': 'Taken on',
+  'gallery.tags': 'Tags',
   'gallery.goPhotos': 'See photos',
   'nav.people': 'Models',
 

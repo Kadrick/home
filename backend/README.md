@@ -163,8 +163,9 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 - 한 요청에 여러 파일을 올리다 실패하면 그 요청에서 저장한 파일은 모두 되돌립니다.
 
 ```json
-// GalleryItem: 파일명·촬영 위치는 넣지 않는다. width/height 는 크게 보기용 크기(바로 세운 방향)
+// GalleryItem: 촬영 위치와 촬영한 시·분은 넣지 않는다. title 은 확장자를 뺀 이름, takenOn 은 찍은 날(기록이 없으면 빠짐). width/height 는 크게 보기용 크기(바로 세운 방향)
 { "id": "UUIDv7", "width": 1365, "height": 2048, "publishedAt": "2026-12-13T07:00:00Z",
+  "title": "코믹월드 2일차", "takenOn": "2026-12-12",
   "thumbUrl": "/api/gallery/<id>/thumb.jpg", "imageUrl": "/api/gallery/<id>/display.jpg" }
 ```
 

@@ -119,7 +119,8 @@ export const ko = {
   'bulk.stop': '선택 끝내기',
   'bulk.publish': '공개',
   'bulk.publishTitle': '{n}개를 갤러리에 공개할까요?',
-  'bulk.publishText': '누구나 볼 수 있어요. 위치 정보를 지운 사본만 나가요.',
+  'bulk.publishText':
+    '누구나 사진과 이름, 캡션, 모델, 태그, 찍은 날을 볼 수 있어요. 위치 정보는 나가지 않아요.',
   'bulk.publishing': '공개하는 중 {done}/{total}',
   'bulk.published': '{n}개를 갤러리에 공개했어요',
   'bulk.unpublish': '비공개',
@@ -259,7 +260,7 @@ export const ko = {
   'gallery.photoN': '사진 {n}',
   'gallery.previewTab': '공개 갤러리',
   'gallery.previewBar':
-    '방문자에게 보이는 화면이에요. 사진만 보이고 파일 이름과 위치는 나가지 않아요.',
+    '방문자에게 보이는 화면이에요. 사진과 이름, 캡션, 모델, 태그, 찍은 날이 보이고 위치는 나가지 않아요.',
   'gallery.toLibrary': '보관함으로',
   'gallery.count': '사진 {n}장',
   'gallery.viewer': '사진 크게 보기',
@@ -269,6 +270,14 @@ export const ko = {
   'gallery.close': '닫기',
   'gallery.prevPhoto': '이전 사진',
   'gallery.nextPhoto': '다음 사진',
+  'gallery.prevInfo': '이전 사진 정보',
+  'gallery.photoInfo': '사진 정보',
+  'gallery.backToPhoto': '사진으로 돌아가기',
+  'gallery.tabPhoto': '사진',
+  'gallery.tabInfo': '정보',
+  'gallery.noInfo': '적어 둔 정보가 없어요.',
+  'gallery.takenOn': '찍은 날',
+  'gallery.tags': '태그',
   'gallery.goPhotos': '사진 보러 가기',
   'nav.people': '모델',
 
