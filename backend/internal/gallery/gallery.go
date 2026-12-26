@@ -7,7 +7,6 @@ package gallery
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -328,16 +327,21 @@ func (s *Service) PublicMedia(ctx context.Context, id string) (media.Media, erro
 	return s.getMedia(ctx, id)
 }
 
-// List 는 최근에 공개한 사진부터 돌려준다. 다음 페이지가 있으면 nextCursor 가 비어 있지 않다.
+// List 는 공개한 사진을 최근에 찍은 것부터 돌려준다 (촬영 시각이 없으면 업로드 시각, 보관함의 촬영 순과 같다).
+// 다음 페이지가 있으면 nextCursor 가 비어 있지 않다. nextCursor 는 마지막 사진의 id 다:
+// 공개 서버로 나가는 값이라 촬영 시각을 담지 않고, 여기서 다시 찾는다.
 func (s *Service) List(ctx context.Context, limit int, cursor string) (items []Item, nextCursor string, err error) {
 	p := dbq.ListPublicMediaParams{Limit: int64(limit) + 1}
 	if cursor != "" {
-		at, id, ok := decodeCursor(cursor)
-		if !ok {
+		last, err := s.getMedia(ctx, cursor)
+		if errors.Is(err, ErrNotFound) {
 			return nil, "", ErrBadCursor
 		}
-		p.CursorPublished = sql.NullString{String: at, Valid: true}
-		p.CursorID = sql.NullString{String: id, Valid: true}
+		if err != nil {
+			return nil, "", err
+		}
+		p.CursorSort = sql.NullString{String: last.SortAt, Valid: true}
+		p.CursorID = sql.NullString{String: last.ID, Valid: true}
 	}
 	rows, err := s.q.ListPublicMedia(ctx, p)
 	if err != nil {
@@ -345,12 +349,11 @@ func (s *Service) List(ctx context.Context, limit int, cursor string) (items []I
 	}
 	if len(rows) > limit {
 		rows = rows[:limit]
-		last := rows[len(rows)-1]
-		nextCursor = encodeCursor(last.PublishedAt, last.MediaID)
+		nextCursor = rows[len(rows)-1].PublicMedia.MediaID
 	}
 	items = make([]Item, 0, len(rows))
 	for _, row := range rows {
-		it, err := fromRow(row)
+		it, err := fromRow(row.PublicMedia)
 		if err != nil {
 			return nil, "", err
 		}
@@ -373,20 +376,4 @@ func fromRow(row dbq.PublicMedia) (Item, error) {
 		return Item{}, fmt.Errorf("public_media %s: bad published_at: %w", row.MediaID, err)
 	}
 	return Item{ID: row.MediaID, Width: int(row.Width), Height: int(row.Height), PublishedAt: at}, nil
-}
-
-func encodeCursor(publishedAt, id string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(publishedAt + "|" + id))
-}
-
-func decodeCursor(c string) (publishedAt, id string, ok bool) {
-	b, err := base64.RawURLEncoding.DecodeString(c)
-	if err != nil {
-		return "", "", false
-	}
-	publishedAt, id, ok = strings.Cut(string(b), "|")
-	if !ok || publishedAt == "" || id == "" {
-		return "", "", false
-	}
-	return publishedAt, id, true
 }

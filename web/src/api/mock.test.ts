@@ -102,4 +102,20 @@ describe('mock api 모델·태그', () => {
       api.createPerson({ name: 'y', instagram: 'https://evil.example/a', x: '', note: '' }),
     ).rejects.toMatchObject({ code: 'invalid_instagram' })
   })
+
+  it('갤러리는 공개한 순서가 아니라 최근에 찍은 순서로 나온다', async () => {
+    const api = createMockApi({ latency: 0 })
+    const { items } = await api.list({ type: 'image', sort: 'taken' })
+    const { items: before } = await api.galleryList({})
+    const cake = items.find((m) => m.name === '지우_돌잔치_케이크.jpg')!
+    const snow = items.find((m) => m.name === '겨울_첫눈_아파트_놀이터.jpg')!
+    await api.setPublic(cake.id, true)
+    await api.setPublic(snow.id, true)
+    const { items: after } = await api.galleryList({})
+    expect(after).toHaveLength(before.length + 2)
+    const publicIds = new Set(after.map((g) => g.id))
+    expect(after.map((g) => g.id)).toEqual(
+      items.filter((m) => publicIds.has(m.id)).map((m) => m.id),
+    )
+  })
 })
