@@ -32,7 +32,7 @@ import p from './Page.module.css'
 
 const PAGE_SIZE = 48
 const FILTERS: Array<MediaType | undefined> = [undefined, 'video', 'image', 'audio', 'other']
-const SORTS = ['uploaded', 'taken'] as const satisfies readonly MediaSort[]
+const SORTS = ['taken', 'uploaded'] as const satisfies readonly MediaSort[]
 const VIEWS = ['grid', 'list'] as const
 /** 썸네일 크기 단계 (rem). 슬라이더 값은 이 배열의 위치입니다. */
 const ZOOMS = ['0', '1', '2', '3', '4'] as const
@@ -56,7 +56,8 @@ export function LibraryPage() {
   const [params] = useSearchParams()
   const filter = readFilter(params)
   const { type, person, tag } = filter
-  const [sort, setSort] = useStoredState<MediaSort>('library-sort', 'uploaded', SORTS)
+  // 기본값이 업로드 순에서 촬영 순으로 바뀌어 키도 바꿨습니다 (예전 'library-sort' 값은 쓰지 않습니다).
+  const [sort, setSort] = useStoredState<MediaSort>('library-order', 'taken', SORTS)
   const listKey = filterKey(filter, sort)
   const queue = useUploadQueue()
   const navigate = useNavigate()

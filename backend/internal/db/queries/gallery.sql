@@ -10,9 +10,11 @@ DELETE FROM public_media WHERE media_id = ?;
 SELECT * FROM public_media WHERE media_id = ?;
 
 -- name: ListPublicMedia :many
-SELECT * FROM public_media
-WHERE CAST(sqlc.narg('cursor_published') AS TEXT) IS NULL
-   OR published_at < sqlc.narg('cursor_published')
-   OR (published_at = sqlc.narg('cursor_published') AND media_id < sqlc.narg('cursor_id'))
-ORDER BY published_at DESC, media_id DESC
+-- Newest capture first (sort_at falls back to upload time).
+SELECT sqlc.embed(p) FROM public_media p
+JOIN media m ON m.id = p.media_id
+WHERE CAST(sqlc.narg('cursor_sort') AS TEXT) IS NULL
+   OR m.sort_at < sqlc.narg('cursor_sort')
+   OR (m.sort_at = sqlc.narg('cursor_sort') AND m.id < sqlc.narg('cursor_id'))
+ORDER BY m.sort_at DESC, m.id DESC
 LIMIT sqlc.arg('limit');

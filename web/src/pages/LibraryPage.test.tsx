@@ -9,16 +9,16 @@ import { renderApp } from '../test/renderApp'
 vi.mock('../api', async () => (await import('../test/mockApiModule')).mockApiModule())
 
 describe('보관함', () => {
-  it('올린 날짜별로 묶어서 보여주고 전체 개수를 알려준다', async () => {
+  it('촬영 날짜별로 묶어서 보여주고 전체 개수를 알려준다', async () => {
     renderApp(api)
     expect(await screen.findByText('모두 12개')).toBeInTheDocument()
     const days = within(screen.getByRole('main')).getAllByRole('region')
     expect(days.length).toBeGreaterThan(3)
-    const tile = within(days[0]).getByRole('link', { name: '서울_야경_남산.jpg' })
-    expect(within(tile).getByText('서울_야경_남산')).toBeInTheDocument()
+    const tile = within(days[0]).getByRole('link', { name: '지우_돌잔치_케이크.jpg' })
+    expect(within(tile).getByText('지우_돌잔치_케이크')).toBeInTheDocument()
     expect(within(tile).getByText('jpg')).toBeInTheDocument()
     expect(
-      within(days[days.length - 1]).getByRole('link', { name: '강릉_안목해변_일출.jpg' }),
+      within(days[days.length - 1]).getByRole('link', { name: '제주_협재해변.jpg' }),
     ).toBeInTheDocument()
   })
 
@@ -31,7 +31,7 @@ describe('보관함', () => {
 
     await user.click(screen.getByRole('radio', { name: '목록으로 보기' }))
     expect(screen.getByRole('radio', { name: '목록으로 보기' })).toBeChecked()
-    for (const heading of ['이름', '확장자', '종류', '크기', '올린 시간']) {
+    for (const heading of ['이름', '확장자', '종류', '크기', '촬영 시간']) {
       expect(screen.getByText(heading)).toBeInTheDocument()
     }
     const row = screen.getByText('제주_협재해변_드론').closest('a')!
@@ -48,18 +48,15 @@ describe('보관함', () => {
     localStorage.clear()
   })
 
-  it('촬영 날짜순으로 바꾸면 촬영한 날로 묶고, 고른 정렬을 기억하며, 앞뒤 넘기기도 그 순서다', async () => {
+  it('처음에는 촬영 날짜순이고 앞뒤 넘기기도 그 순서이며, 업로드 날짜순으로 바꾸면 기억한다', async () => {
     const user = userEvent.setup()
     localStorage.clear()
     const first = renderApp(api)
     await screen.findByText('모두 12개')
-    expect(screen.queryByText(/촬영 날짜가 없는 항목은/)).not.toBeInTheDocument()
-
-    await user.selectOptions(screen.getByRole('combobox', { name: '정렬' }), '촬영 날짜순')
+    expect(screen.getByRole('combobox', { name: '정렬' })).toHaveValue('taken')
     const day = await screen.findByRole('region', { name: '2025년 8월 3일 일요일' })
     expect(within(day).getByRole('link', { name: '제주_협재해변.jpg' })).toBeInTheDocument()
     expect(screen.getByText(/촬영 날짜가 없는 항목은/)).toBeInTheDocument()
-    expect(localStorage.getItem('library-sort')).toBe('taken')
 
     // 가장 오래전에 찍은 사진이라 맨 끝이다: 다음은 없고 이전만 있다
     await user.click(within(day).getByRole('link', { name: '제주_협재해변.jpg' }))
@@ -70,8 +67,16 @@ describe('보관함', () => {
     ).toBeVisible()
 
     first.unmount()
+    const second = renderApp(api)
+    await user.selectOptions(await screen.findByRole('combobox', { name: '정렬' }), '업로드 날짜순')
+    await screen.findByText('모두 12개')
+    const days = within(screen.getByRole('main')).getAllByRole('region')
+    expect(within(days[0]).getByRole('link', { name: '서울_야경_남산.jpg' })).toBeInTheDocument()
+    expect(screen.queryByText(/촬영 날짜가 없는 항목은/)).not.toBeInTheDocument()
+
+    second.unmount()
     renderApp(api)
-    expect(await screen.findByRole('combobox', { name: '정렬' })).toHaveValue('taken')
+    expect(await screen.findByRole('combobox', { name: '정렬' })).toHaveValue('uploaded')
     localStorage.clear()
   })
 
@@ -116,15 +121,15 @@ describe('보관함', () => {
       realList({ ...params, limit: 5 }, signal),
     )
     renderApp(api)
-    await screen.findByRole('link', { name: '서울_야경_남산.jpg' })
-    expect(screen.queryByRole('link', { name: '강릉_안목해변_일출.jpg' })).not.toBeInTheDocument()
+    await screen.findByRole('link', { name: '지우_돌잔치_케이크.jpg' })
+    expect(screen.queryByRole('link', { name: '제주_협재해변.jpg' })).not.toBeInTheDocument()
     expect(screen.queryByText(/모두/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '더 보기' }))
     await screen.findByRole('link', { name: '할머니댁_뒷산.jpg' })
     await user.click(screen.getByRole('button', { name: '더 보기' }))
 
-    expect(await screen.findByRole('link', { name: '강릉_안목해변_일출.jpg' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '제주_협재해변.jpg' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument()
     expect(screen.getByText('모두 12개')).toBeInTheDocument()
   })

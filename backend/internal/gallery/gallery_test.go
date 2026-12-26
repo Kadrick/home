@@ -10,11 +10,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Kadrick/home/backend/internal/db"
+	"github.com/Kadrick/home/backend/internal/exifmeta/exiftest"
 	"github.com/Kadrick/home/backend/internal/media"
 )
 
@@ -63,22 +65,26 @@ func (f *fixture) save(t *testing.T, name string, data []byte) media.Media {
 	return m
 }
 
-func TestListPaginationNewestFirst(t *testing.T) {
+func TestListPaginationNewestCaptureFirst(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	base := time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)
-	var want []string
-	for i := range 5 {
-		m := f.save(t, "p.jpg", jpegBytes(t, 20, 10))
-		// 3번째와 4번째는 같은 시각에 공개 → id 로 순서를 정한다
-		at := base.Add(time.Duration(min(i, 3)) * time.Minute)
-		f.g.now = func() time.Time { return at }
+	taken := func(at string) media.Media {
+		return f.save(t, "p.jpg", exiftest.JPEG(exiftest.Photo{Make: "SONY", DateTimeOrig: at}, 20, 10))
+	}
+	// 올린 순서와 공개한 순서 모두 촬영 순서와 다르다.
+	mid := taken("2025:05:01 10:00:00")
+	burst1 := taken("2025:08:03 14:05:33") // 같은 초에 찍은 두 장은 id 가 큰 것이 먼저
+	burst2 := taken("2025:08:03 14:05:33")
+	old := taken("2024:01:01 09:00:00")
+	noDate := f.save(t, "p.jpg", jpegBytes(t, 20, 10)) // 촬영 시각이 없으면 업로드 시각(지금)
+	taken("2025:12:25 00:00:00")                       // 공개하지 않은 사진은 나오지 않는다
+	for _, m := range []media.Media{noDate, burst2, mid, burst1, old} {
 		if _, err := f.g.Publish(ctx, m.ID); err != nil {
 			t.Fatal(err)
 		}
-		want = append([]string{m.ID}, want...)
 	}
-	// 같은 시각인 두 개는 id 큰 것이 먼저다 (UUIDv7 은 나중에 만든 것이 크다)
+	want := []string{noDate.ID, burst2.ID, burst1.ID, mid.ID, old.ID}
+
 	var got []string
 	cursor := ""
 	for page := 0; ; page++ {
@@ -97,27 +103,42 @@ func TestListPaginationNewestFirst(t *testing.T) {
 		}
 		cursor = next
 	}
-	if len(got) != len(want) {
-		t.Fatalf("got %d items, want %d", len(got), len(want))
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("순서[%d] = %s, want %s", i, got[i], want[i])
-		}
+	if !slices.Equal(got, want) {
+		t.Errorf("순서 = %v, want %v", got, want)
 	}
 
-	// 이미 공개한 사진을 다시 공개해도 공개 시각(순서)은 바뀌지 않는다.
-	f.g.now = func() time.Time { return base.Add(time.Hour) }
-	if _, err := f.g.Publish(ctx, want[len(want)-1]); err != nil {
+	// 페이지를 넘기는 사이 마지막 사진의 공개를 취소해도 이어서 볼 수 있다.
+	_, next, err := f.g.List(ctx, 2, "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	items, _, _ := f.g.List(ctx, 1, "")
-	if items[0].ID != want[0] {
-		t.Errorf("다시 공개한 사진이 맨 앞으로 왔습니다")
+	if err := f.g.Unpublish(ctx, burst2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if items, _, err := f.g.List(ctx, 1, next); err != nil || len(items) != 1 || items[0].ID != burst1.ID {
+		t.Errorf("공개 취소 뒤 다음 페이지 = %v, %v", items, err)
 	}
 
 	if _, _, err := f.g.List(ctx, 2, "!!not-a-cursor"); !errors.Is(err, ErrBadCursor) {
 		t.Errorf("bad cursor: err = %v", err)
+	}
+}
+
+// 이미 공개한 사진을 다시 공개해도 공개 시각은 바뀌지 않는다.
+func TestPublishAgainKeepsTime(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	m := f.save(t, "p.jpg", jpegBytes(t, 20, 10))
+	base := time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{base, base.Add(time.Hour)} {
+		f.g.now = func() time.Time { return at }
+		it, err := f.g.Publish(ctx, m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !it.PublishedAt.Equal(base) {
+			t.Errorf("publishedAt = %v, want %v", it.PublishedAt, base)
+		}
 	}
 }
 

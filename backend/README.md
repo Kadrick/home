@@ -94,7 +94,7 @@ PR마다 GitHub Actions(`.github/workflows/backend.yml`)가 Windows와 Linux에�
 | `GET` | `/api/media/{id}/public` | 공개 여부 → `{"public": bool, "item"?: GalleryItem}` |
 | `PUT` | `/api/media/{id}/public` | 공개 (파생본을 이때 만듦, 큰 사진은 1초쯤). 사진이 아니면 `422 not_publishable` |
 | `DELETE` | `/api/media/{id}/public` | 공개 취소 |
-| `GET` | `/api/gallery?limit=&cursor=` | 공개한 사진 목록 (최근 공개 순, 기본 30·최대 100개) → `{"items": GalleryItem[], "nextCursor"}` |
+| `GET` | `/api/gallery?limit=&cursor=` | 공개한 사진 목록 (최근 촬영 순, 촬영 시각이 없으면 업로드 시각, 기본 30·최대 100개) → `{"items": GalleryItem[], "nextCursor"}` |
 | `GET` | `/api/gallery/{id}` | 공개한 사진 하나 |
 | `GET` | `/api/gallery/{id}/thumb.jpg`, `/display.jpg` | 공개한 사진의 파생본 |
 | `GET` | `/api/site` | `{"mode": "admin"}` (공개 서버는 `"public"`). 웹 화면이 어떤 화면을 보일지 정할 때 씀 |

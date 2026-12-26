@@ -27,34 +27,40 @@ func (q *Queries) GetPublicMedia(ctx context.Context, mediaID string) (PublicMed
 }
 
 const listPublicMedia = `-- name: ListPublicMedia :many
-SELECT media_id, published_at, width, height FROM public_media
+SELECT p.media_id, p.published_at, p.width, p.height FROM public_media p
+JOIN media m ON m.id = p.media_id
 WHERE CAST(?1 AS TEXT) IS NULL
-   OR published_at < ?1
-   OR (published_at = ?1 AND media_id < ?2)
-ORDER BY published_at DESC, media_id DESC
+   OR m.sort_at < ?1
+   OR (m.sort_at = ?1 AND m.id < ?2)
+ORDER BY m.sort_at DESC, m.id DESC
 LIMIT ?3
 `
 
 type ListPublicMediaParams struct {
-	CursorPublished sql.NullString
-	CursorID        sql.NullString
-	Limit           int64
+	CursorSort sql.NullString
+	CursorID   sql.NullString
+	Limit      int64
 }
 
-func (q *Queries) ListPublicMedia(ctx context.Context, arg ListPublicMediaParams) ([]PublicMedia, error) {
-	rows, err := q.db.QueryContext(ctx, listPublicMedia, arg.CursorPublished, arg.CursorID, arg.Limit)
+type ListPublicMediaRow struct {
+	PublicMedia PublicMedia
+}
+
+// Newest capture first (sort_at falls back to upload time).
+func (q *Queries) ListPublicMedia(ctx context.Context, arg ListPublicMediaParams) ([]ListPublicMediaRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPublicMedia, arg.CursorSort, arg.CursorID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PublicMedia
+	var items []ListPublicMediaRow
 	for rows.Next() {
-		var i PublicMedia
+		var i ListPublicMediaRow
 		if err := rows.Scan(
-			&i.MediaID,
-			&i.PublishedAt,
-			&i.Width,
-			&i.Height,
+			&i.PublicMedia.MediaID,
+			&i.PublicMedia.PublishedAt,
+			&i.PublicMedia.Width,
+			&i.PublicMedia.Height,
 		); err != nil {
 			return nil, err
 		}

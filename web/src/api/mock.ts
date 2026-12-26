@@ -447,7 +447,12 @@ export function createMockApi(options: { latency?: number; now?: number } = {}):
 
     async galleryList(params, signal) {
       await delay(latency, signal)
-      const all = [...published.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+      // 실제 서버처럼 최근에 찍은 사진부터
+      const at = (item: GalleryItem) => {
+        const entry = find(item.id)
+        return entry ? Date.parse(sortDate(entry.media, 'taken')) : 0
+      }
+      const all = [...published.values()].sort((a, b) => at(b) - at(a))
       const limit = params.limit ?? 30
       const start = params.cursor ? Number(params.cursor) : 0
       const next = start + limit < all.length ? String(start + limit) : null

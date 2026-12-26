@@ -159,8 +159,13 @@ describe('상세 보기: 휴대폰', () => {
     await user.click(screen.getByRole('button', { name: '이전 항목' }))
     await screen.findByRole('heading', { name: '지우 돌잔치 케이크', level: 1 })
 
-    swipe(100, 300) // 오른쪽으로 밀기 → 이전
-    await vi.waitFor(() => expect(router.state.location.pathname).not.toBe(start))
+    // 지금 사진은 맨 앞이라, 맨 끝 사진에서 오른쪽으로 밀어 이전으로 간다
+    await router.navigate('/')
+    await user.click(await screen.findByRole('link', { name: '제주_협재해변.jpg' }))
+    await screen.findByRole('heading', { name: '제주 협재해변', level: 1 })
+    const last = router.state.location.pathname
+    swipe(100, 300)
+    await vi.waitFor(() => expect(router.state.location.pathname).not.toBe(last))
   })
 
   it('마우스 끌기는 넘기기로 보지 않는다', async () => {
