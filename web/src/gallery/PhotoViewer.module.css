@@ -3,23 +3,75 @@
   position: fixed;
   z-index: 50;
   inset: 0;
+  display: flex;
+  flex-direction: column;
   background: rgb(8 8 8 / 0.97);
   color: var(--text);
   animation: fade-in 140ms ease-out;
 }
 
 .stage {
+  position: relative;
   display: grid;
+  flex: 1;
   place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 사진들이 옆으로 이어진 띠 */
+.track {
+  position: absolute;
+  inset: 0;
+}
+
+.sliding {
+  transition: transform 280ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.scene {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
   width: 100%;
   height: 100%;
+}
+
+/* 한 사진 안에서 [사진 | 정보] 가 옆으로 붙어 있습니다 */
+.panes {
+  position: relative;
+  height: 100%;
+}
+
+.photoPane,
+.infoPane {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.photoPane {
+  left: 0;
+  display: grid;
+  place-items: center;
+}
+
+.infoPane {
+  left: 100%;
+  display: flex;
+  overflow-y: auto;
+  /* 스크롤되는 상자는 바깥의 touch-action 을 물려받지 않아 다시 적습니다 */
   touch-action: pan-y pinch-zoom;
+  padding: 4rem clamp(1.25rem, 6vw, 6rem) 1.5rem;
 }
 
 .photo {
   display: block;
   max-width: 100%;
   max-height: 100%;
+  object-fit: contain;
   background-position: center;
   background-size: cover;
   box-shadow: var(--shadow);
@@ -31,33 +83,40 @@
   color: var(--text-soft);
 }
 
+/* 둥근 배경 없이 선 모양만 보입니다. 밝은 사진 위에서도 보이게 옅은 그림자를 둡니다 */
 .close,
 .nav {
   position: absolute;
   display: grid;
   place-items: center;
+  width: 3rem;
+  height: 3rem;
   border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: background-color 0.15s ease;
-  color: var(--text);
+  background: none;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.7));
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
+  color: rgb(255 255 255 / 0.8);
   cursor: pointer;
 }
 
 .close {
   top: 0.75rem;
   right: 0.75rem;
-  width: 2.75rem;
-  height: 2.75rem;
 }
 
+/* 앞뒤 사진: 사진 위에 마우스를 올렸을 때만 보입니다 */
 .nav {
   top: 50%;
-  width: 3rem;
-  height: 3rem;
+  height: 5rem;
+  opacity: 0;
   transform: translateY(-50%);
+}
+
+.stage:hover .nav,
+.nav:focus-visible {
+  opacity: 1;
 }
 
 .prev {
@@ -70,10 +129,54 @@
 
 .close:hover,
 .nav:hover {
-  background: var(--raised);
+  color: #fff;
 }
 
-/* 손가락으로 넘기는 화면에서는 옆 화살표를 숨겨 사진을 가리지 않습니다 */
+.bar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: content-box;
+  height: var(--bar);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 사진 ↔ 정보: 옅은 흰색 ‹ 사진 정보 › */
+.switcher {
+  display: flex;
+  align-items: center;
+}
+
+.switcher button {
+  display: grid;
+  place-items: center;
+  min-width: 3rem;
+  height: 2.75rem;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.65);
+  cursor: pointer;
+}
+
+.switcher button:hover:not(:disabled),
+.switcher button[aria-pressed='true'] {
+  color: #fff;
+}
+
+.switcher button[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.switcher .arrow {
+  min-width: 2.75rem;
+}
+
+.switcher .arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 손가락으로 넘기는 화면에는 양옆 화살표가 필요 없습니다 */
 @media (hover: none) and (pointer: coarse) {
   .nav {
     display: none;
@@ -90,67 +193,8 @@
   .viewer {
     animation: none;
   }
-}
 
-/* 사진 아래 캡션·모델 크레딧 */
-.credits {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
-  padding: 0.75rem 4rem max(0.9rem, env(safe-area-inset-bottom));
-  pointer-events: none;
-  text-align: center;
-}
-
-.caption {
-  max-width: 60rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.creditLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1rem;
-  color: var(--text-soft);
-  font-size: var(--step--1);
-}
-
-.people {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1rem;
-}
-
-.person {
-  display: inline-flex;
-  gap: 0.5rem;
-}
-
-.personName {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.person a {
-  color: var(--text-soft);
-  text-decoration: none;
-  pointer-events: auto;
-}
-
-.person a:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-@media (max-width: 40rem) {
-  .credits {
-    padding-inline: 1rem;
+  .sliding {
+    transition: none;
   }
 }

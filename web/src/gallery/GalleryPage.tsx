@@ -8,7 +8,9 @@ import s from './GalleryPage.module.css'
 
 export interface GalleryLinkState {
   /** 격자에서 열었으면 닫을 때 뒤로 가기로 돌아갑니다 (스크롤 위치 유지) */
-  fromGrid: true
+  fromGrid?: boolean
+  /** 크게 보기에서 사진 대신 그 사진의 정보를 보는 중 */
+  info?: boolean
 }
 
 /**

@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kadrick/home/backend/internal/exifmeta/exiftest"
 )
 
 // photoWithSecret 은 EXIF(방향 6 = 세로 사진, 설명란에 secret)가 들어간 w×h JPEG 이다.
@@ -142,10 +144,10 @@ func TestPublishFlow(t *testing.T) {
 		t.Errorf("urls = %q %q", it.ThumbURL, it.ImageURL)
 	}
 
-	// 공개 목록에는 파일명이 나가지 않는다.
+	// 사진 이름은 확장자를 떼고 나가고, 파일명 그대로는 나가지 않는다.
 	raw := readAll(t, do(t, "GET", s.public.URL+"/api/gallery/"+photo.ID))
-	if bytes.Contains(raw, []byte("DSC01234")) || bytes.Contains(raw, []byte("name")) {
-		t.Errorf("공개 정보에 파일명이 들어 있습니다: %s", raw)
+	if !bytes.Contains(raw, []byte(`"title":"DSC01234"`)) || bytes.Contains(raw, []byte("DSC01234.JPG")) || bytes.Contains(raw, []byte(`"name"`)) {
+		t.Errorf("공개 정보의 이름이 다릅니다: %s", raw)
 	}
 
 	for _, u := range []string{it.ThumbURL, it.ImageURL} {
@@ -194,6 +196,37 @@ func TestPublishFlow(t *testing.T) {
 		if resp := do(t, "GET", s.public.URL+u); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("공개 취소 후 %s: status %d, want 404", u, resp.StatusCode)
 		}
+	}
+}
+
+func TestGalleryDetails(t *testing.T) {
+	s := newTestServer(t, 10<<20)
+	// 시간대를 바꾸면 날짜가 달라지는 새벽 사진: 카메라 시계의 날짜 그대로 나가야 한다.
+	dated := s.uploadOne(t, "코믹월드_2일차.jpg", exiftest.JPEG(exiftest.Photo{
+		DateTimeOrig: "2024:05:01 03:45:10", OffsetTimeOrig: "+09:00",
+	}, 64, 48))
+	undated := s.uploadOne(t, "b.jpg", exiftest.JPEG(exiftest.Photo{}, 32, 48))
+	for _, id := range []string{dated.ID, undated.ID} {
+		mustStatus(t, do(t, "PUT", s.URL+"/api/media/"+id+"/public"), http.StatusOK).Body.Close()
+	}
+
+	type details struct{ ID, Title, TakenOn string }
+	want := map[string]details{
+		dated.ID:   {dated.ID, "코믹월드 2일차", "2024-05-01"},
+		undated.ID: {undated.ID, "b", ""},
+	}
+	list := decode[struct{ Items []details }](t, do(t, "GET", s.public.URL+"/api/gallery"))
+	if len(list.Items) != 2 {
+		t.Fatalf("목록 = %+v", list.Items)
+	}
+	for _, it := range list.Items {
+		if it != want[it.ID] {
+			t.Errorf("목록의 사진 = %+v, want %+v", it, want[it.ID])
+		}
+	}
+	raw := readAll(t, do(t, "GET", s.public.URL+"/api/gallery/"+dated.ID))
+	if !bytes.Contains(raw, []byte(`"takenOn":"2024-05-01"`)) || bytes.Contains(raw, []byte("03:45")) {
+		t.Errorf("찍은 날만 나가야 합니다: %s", raw)
 	}
 }
 
