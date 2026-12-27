@@ -9,20 +9,30 @@ import {
 } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type GalleryItem } from '../api'
-import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icon'
 import type { GalleryLinkState } from './GalleryPage'
 import { PhotoInfo } from './PhotoInfo'
 import { fitInside, useGalleryList, useViewportSize } from './useGallery'
 import { useT } from '../i18n'
 import s from './PhotoViewer.module.css'
 
-function CloseIcon() {
+/** 배경 없이 그대로 놓는 각진 선 모양 (‹ › ×) */
+function LineIcon({ path, size }: { path: string; size: number }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d={path}
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+        strokeMiterlimit="10"
+      />
     </svg>
   )
 }
+const LEFT = 'M15.5 4 7.5 12l8 8'
+const RIGHT = 'M8.5 4l8 8-8 8'
+const CROSS = 'M5 5l14 14M19 5 5 19'
 
 /** 아래 막대 높이 (px). 사진 크기를 정할 때 이만큼 빼 둡니다. */
 const BAR_WIDE = 64
@@ -244,7 +254,7 @@ export function PhotoViewer() {
             aria-label={t('gallery.prevPhoto')}
             onClick={() => go(prev)}
           >
-            <ChevronLeftIcon size={28} />
+            <LineIcon path={LEFT} size={40} />
           </button>
         )}
         {next && (
@@ -254,7 +264,7 @@ export function PhotoViewer() {
             aria-label={t('gallery.nextPhoto')}
             onClick={() => go(next)}
           >
-            <ChevronRightIcon size={28} />
+            <LineIcon path={RIGHT} size={40} />
           </button>
         )}
       </div>
@@ -269,7 +279,7 @@ export function PhotoViewer() {
               disabled={!info}
               onClick={() => setInfo(false)}
             >
-              <ChevronLeftIcon size={18} />
+              <LineIcon path={LEFT} size={18} />
             </button>
             <button type="button" aria-pressed={!info} onClick={() => setInfo(false)}>
               {t('gallery.tabPhoto')}
@@ -284,7 +294,7 @@ export function PhotoViewer() {
               disabled={info}
               onClick={() => setInfo(true)}
             >
-              <ChevronRightIcon size={18} />
+              <LineIcon path={RIGHT} size={18} />
             </button>
           </div>
         </div>
@@ -297,7 +307,7 @@ export function PhotoViewer() {
         aria-label={t('gallery.close')}
         onClick={close}
       >
-        <CloseIcon />
+        <LineIcon path={CROSS} size={28} />
       </button>
     </div>
   )

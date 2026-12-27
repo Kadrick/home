@@ -83,27 +83,22 @@
   color: var(--text-soft);
 }
 
-.close,
-.nav {
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
-  transition:
-    background-color 0.15s ease,
-    opacity 0.15s ease;
-  color: var(--text);
-  cursor: pointer;
-}
-
+/* 둥근 배경 없이 선 모양만 보입니다. 밝은 사진 위에서도 보이게 옅은 그림자를 둡니다 */
 .close,
 .nav {
   position: absolute;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  background: none;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.7));
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
+  color: rgb(255 255 255 / 0.8);
+  cursor: pointer;
 }
 
 .close {
@@ -114,8 +109,7 @@
 /* 앞뒤 사진: 사진 위에 마우스를 올렸을 때만 보입니다 */
 .nav {
   top: 50%;
-  width: 3rem;
-  height: 3rem;
+  height: 5rem;
   opacity: 0;
   transform: translateY(-50%);
 }
@@ -135,7 +129,7 @@
 
 .close:hover,
 .nav:hover {
-  background: var(--raised);
+  color: #fff;
 }
 
 .bar {
@@ -151,8 +145,6 @@
 .switcher {
   display: flex;
   align-items: center;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.14);
 }
 
 .switcher button {
