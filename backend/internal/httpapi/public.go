@@ -31,6 +31,7 @@ func NewPublic(opt PublicOptions) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(publicHeaders)
 	r.Use(readOnly)
+	r.Use(headAsGet)
 
 	api := &galleryAPI{g: opt.Gallery, cat: opt.Catalog, log: opt.Logger, public: true}
 	r.Route("/api", func(r chi.Router) {
@@ -38,7 +39,10 @@ func NewPublic(opt PublicOptions) http.Handler {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		})
 		r.Get("/site", siteInfo("public"))
-		r.Route("/gallery", api.routes)
+		r.Route("/gallery", func(r chi.Router) {
+			r.Use(allowAnyOrigin)
+			api.routes(r)
+		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "API 경로가 없습니다")
 		})
@@ -65,6 +69,27 @@ func readOnly(next http.Handler) http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "이 서버는 보기만 할 수 있습니다")
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// headAsGet 은 HEAD 를 같은 경로의 GET 라우트로 보낸다 (링크 검사기 등이 쓴다). 본문은 net/http 가 뺀다.
+// chi 의 middleware.GetHead 는 Route 로 묶은 경로의 맨 앞("/api/gallery")을 놓쳐 405 가 된다.
+func headAsGet(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			chi.RouteContext(r.Context()).RouteMethod = http.MethodGet
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// allowAnyOrigin 은 다른 사이트(블로그 등)의 스크립트가 응답을 읽을 수 있게 한다.
+// 누구나 로그인 없이 볼 수 있는 공개 사진에만 쓴다. 관리용 서버에는 절대 붙이지 않는다:
+// 붙이면 방문한 아무 웹사이트나 비공개 사진을 읽을 수 있게 된다.
+func allowAnyOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		next.ServeHTTP(w, r)
 	})
 }
