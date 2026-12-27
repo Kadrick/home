@@ -19,7 +19,7 @@ describe('공개 갤러리 (공개 서버)', () => {
     expect(screen.queryByText(/\.jpg/)).not.toBeInTheDocument()
   })
 
-  it('사진을 누르면 크게 보고, 아래 화살표로 정보와 다음 사진으로 넘기고, Esc 로 닫는다', async () => {
+  it('사진을 누르면 크게 보고, 화살표와 방향키로 한 번에 앞뒤 사진으로 가고, Esc 로 닫는다', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(api, '/', publicRoutes)
     await screen.findByText('사진 5장')
@@ -27,47 +27,54 @@ describe('공개 갤러리 (공개 서버)', () => {
     await user.click(screen.getByRole('link', { name: '사진 1' }))
     const dialog = await screen.findByRole('dialog', { name: '사진 크게 보기' })
     const first = router.state.location.pathname
-    const button = (name: string) => within(dialog).getByRole('button', { name })
     expect(first).toMatch(/^\/photo\//)
-    expect(button('이전 사진 정보')).toBeDisabled()
-    expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '이전 사진' })).not.toBeInTheDocument()
 
-    // 사진 → 같은 사진의 정보 → 다음 사진
-    await user.click(button('사진 정보'))
-    expect(router.state.location.pathname).toBe(first)
-    expect(within(dialog).getByRole('heading', { level: 2 })).toBeInTheDocument()
-    await user.click(button('다음 사진'))
+    await user.click(within(dialog).getByRole('button', { name: '다음 사진' }))
     const second = router.state.location.pathname
     expect(second).not.toBe(first)
-    expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument()
-
-    // 되돌아가면 거꾸로: 앞 사진의 정보 → 앞 사진. 방향키도 같다
-    await user.click(button('이전 사진 정보'))
+    await user.click(within(dialog).getByRole('button', { name: '이전 사진' }))
     expect(router.state.location.pathname).toBe(first)
-    expect(within(dialog).getByRole('heading', { level: 2 })).toBeInTheDocument()
-    await user.keyboard('{ArrowLeft}')
-    expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument()
-    await user.keyboard('{ArrowRight}{ArrowRight}')
+    await user.keyboard('{ArrowRight}')
     expect(router.state.location.pathname).toBe(second)
+    await user.keyboard('{ArrowLeft}')
+    expect(router.state.location.pathname).toBe(first)
 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
 
-  it('마지막 사진의 정보에서는 더 넘어가지 않는다', async () => {
+  it('아래 막대로 사진과 정보를 오가고, 정보에서 넘기면 바로 다음 사진이 나온다', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(api, '/', publicRoutes)
-    await user.click(await screen.findByRole('link', { name: '사진 5' }))
-    const last = router.state.location.pathname
+    await user.click(await screen.findByRole('link', { name: '사진 1' }))
+    const dialog = await screen.findByRole('dialog')
+    const first = router.state.location.pathname
+    const button = (name: string) => within(dialog).getByRole('button', { name })
+    const heading = () => within(dialog).queryByRole('heading', { level: 2 })
+    expect(heading()).not.toBeInTheDocument()
+    expect(button('사진으로 돌아가기')).toBeDisabled()
+
+    await user.click(button('사진 정보'))
+    expect(heading()).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(first)
+    expect(button('사진 정보')).toBeDisabled()
+    await user.click(button('사진으로 돌아가기'))
+    expect(heading()).not.toBeInTheDocument()
+
+    await user.click(button('정보'))
+    expect(heading()).toBeInTheDocument()
     await user.keyboard('{ArrowRight}')
-    expect(screen.getByRole('button', { name: '다음 사진' })).toBeDisabled()
-    await user.keyboard('{ArrowRight}')
-    expect(router.state.location.pathname).toBe(last)
-    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument()
+    expect(router.state.location.pathname).not.toBe(first)
+    expect(heading()).not.toBeInTheDocument()
+
+    // 닫으면 정보를 본 횟수와 상관없이 한 번에 격자로 돌아간다
+    await user.keyboard('{Escape}')
+    expect(router.state.location.pathname).toBe('/')
   })
 
-  it('휴대폰에서 옆으로 밀면 정보가 나오고, 한 번 더 밀면 다음 사진으로 간다', async () => {
+  it('휴대폰에서 옆으로 밀면 한 번에 앞뒤 사진으로 간다', async () => {
     const user = userEvent.setup()
     const { router } = renderApp(api, '/', publicRoutes)
     await user.click(await screen.findByRole('link', { name: '사진 1' }))
@@ -80,21 +87,18 @@ describe('공개 갤러리 (공개 서버)', () => {
       fireEvent.pointerMove(target, { ...base, clientX: to, clientY: 100 + dy })
       fireEvent.pointerUp(target, { ...base, clientX: to, clientY: 100 + dy })
     }
-    const heading = () => within(dialog).queryByRole('heading', { level: 2 })
 
     // 짧게, 세로로, 두 번째 손가락으로 움직인 것은 넘기기가 아니다. 맨 앞에서는 앞으로 못 간다
     swipe(200, 170)
     swipe(200, 100, { dy: 200 })
     swipe(300, 100, { isPrimary: false })
     swipe(100, 300)
-    expect(heading()).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(first)
 
     swipe(300, 100)
-    expect(heading()).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(first)
-    swipe(300, 100)
-    expect(heading()).not.toBeInTheDocument()
     expect(router.state.location.pathname).not.toBe(first)
+    swipe(100, 300)
+    expect(router.state.location.pathname).toBe(first)
   })
 
   it('사진 주소로 바로 들어와도 크게 보고, 닫으면 갤러리로 간다', async () => {
@@ -166,7 +170,7 @@ describe('공개 갤러리 사진 정보', () => {
     renderApp(api, '/photo/mock-001', publicRoutes)
     const dialog = await screen.findByRole('dialog', { name: '사진 크게 보기' })
     await user.click(await within(dialog).findByRole('button', { name: '정보' }))
-    // 옆 사진의 정보도 숨긴 채 미리 그려 두므로, 지금 보이는 장면 안에서 찾는다
+    // 옆 사진의 정보도 숨긴 채 미리 그려 두므로, 지금 보이는 정보 안에서 찾는다
     const heading = within(dialog).getByRole('heading', { name: '서울 야경 남산' })
     const scene = heading.closest<HTMLElement>('[aria-hidden="false"]')!
     expect(within(scene).getByText('2026년 11월 28일')).toBeInTheDocument()

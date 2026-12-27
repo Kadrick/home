@@ -271,7 +271,6 @@ export const en: Messages = {
   'gallery.close': 'Close',
   'gallery.prevPhoto': 'Previous photo',
   'gallery.nextPhoto': 'Next photo',
-  'gallery.prevInfo': 'Previous photo info',
   'gallery.photoInfo': 'Photo info',
   'gallery.backToPhoto': 'Back to photo',
   'gallery.tabPhoto': 'Photo',

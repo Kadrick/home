@@ -32,8 +32,7 @@ const SWIPE = 50
 
 /**
  * 사진 하나를 화면 가득 보여줍니다. 격자 위에 겹쳐 뜨고, 닫으면 보던 자리로 돌아갑니다.
- * 장면은 [사진 1, 사진 1 정보, 사진 2, 사진 2 정보, …] 순서로 옆으로 이어지고,
- * 밀기, 아래 화살표, ← → 키가 모두 한 장면씩 움직입니다.
+ * 밀기, ← → 키, 양옆 화살표는 앞뒤 사진으로 가고, 아래 막대는 이 사진과 정보 사이를 오갑니다.
  */
 export function PhotoViewer() {
   const t = useT()
@@ -57,8 +56,8 @@ export function PhotoViewer() {
   const prev = index > 0 ? items[index - 1] : undefined
   const next = index >= 0 ? items[index + 1] : undefined
   const info = state?.info === true
-  // 지금 장면의 자리. 짝수는 사진, 홀수는 그 사진의 정보입니다.
-  const pos = Math.max(index, 0) * 2 + (info ? 1 : 0)
+  // 띠에서 지금 사진의 자리
+  const pos = Math.max(index, 0)
 
   // 불러온 끝에 가까워지면 다음 묶음을 미리 받아 둡니다.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = list
@@ -75,34 +74,34 @@ export function PhotoViewer() {
 
   // 직접 넘길 때만 미끄러지게 합니다. 목록이 바뀌어 자리 번호가 달라질 때는 바로 그립니다.
   const [sliding, setSliding] = useState(false)
-  const show = useCallback(
-    (target: GalleryItem | undefined, toInfo: boolean) => {
-      if (!target) return
+  // 정보를 보다가 넘기면, 떠나는 사진은 화면에서 나갈 때까지 정보인 채로 둡니다.
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const setInfo = useCallback(
+    (on: boolean) => {
       setSliding(true)
-      navigate(`../photo/${target.id}`, { replace: true, state: { ...state, info: toInfo } })
+      navigate('.', { replace: true, state: { ...state, info: on } })
     },
     [navigate, state],
   )
-  const back = useCallback(
-    () => (info ? show(item, false) : show(prev, true)),
-    [show, info, item, prev],
+  const go = useCallback(
+    (target: GalleryItem | undefined) => {
+      if (!target) return
+      setSliding(true)
+      setLeaving(info ? id : null)
+      navigate(`../photo/${target.id}`, { replace: true, state: { ...state, info: false } })
+    },
+    [navigate, state, info, id],
   )
-  const forward = useCallback(
-    () => (info ? show(next, false) : show(item, true)),
-    [show, info, item, next],
-  )
-  const canBack = info || !!prev
-  const canForward = info ? !!next : !!item
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
-      else if (e.key === 'ArrowLeft') back()
-      else if (e.key === 'ArrowRight') forward()
+      else if (e.key === 'ArrowLeft') go(prev)
+      else if (e.key === 'ArrowRight') go(next)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [close, back, forward])
+  }, [close, go, prev, next])
 
   // 열려 있는 동안 뒤의 격자가 스크롤되지 않게 하고, 닫기 버튼에 초점을 둡니다.
   useEffect(() => {
@@ -114,7 +113,7 @@ export function PhotoViewer() {
     }
   }, [])
 
-  // 휴대폰에서는 옆으로 밀어 넘깁니다. 미는 동안 장면이 손가락을 따라옵니다.
+  // 휴대폰에서는 옆으로 밀어 넘깁니다. 미는 동안 사진이 손가락을 따라옵니다.
   const swipeStart = useRef<{ id: number; x: number; y: number } | null>(null)
   const [drag, setDrag] = useState(0)
   const onPointerDown = (e: PointerEvent) => {
@@ -128,8 +127,8 @@ export function PhotoViewer() {
     if (!start || start.id !== e.pointerId) return
     const dx = e.clientX - start.x
     if (drag === 0 && (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - start.y))) return
-    // 더 넘길 장면이 없으면 조금만 따라옵니다.
-    setDrag((dx > 0 ? canBack : canForward) ? dx : dx / 4)
+    // 더 넘길 사진이 없으면 조금만 따라옵니다.
+    setDrag((dx > 0 ? prev : next) ? dx : dx / 4)
   }
   const onPointerUp = (e: PointerEvent) => {
     const start = swipeStart.current
@@ -139,8 +138,7 @@ export function PhotoViewer() {
     setSliding(true)
     const dx = e.clientX - start.x
     if (Math.abs(dx) <= SWIPE || Math.abs(dx) <= Math.abs(e.clientY - start.y)) return
-    if (dx > 0) back()
-    else forward()
+    go(dx > 0 ? prev : next)
   }
   const onPointerCancel = () => {
     swipeStart.current = null
@@ -155,12 +153,10 @@ export function PhotoViewer() {
   const photoSize = (photo: GalleryItem) =>
     fitInside(photo, viewport.width - padX * 2, viewport.height - padY * 2 - bar)
 
-  // 앞뒤 두 장면까지 미리 그려 두어 넘길 때 바로 보입니다.
-  const scenes: { at: number; photo: GalleryItem }[] = []
-  for (let at = Math.max(pos - 2, 0); at <= pos + 2; at++) {
-    const photo = index >= 0 ? items[at >> 1] : at < 2 ? item : undefined
-    if (photo) scenes.push({ at, photo })
-  }
+  // 앞뒤 사진까지 미리 그려 두어 넘길 때 바로 보입니다.
+  const scenes = (index >= 0 ? [prev, item, next] : [undefined, item, undefined]).flatMap(
+    (photo, i) => (photo ? [{ at: pos + i - 1, photo }] : []),
+  )
   const missing = single.error instanceof ApiError && single.error.status === 404
 
   return (
@@ -185,37 +181,49 @@ export function PhotoViewer() {
             key={index >= 0 ? 'list' : 'single'}
             className={sliding && drag === 0 ? `${s.track} ${s.sliding}` : s.track}
             style={{ transform: `translateX(calc(${pos * -100}% + ${drag}px))` }}
-            onTransitionEnd={(e) => {
-              if (e.target === e.currentTarget) setSliding(false)
+            onTransitionEnd={() => {
+              setSliding(false)
+              setLeaving(null)
             }}
           >
             {scenes.map(({ at, photo }) => {
-              const isInfo = at % 2 === 1
+              const current = at === pos
+              const onInfo = current ? info : photo.id === leaving
               const size = photoSize(photo)
               return (
                 <div
-                  key={`${photo.id}-${isInfo ? 'info' : 'photo'}`}
-                  className={isInfo ? `${s.scene} ${s.infoScene}` : s.scene}
+                  key={photo.id}
+                  className={s.scene}
                   style={{ left: `${at * 100}%` }}
-                  inert={at !== pos}
-                  aria-hidden={at !== pos}
-                  onClick={(e) => {
-                    if (!isInfo && e.target === e.currentTarget) close()
-                  }}
+                  inert={!current}
+                  aria-hidden={!current}
                 >
-                  {isInfo ? (
-                    <PhotoInfo item={photo} />
-                  ) : (
-                    <img
-                      className={s.photo}
-                      src={photo.imageUrl}
-                      alt={photo.title ?? ''}
-                      width={size.width}
-                      height={size.height}
-                      style={{ backgroundImage: `url("${photo.thumbUrl}")` }}
-                      draggable={false}
-                    />
-                  )}
+                  <div
+                    className={sliding ? `${s.panes} ${s.sliding}` : s.panes}
+                    style={{ transform: `translateX(${onInfo ? -100 : 0}%)` }}
+                  >
+                    <div
+                      className={s.photoPane}
+                      inert={onInfo}
+                      aria-hidden={onInfo}
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget) close()
+                      }}
+                    >
+                      <img
+                        className={s.photo}
+                        src={photo.imageUrl}
+                        alt={photo.title ?? ''}
+                        width={size.width}
+                        height={size.height}
+                        style={{ backgroundImage: `url("${photo.thumbUrl}")` }}
+                        draggable={false}
+                      />
+                    </div>
+                    <div className={s.infoPane} inert={!onInfo} aria-hidden={!onInfo}>
+                      <PhotoInfo item={photo} />
+                    </div>
+                  </div>
                 </div>
               )
             })}
@@ -229,36 +237,56 @@ export function PhotoViewer() {
             {t('gallery.photoFailed')}
           </p>
         ) : null}
+        {prev && (
+          <button
+            type="button"
+            className={`${s.nav} ${s.prev}`}
+            aria-label={t('gallery.prevPhoto')}
+            onClick={() => go(prev)}
+          >
+            <ChevronLeftIcon size={28} />
+          </button>
+        )}
+        {next && (
+          <button
+            type="button"
+            className={`${s.nav} ${s.next}`}
+            aria-label={t('gallery.nextPhoto')}
+            onClick={() => go(next)}
+          >
+            <ChevronRightIcon size={28} />
+          </button>
+        )}
       </div>
 
       {item && (
         <div className={s.bar} style={{ '--bar': `${bar}px` } as CSSProperties}>
-          <button
-            type="button"
-            className={s.arrow}
-            aria-label={t(info ? 'gallery.backToPhoto' : 'gallery.prevInfo')}
-            disabled={!canBack}
-            onClick={back}
-          >
-            <ChevronLeftIcon size={24} />
-          </button>
-          <div className={s.tabs}>
-            <button type="button" aria-pressed={!info} onClick={() => show(item, false)}>
+          <div className={s.switcher}>
+            <button
+              type="button"
+              className={s.arrow}
+              aria-label={t('gallery.backToPhoto')}
+              disabled={!info}
+              onClick={() => setInfo(false)}
+            >
+              <ChevronLeftIcon size={18} />
+            </button>
+            <button type="button" aria-pressed={!info} onClick={() => setInfo(false)}>
               {t('gallery.tabPhoto')}
             </button>
-            <button type="button" aria-pressed={info} onClick={() => show(item, true)}>
+            <button type="button" aria-pressed={info} onClick={() => setInfo(true)}>
               {t('gallery.tabInfo')}
             </button>
+            <button
+              type="button"
+              className={s.arrow}
+              aria-label={t('gallery.photoInfo')}
+              disabled={info}
+              onClick={() => setInfo(true)}
+            >
+              <ChevronRightIcon size={18} />
+            </button>
           </div>
-          <button
-            type="button"
-            className={s.arrow}
-            aria-label={t(info ? 'gallery.nextPhoto' : 'gallery.photoInfo')}
-            disabled={!canForward}
-            onClick={forward}
-          >
-            <ChevronRightIcon size={24} />
-          </button>
         </div>
       )}
 

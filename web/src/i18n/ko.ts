@@ -270,7 +270,6 @@ export const ko = {
   'gallery.close': '닫기',
   'gallery.prevPhoto': '이전 사진',
   'gallery.nextPhoto': '다음 사진',
-  'gallery.prevInfo': '이전 사진 정보',
   'gallery.photoInfo': '사진 정보',
   'gallery.backToPhoto': '사진으로 돌아가기',
   'gallery.tabPhoto': '사진',
